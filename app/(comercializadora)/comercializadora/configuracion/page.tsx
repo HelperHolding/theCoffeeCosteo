@@ -1,6 +1,8 @@
 import { Encabezado, Vacio } from '@/components/portal/piezas';
 import { Configuracion } from '@/components/comercializadora/configuracion';
 import { WhatsappConfig } from '@/components/comercializadora/whatsapp-config';
+import { AlertaStockConfig } from '@/components/comercializadora/alerta-stock-config';
+import { configAlertaStock } from '@/lib/comercializadora/alertaStockCorreo';
 import { leerBanderaWhatsapp } from '@/lib/comercializadora/whatsapp';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { puedeEditarCom } from '@/lib/portal/modulos';
@@ -75,6 +77,8 @@ export default async function ConfiguracionPagina() {
         proveedores={[...credito].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))}
         editable={puedeEditarCom(accesos)}
       />
+      {/* Fuera de normalizarConfig, como WhatsApp: config.alerta_stock se lee del documento guardado (spec alerta §3). */}
+      <AlertaStockConfig config={configAlertaStock(cfg.data.config)} editable={puedeEditarCom(accesos)} />
     </>
   );
 }
