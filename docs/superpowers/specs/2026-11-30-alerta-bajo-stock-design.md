@@ -142,3 +142,11 @@ type AlertaStock = { filas: FilaAlerta[]; conteo: Record<NivelAlerta, number>; m
   - Aviso de sincronización vieja.
   - Destinatarios por lista.
 - **Navegador:** pantalla en escritorio, celular (375 px) y modo oscuro; comparar unos SKUs contra la pantalla de Inventario.
+
+## 6. Decisiones de la fase 1 (2026-11-30)
+
+- **Dónde vive el cálculo:** en `lib/comercializadora/alertaStock.ts`, no en `_shared/stock/`. Parte de las filas de la pantalla de Inventario (`filasInventario`), y sus entradas (venta de 30 días, llegada de lo en camino) usan el motor del plan, que corre en el portal. El correo de la fase 2 se arma en el portal (como los correos de OV sugerida), no como Edge Function Deno; se decide en su plan.
+- **Inventario:** el **contable de Zoho** (`zoho_stock`), el mismo número principal de la pantalla de Inventario; el físico de Zoho solo es informativo allá. Sin sincronización con Zoho, el disponible de la plataforma (CEDIS + 3PL). Visto en datos reales: un SKU con contable 18 y físico −1 salía Agotado con el físico.
+- **Venta diaria:** la de los últimos 30 días (`ventaDiaria30`), la misma columna de Inventario; si no hay, `com_minmax.venta_diaria`.
+- **Llegada atrasada:** si la fecha de llegada de la OC ya pasó y sigue pendiente, la tabla la marca «(atrasada)» en rojo.
+- **Menú:** «Alerta de stock» va en «Planear y pagar», justo después de Inventario.
