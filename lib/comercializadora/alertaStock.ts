@@ -13,7 +13,7 @@ export const DIAS_VIGILAR = 7;
 export type FilaAlerta = {
   nivel: NivelAlerta; sku: string; nombre: string; estatus: string; proveedor: string; categoria: Categoria;
   disponible: number; faltante: number; ventaDiaria: number; dias: number;
-  enCamino: number; llega: string | null; llegaTarde: boolean;
+  enCamino: number; llega: string | null; llegaTarde: boolean; llegaAtrasada: boolean;
   minimo: number | null; maximo: number | null; bajoMinimo: boolean; pedir: number; monto: number; sinCosto: boolean;
 };
 export type AlertaStock = { filas: FilaAlerta[]; conteo: Record<NivelAlerta, number>; montoPedir: number };
@@ -37,7 +37,8 @@ export function alertaStock(filas: FilaInventario[], venta30: Record<string, num
     if (!(ventaDiaria > 0)) continue;
     const cafe = f.sku.startsWith('INS-CAF-');
     const conMinimo = recurrente && !cafe && f.minimo != null;
-    const disponible = n(f.disponible);
+    // El inventario de la pantalla de Inventario es el contable de Zoho; el físico es solo informativo. Sin sync, el disponible.
+    const disponible = f.contable != null ? n(f.contable) : n(f.disponible);
     const enCamino = n(f.camino);
     const posicion = disponible + enCamino;
     const minimo = conMinimo ? n(f.minimo) : null;
@@ -57,7 +58,7 @@ export function alertaStock(filas: FilaInventario[], venta30: Record<string, num
     out.push({
       nivel, sku: f.sku, nombre: f.nombre, estatus: f.estatus, proveedor: f.proveedor, categoria: categoriaSku(f.sku),
       disponible, faltante: disponible < 0 ? -disponible : 0, ventaDiaria, dias,
-      enCamino, llega, llegaTarde: !!llega && llega > masDias(hoy, Math.floor(dias)),
+      enCamino, llega, llegaTarde: !!llega && llega > masDias(hoy, Math.floor(dias)), llegaAtrasada: !!llega && !!f.llegadaAtrasada,
       minimo, maximo, bajoMinimo, pedir, monto: pedir * costo, sinCosto: !(costo > 0),
     });
   }

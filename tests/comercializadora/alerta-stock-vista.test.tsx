@@ -10,7 +10,7 @@ import type { FilaAlerta } from '@/lib/comercializadora/alertaStock';
 
 const fila = (o: Partial<FilaAlerta>): FilaAlerta => ({
   nivel: 'agotado', sku: 'INS-DES-001', nombre: 'Vaso 12 oz', estatus: 'Compra Recurrente', proveedor: 'Prov A', categoria: 'DES',
-  disponible: -4, faltante: 4, ventaDiaria: 5, dias: 0, enCamino: 10, llega: '2026-12-10', llegaTarde: true,
+  disponible: -4, faltante: 4, ventaDiaria: 5, dias: 0, enCamino: 10, llega: '2026-12-10', llegaTarde: true, llegaAtrasada: false,
   minimo: 50, maximo: 200, bajoMinimo: true, pedir: 194, monto: 1940, sinCosto: false, ...o,
 });
 const sinFiltros = { nivel: null, proveedor: null, categoria: null };
@@ -29,6 +29,10 @@ describe('pantalla de la alerta de stock', () => {
     expect(document.querySelector('td span.text-bad')?.textContent).toBeTruthy();
     expect(screen.getByText('Agotado')).toBeTruthy();
     expect(screen.getByText('$1,940.00')).toBeTruthy();
+  });
+  it('una OC con llegada vencida dice «atrasada»', () => {
+    render(<TablaAlerta filas={[fila({ llega: '2026-11-20', llegaTarde: false, llegaAtrasada: true })]} />);
+    expect(screen.getByText('(atrasada)')).toBeTruthy();
   });
   it('sin filas: mensaje claro', () => {
     render(<TablaAlerta filas={[]} />);

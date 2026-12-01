@@ -14,6 +14,18 @@ const HOY = '2026-11-30';
 const una = (o: Partial<FilaInventario>, venta30: Record<string, number> | null = null) => alertaStock([fila(o)], venta30, HOY).filas[0];
 
 describe('alerta de bajo stock', () => {
+  it('el inventario es el contable de Zoho, como la pantalla de Inventario; sin sync, el disponible', () => {
+    // Rollo Beltek (30 nov): contable 18, físico −1 → Inventario muestra 18 y 25 días; no está agotado.
+    const f = una({ contable: 18, disponible: -1, venta: 0.7, minimo: 10, maximo: 40 });
+    expect(f).toBeUndefined();
+    expect(una({ contable: 0, disponible: 50 })?.nivel).toBe('agotado');
+    expect(una({ contable: null, disponible: 0 })?.nivel).toBe('agotado');
+  });
+  it('una OC con la llegada ya vencida se marca como atrasada', () => {
+    const f = una({ disponible: 20, camino: 10, llegada: '2026-11-20', llegadaAtrasada: true });
+    expect([f?.llegaAtrasada, f?.llegaTarde]).toEqual([true, false]);
+    expect(una({ disponible: 20, camino: 10, llegada: '2026-12-02' })?.llegaAtrasada).toBe(false);
+  });
   it('cada nivel con su regla (venta 5/día, mínimo 50)', () => {
     expect(una({ disponible: 0 })?.nivel).toBe('agotado');
     expect(una({ disponible: 30 })?.nivel).toBe('porAgotarse'); // 6 días

@@ -13,7 +13,7 @@ const TONO: Record<NivelAlerta, string> = { agotado: 'text-bad', porAgotarse: 't
 
 export function TarjetasAlerta({ conteo, montoPedir, filtros }: { conteo: Record<NivelAlerta, number>; montoPedir: number; filtros: FiltrosAlerta }) {
   const nota: Record<NivelAlerta, string> = {
-    agotado: 'Sin piezas en CEDIS ni 3PL',
+    agotado: 'Inventario de Zoho en 0 o menos',
     porAgotarse: 'Alcanza para menos de 7 días',
     pedir: `Bajo el mínimo · ${pesos(montoPedir)} por pedir`,
     vigilar: 'A 7 días de venta del mínimo',
@@ -78,7 +78,7 @@ export function TablaAlerta({ filas }: { filas: FilaAlerta[] }) {
             <td className="px-3 py-2">{f.proveedor || '—'}</td>
             <td className="px-3 py-2 text-right">{numero(Math.max(0, f.disponible))}{f.faltante > 0 && <div className="text-xs text-bad">faltan {numero(f.faltante)} por surtir</div>}</td>
             <td className="px-3 py-2 text-right">{numero(Math.round(f.dias * 10) / 10)}</td>
-            <td className="px-3 py-2">{f.enCamino > 0 ? <>{numero(f.enCamino)}{f.llega && <> · llega <span className={f.llegaTarde ? 'font-semibold text-bad' : ''}>{fechaCorta(f.llega)}</span></>}</> : '—'}</td>
+            <td className="px-3 py-2">{f.enCamino > 0 ? <>{numero(f.enCamino)}{f.llega && <> · llega <span className={f.llegaTarde || f.llegaAtrasada ? 'font-semibold text-bad' : ''}>{fechaCorta(f.llega)}</span>{f.llegaAtrasada && <> <span className="text-xs font-semibold text-bad">(atrasada)</span></>}</>}</> : '—'}</td>
             <td className="px-3 py-2 text-right">{f.pedir > 0 ? numero(f.pedir) : '—'}</td>
             <td className="px-3 py-2 text-right">{f.pedir > 0 ? (f.sinCosto ? 'sin costo' : pesos(f.monto)) : '—'}</td>
           </tr>

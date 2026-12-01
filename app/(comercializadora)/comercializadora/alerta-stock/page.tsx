@@ -35,8 +35,8 @@ export default async function AlertaStockPagina({ searchParams }: { searchParams
         <p className="mb-6 text-sm"><Link href="/comercializadora/esta-semana" className="font-semibold underline">Armar las OCs en Esta semana →</Link></p>
       )}
       <p className="mt-8 border-t border-line pt-4 text-center text-xs text-muted-foreground">
-        Agotado: disponible ≤ 0 · Por agotarse: menos de 7 días · Pedir ya: disponible + en camino ≤ mínimo · Vigilar: a 7 días de venta del mínimo.
-        En camino cuenta solo OCs emitidas (no borradores). Hasta Agotar Existencias y café solo aparecen si se agotan o están por agotarse.
+        Inventario = contable de Zoho, como en Inventario. Agotado: inventario ≤ 0 · Por agotarse: menos de 7 días · Pedir ya: inventario + en camino ≤ mínimo · Vigilar: a 7 días de venta del mínimo.
+        En camino cuenta solo OCs emitidas (no borradores); «atrasada» = su fecha de llegada ya pasó. Hasta Agotar Existencias y café solo aparecen si se agotan o están por agotarse.
       </p>
     </>
   );
