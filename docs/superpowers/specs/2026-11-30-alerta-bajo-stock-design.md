@@ -151,3 +151,14 @@ type AlertaStock = { filas: FilaAlerta[]; conteo: Record<NivelAlerta, number>; m
 - **Llegada atrasada:** si la fecha de llegada de la OC ya pasó y sigue pendiente, la tabla la marca «(atrasada)» en rojo.
 - **Menú:** «Alerta de stock» va en «Planear y pagar», justo después de Inventario.
 - **Inventario con contable (revisión final):** inventario = contable de Zoho **más el 3PL** si está activo (`cfg.inv.yulius`), igual que Qué pedir y Esta semana, para que el pedir sugerido coincida con el de Esta semana. Con contable, **en camino deja fuera las OCs facturadas** (ya están en el contable; `FILTRO_QUE_PEDIR`); sin eso se contaban dos veces y SKUs bajo su mínimo no salían en Pedir ya (30 nov: Pedir ya pasó de 24 a 30 SKUs).
+
+## 7. Decisiones de la fase 2 (2026-11-30)
+
+- **Disparo:** Vercel Cron a la ruta del portal `/api/comercializadora/alerta-stock` (`0 13 * * 1-6` UTC = 07:00 CDMX), con `Authorization: Bearer CRON_SECRET`, como la OV sugerida. No es `pg_cron` ni Edge Function: la alerta necesita el motor del plan, que corre en el portal.
+- **Interruptor `alerta_stock.activo`, apagado por omisión:** fusionar no manda correos. Se prende en Configuración después de revisar la vista previa (`/comercializadora/alerta-stock/correo`).
+- **Destinatarios iniciales** (mientras no se guarde `alerta_stock`): halim@helperholding.com, emarin@mx.thecoffee.jp, jbauer@mx.thecoffee.jp y gbuenfil@mx.thecoffee.jp, en las dos listas (reciben todo).
+- **Un solo correo por persona:** quien está en compras y ventas recibe solo el de compras.
+- **Una corrida buena por día:** con una corrida `ok` de `com-alerta-stock` desde la medianoche CDMX, la siguiente se omite salvo `?forzar=1`. `?simular=1` arma los correos sin enviar ni registrar.
+- **Configuración:** `config.alerta_stock = { activo, compras, ventas }` se guarda con su propia acción (`guardarAlertaStock`), como WhatsApp, porque `normalizarConfig` descarta claves que no conoce; no recalcula `com-minmax`.
+- **Fallas:** cada corrida queda en `com_sync_log`; un correo no configurado o fallido deja la corrida en no ok. La segunda falla seguida avisa a `config.auto.correos`.
+- **Contra duplicados (revisión final):** la corrida abre su fila en `com_sync_log` al empezar (sin `fin`); otra corrida que ve una abierta de menos de 6 min se omite («Hay otra corrida en curso»). Se envía y se registra por destinatario (`resumen.correos[].enviadosA`): un reintento el mismo día solo manda a quien no lo recibió. Si no se puede leer la bitácora del día, no se envía.

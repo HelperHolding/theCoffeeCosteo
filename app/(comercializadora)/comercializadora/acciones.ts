@@ -35,8 +35,10 @@ import {
   leerRuta,
   normalizarConfig,
   ponerRuta,
+  validarCorreos,
   type Config,
 } from '@/lib/comercializadora/config';
+import { configAlertaStock } from '@/lib/comercializadora/alertaStockCorreo';
 
 export type Resultado<T = object> = { error: string } | ({ ok: true } & T);
 
@@ -544,6 +546,45 @@ export async function guardarWhatsapp(activo: boolean, soloVendorIds: string[]):
     await com(s.db)
       .from('com_plan_config_historial')
       .insert({ ambito: 'config', clave: 'whatsapp', valor_anterior: antes, valor_nuevo: despues });
+    revalidatePath('/comercializadora/configuracion');
+    return { ok: true };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Correo de la alerta de stock (spec 2026-11-30 §3): solo escribe config.alerta_stock; no recalcula com-minmax. */
+export async function guardarAlertaStock(activo: boolean, comprasTxt: string, ventasTxt: string): Promise<Resultado> {
+  try {
+    const s = await editorCom();
+    if (!s) return { error: SOLO_LECTURA };
+    const lista = (txt: string, nombre: string): string[] | { error: string } => {
+      if (!String(txt ?? '').trim()) return [];
+      const v = validarCorreos(txt);
+      return 'error' in v ? { error: `${nombre}: ${v.error}` } : v.correos;
+    };
+    const compras = lista(comprasTxt, 'Correos de compras');
+    if (!Array.isArray(compras)) return compras;
+    const ventas = lista(ventasTxt, 'Correos de ventas');
+    if (!Array.isArray(ventas)) return ventas;
+    const actual = await com(s.db).from('com_plan_config').select('config,version').eq('id', 1).maybeSingle();
+    if (actual.error) return fallo(actual.error);
+    if (!actual.data) return { error: 'No hay configuración guardada todavía' };
+    const antes = configAlertaStock(actual.data.config);
+    const despues = { activo: activo === true, compras, ventas };
+    if (JSON.stringify(antes) === JSON.stringify(despues)) return { error: 'No hay cambios que guardar' };
+    const version = Number(actual.data.version);
+    const r = await com(s.db)
+      .from('com_plan_config')
+      .update({ config: { ...(actual.data.config ?? {}), alerta_stock: despues }, version: version + 1 })
+      .eq('id', 1)
+      .eq('version', version)
+      .select('id');
+    if (r.error) return fallo(r.error);
+    if (!r.data?.length) return { error: 'Otra persona guardó la configuración. Recarga y vuelve a intentarlo.' };
+    await com(s.db)
+      .from('com_plan_config_historial')
+      .insert({ ambito: 'config', clave: 'alerta_stock', valor_anterior: antes, valor_nuevo: despues });
     revalidatePath('/comercializadora/configuracion');
     return { ok: true };
   } catch (e) {
