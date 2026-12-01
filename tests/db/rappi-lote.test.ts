@@ -7,6 +7,7 @@ import {
   esFallaSinRespuesta,
   fechaMX,
   intentosEn,
+  limpiarSesion,
   pedidoDeListado,
   reintentable,
   reintentableEn,
@@ -201,5 +202,35 @@ describe('lote del lector de Rappi', () => {
     expect([intentosEn('/partners-indicators/indicators/defects'), intentosEn('/x/y?country=MX')]).toEqual([
       8, 3,
     ]);
+  });
+});
+
+describe('limpiarSesion', () => {
+  it('quita la analítica sin enviar y los valores enormes, y deja el token y la cookie', () => {
+    const estado = {
+      cookies: [{ name: 'auth0', value: 'x' }],
+      origins: [
+        {
+          origin: 'https://partners.rappi.com',
+          localStorage: [
+            { name: 'access_token', value: 't'.repeat(2266) },
+            { name: 'expires_at', value: '1796100000000' },
+            { name: 'amplitude_unsent_332b87', value: '[]' },
+            { name: 'amplitude_unsent_identify_332b87', value: '[]' },
+            { name: 'ab.storage.events.c0866b0f', value: '[]' },
+            { name: 'SUPPORT_WEB_CHAT', value: 'z'.repeat(200_000) },
+          ],
+        },
+      ],
+    };
+    const limpia = limpiarSesion(estado);
+    expect(limpia.cookies).toEqual(estado.cookies);
+    expect(limpia.origins[0].localStorage.map((i: { name: string }) => i.name)).toEqual([
+      'access_token',
+      'expires_at',
+    ]);
+  });
+  it('sin sesión regresa lo mismo', () => {
+    expect(limpiarSesion(null)).toBeNull();
   });
 });

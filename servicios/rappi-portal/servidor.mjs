@@ -29,6 +29,7 @@ import {
   fechaMX,
   huellaListado,
   intentosEn,
+  limpiarSesion,
   pedidoDeListado,
   reintentable,
   reintentableEn,
@@ -45,7 +46,12 @@ import {
 } from './servicio.mjs';
 import { menuCompacto, tocaMenu } from './menu.mjs';
 
-const PORTAL = 'https://partners.rappi.com';
+// Visto el 2026-12-01: Rappi movió el portal de partners.rappi.com a restaurantes.rappi.com (el viejo redirige ahí).
+// El lector solo daba la sesión por buena en partners.rappi.com, así que el login entraba pero «fallaba».
+const PORTAL = 'https://restaurantes.rappi.com';
+/** Dominios del portal donde vive la sesión (localStorage con access_token). */
+const DOMINIOS_PORTAL = new Set(['restaurantes.rappi.com', 'partners.rappi.com']);
+const enPortal = (pagina) => DOMINIOS_PORTAL.has(new URL(pagina.url()).host);
 const API = 'https://services.rappi.com/rests-partners-gateway/cauth';
 const {
   EXTRACTOR_KEY,
@@ -83,6 +89,14 @@ const MAX_CONSULTAS_MANUAL = 400;
 const MAX_DIAS_SERVICIO = 31;
 /** La corrida completa debe terminar antes de los 10 min que espera n8n: el servicio se corta a los 8. */
 const LIMITE_CORRIDA_MS = 8 * 60_000;
+/**
+ * Tope duro de una corrida: si a los 9.5 min no terminó (una llamada de Playwright que no regresa), se cierra el
+ * navegador y se suelta el candado. El 2026-11-27 a las 20:2x una corrida se quedó colgada y, sin este tope, todas las
+ * siguientes respondieron «ocupado» hasta reiniciar el contenedor (4 días sin pedidos de Rappi).
+ */
+const TOPE_CORRIDA_MS = 9.5 * 60_000;
+/** Una consulta al API del portal que no responde en este tiempo cuenta como «sin respuesta» (status 0, se reintenta). */
+const TOPE_CONSULTA_MS = 45_000;
 
 /** El portal respondió 401/403, o no respondió tras los reintentos: la sesión ya no sirve (o no se puede usar). */
 class SesionCaducada extends Error {}
@@ -147,7 +161,7 @@ async function esperarSesion(pagina, ms = 60_000) {
   let enLoginDesde = null;
   while (Date.now() < fin) {
     const u = new URL(pagina.url());
-    if (u.host === 'partners.rappi.com' && (await tokenVigente(pagina))) return true;
+    if (DOMINIOS_PORTAL.has(u.host) && (await tokenVigente(pagina))) return true;
     // El portal pasa por /login con un spinner mientras valida; solo cuenta si el formulario sigue ahí 10 s.
     if (
       u.pathname.startsWith('/login') &&
@@ -176,7 +190,7 @@ async function abrirFormulario(pagina) {
     const fin = Date.now() + 45_000;
     while (Date.now() < fin) {
       if (await usuario.isVisible().catch(() => false)) return 'formulario';
-      if (new URL(pagina.url()).host === 'partners.rappi.com' && (await tokenVigente(pagina)))
+      if (enPortal(pagina) && (await tokenVigente(pagina)))
         return 'sesion';
       await pagina.waitForTimeout(1000);
     }
@@ -277,9 +291,10 @@ const pedirApi = (pagina, metodo, ruta, cuerpo) => {
     throw new Error(`SOLO LECTURA: llamada no permitida ${metodo} ${ruta}`);
   return pagina
     .evaluate(
-      async ({ url, metodo, cuerpo, version }) => {
+      async ({ url, metodo, cuerpo, version, tope }) => {
         const r = await fetch(url, {
           method: metodo,
+          signal: AbortSignal.timeout(tope),
           headers: {
             Authorization: `Bearer ${localStorage.getItem('access_token')}`,
             'Accept-Language': 'es',
@@ -291,7 +306,7 @@ const pedirApi = (pagina, metodo, ruta, cuerpo) => {
         });
         return { status: r.status, json: await r.json().catch(() => null) };
       },
-      { url: `${API}${ruta}`, metodo, cuerpo, version: RAPPI_CLIENTE_VERSION },
+      { url: `${API}${ruta}`, metodo, cuerpo, version: RAPPI_CLIENTE_VERSION, tope: TOPE_CONSULTA_MS },
     )
     .catch((e) => {
       if (esFallaSinRespuesta(e)) return { status: 0, json: null };
@@ -506,16 +521,18 @@ async function leerMenu(pagina, tiendas, inicio) {
   return { momento: new Date().toISOString(), tiendas: leidas.filter(Boolean), fallidas };
 }
 
-async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null, menu = false }) {
+async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null, menu = false, alAbrir = () => {} }) {
   const base = { tipo, desde, hasta, estado: 'ok', mensaje: '', tiendas: [], pedidos: [] };
   const inicio = Date.now();
   const navegador = await chromium.launch({
     headless: true,
     ...(CHROMIUM ? { executablePath: CHROMIUM } : {}),
   });
+  alAbrir(navegador);
   try {
     const contexto = await navegador.newContext({
-      ...(existsSync(ESTADO) ? { storageState: ESTADO } : {}),
+      // Sin la analítica acumulada (limpiarSesion): con el localStorage lleno el login no puede guardar el token.
+      ...(existsSync(ESTADO) ? { storageState: limpiarSesion(leerJson(ESTADO, null)) ?? undefined } : {}),
       viewport: { width: 1366, height: 900 },
       locale: 'es-MX',
       timezoneId: 'America/Mexico_City',
@@ -670,7 +687,7 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
     const limite = Date.now() - 30 * 86_400_000;
     for (const [k, v] of Object.entries(cache)) if (v.t < limite) delete cache[k];
     escribir(CACHE, cache);
-    escribir(ESTADO, await contexto.storageState());
+    escribir(ESTADO, limpiarSesion(await contexto.storageState()));
 
     base.pedidos = pedidos;
     const faltan = base.tiendas.flatMap((t) =>
@@ -707,9 +724,12 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
     }
     return base;
   } finally {
-    await navegador.close();
+    await cerrar(navegador);
   }
 }
+
+/** Cierra el navegador sin quedarse esperando si Chromium ya no responde. */
+const cerrar = (navegador) => Promise.race([navegador.close().catch(() => {}), esperar(15_000)]);
 
 let enCurso = null;
 const responder = (res, status, cuerpo) => {
@@ -795,16 +815,33 @@ createServer(async (req, res) => {
   if (enCurso)
     return responder(res, 200, { ...vacio, estado: 'ocupado', mensaje: 'Ya había una corrida en curso.' });
   const menu = tocaMenu({ tipo, minuto, menu: datos.menu === true });
-  enCurso = sincronizar({ tipo, ...v, tiendas, plan, menu });
+  let navegador = null;
+  let reloj;
+  const tope = new Promise((_, rechazar) => {
+    reloj = setTimeout(
+      () =>
+        rechazar(
+          new Error(
+            `la corrida no terminó en ${TOPE_CORRIDA_MS / 60_000} min; se cerró el navegador y la siguiente vuelve a leer.`,
+          ),
+        ),
+      TOPE_CORRIDA_MS,
+    );
+  });
+  enCurso = sincronizar({ tipo, ...v, tiendas, plan, menu, alAbrir: (n) => (navegador = n) });
+  // Con el tope, el candado se suelta aunque la corrida siga colgada (antes enCurso nunca quedaba libre).
+  enCurso.catch(() => {});
   try {
-    responder(res, 200, await enCurso);
+    responder(res, 200, await Promise.race([enCurso, tope]));
   } catch (e) {
+    if (navegador) cerrar(navegador);
     responder(res, 200, {
       ...vacio,
       estado: 'error',
       mensaje: `Falla del lector: ${String(e?.message ?? e).slice(0, 300)}`,
     });
   } finally {
+    clearTimeout(reloj);
     enCurso = null;
   }
 }).listen(Number(PUERTO), () =>
