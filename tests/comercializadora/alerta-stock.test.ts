@@ -1,0 +1,73 @@
+// tests/comercializadora/alerta-stock.test.ts
+import { describe, expect, it } from 'vitest';
+import { alertaStock } from '@/lib/comercializadora/alertaStock';
+import type { FilaInventario } from '@/lib/comercializadora/inventario';
+
+const fila = (o: Partial<FilaInventario>): FilaInventario => ({
+  sku: 'INS-DES-001', nombre: 'Vaso', categoria: '', estatus: 'Compra Recurrente', proveedor: 'Prov A',
+  fisico: 0, contable: null, fisicoZoho: null, comprometido: 0, disponible: 100, camino: 0, ocsCamino: '', borrador: 0, ocsBorrador: '',
+  llegada: null, llegadaEstimada: false, llegadaAtrasada: false, llegadaMas: 0,
+  minimo: 50, maximo: 200, minManual: false, maxManual: false, venta: 5, cobertura: null, estado: null, tresPl: 0, costo: 10,
+  ...o,
+});
+const HOY = '2026-11-30';
+const una = (o: Partial<FilaInventario>, venta30: Record<string, number> | null = null) => alertaStock([fila(o)], venta30, HOY).filas[0];
+
+describe('alerta de bajo stock', () => {
+  it('cada nivel con su regla (venta 5/día, mínimo 50)', () => {
+    expect(una({ disponible: 0 })?.nivel).toBe('agotado');
+    expect(una({ disponible: 30 })?.nivel).toBe('porAgotarse'); // 6 días
+    expect(una({ disponible: 45 })?.nivel).toBe('pedir'); // 9 días, 45 ≤ 50
+    expect(una({ disponible: 80 })?.nivel).toBe('vigilar'); // 80 ≤ 50 + 35
+    expect(una({ disponible: 100 })).toBeUndefined(); // 100 > 85
+  });
+  it('lo en camino cuenta para Pedir ya y Vigilar, no para Agotado ni Por agotarse', () => {
+    expect(una({ disponible: 45, camino: 100 })).toBeUndefined();
+    expect(una({ disponible: 20, camino: 500 })?.nivel).toBe('porAgotarse');
+  });
+  it('el nivel más grave gana y el pedir sugerido sale en todo lo que está bajo su mínimo', () => {
+    const f = una({ disponible: 15, camino: 10, maximo: 200, costo: 10 });
+    expect([f?.nivel, f?.bajoMinimo, f?.pedir, f?.monto]).toEqual(['porAgotarse', true, 175, 1750]);
+    const g = una({ disponible: -4, camino: 0 });
+    expect([g?.nivel, g?.faltante, g?.dias, g?.pedir]).toEqual(['agotado', 4, 0, 204]);
+  });
+  it('Hasta Agotar Existencias y café: solo Agotado y Por agotarse, sin pedir', () => {
+    expect(una({ estatus: 'Hasta Agotar Existencias', disponible: 45 })).toBeUndefined();
+    const h = una({ estatus: 'Hasta Agotar Existencias', disponible: 10 });
+    expect([h?.nivel, h?.pedir, h?.bajoMinimo]).toEqual(['porAgotarse', 0, false]);
+    expect(una({ sku: 'INS-CAF-001', minimo: null, maximo: null, disponible: 45 })).toBeUndefined();
+    expect(una({ sku: 'INS-CAF-001', minimo: null, maximo: null, disponible: 0 })?.nivel).toBe('agotado');
+  });
+  it('Recurrente sin mínimo: solo Agotado y Por agotarse; estatus fuera y venta 0 no entran', () => {
+    expect(una({ minimo: null, maximo: null, disponible: 45 })).toBeUndefined();
+    expect(una({ minimo: null, maximo: null, disponible: 10 })?.nivel).toBe('porAgotarse');
+    for (const estatus of ['Inactivo', 'Compra Unica', 'Prueba', '']) expect(una({ estatus, disponible: 0 })).toBeUndefined();
+    expect(una({ venta: 0, disponible: 0 })).toBeUndefined();
+  });
+  it('venta de 30 días primero; la del plan si el SKU no tiene venta de 30 días', () => {
+    const f = una({ disponible: 30, venta: 5 }, { 'INS-DES-001': 1 });
+    expect([f?.nivel, f?.ventaDiaria, f?.dias]).toEqual(['pedir', 1, 30]);
+    expect(una({ disponible: 30, venta: 5 }, { OTRO: 9 })?.ventaDiaria).toBe(5);
+  });
+  it('llega tarde si la OC llega después del día en que se agota', () => {
+    expect(una({ disponible: 20, camino: 10, llegada: '2026-12-10' })?.llegaTarde).toBe(true); // se agota en 4 días
+    expect(una({ disponible: 20, camino: 10, llegada: '2026-12-02' })?.llegaTarde).toBe(false);
+    expect(una({ disponible: 20, camino: 0, llegada: null })?.llegaTarde).toBe(false);
+  });
+  it('sin costo: monto 0 y marcado', () => {
+    const f = una({ disponible: 45, costo: null });
+    expect([f?.monto, f?.sinCosto]).toEqual([0, true]);
+  });
+  it('orden por nivel, luego días, luego nombre; conteo y monto total de lo bajo mínimo', () => {
+    const a = alertaStock([
+      fila({ sku: 'A', nombre: 'Zeta', disponible: 80 }),
+      fila({ sku: 'B', nombre: 'Beta', disponible: 45 }),
+      fila({ sku: 'C', nombre: 'Gama', disponible: 0 }),
+      fila({ sku: 'D', nombre: 'Alfa', disponible: 20 }),
+      fila({ sku: 'E', nombre: 'Delta', disponible: 10 }),
+    ], null, HOY);
+    expect(a.filas.map((f) => f.sku)).toEqual(['C', 'E', 'D', 'B', 'A']);
+    expect(a.conteo).toEqual({ agotado: 1, porAgotarse: 2, pedir: 1, vigilar: 1 });
+    expect(a.montoPedir).toBe((200 + 180 + 190 + 155) * 10);
+  });
+});
