@@ -47,10 +47,11 @@ Cada SKU cae en un solo nivel: el más grave que cumpla, en este orden.
 | Nivel | Regla | Aplica a |
 |---|---|---|
 | **Agotado** | disponible ≤ 0 | Recurrente, Hasta Agotar, café |
-| **Pedir ya** | disponible + en camino ≤ mínimo | Recurrente con mínimo |
 | **Por agotarse** | disponible ÷ venta diaria < `DIAS_POR_AGOTARSE` (7) | Recurrente, Hasta Agotar, café |
+| **Pedir ya** | disponible + en camino ≤ mínimo | Recurrente con mínimo |
 | **Vigilar** | disponible + en camino ≤ mínimo + `DIAS_VIGILAR` (7) × venta diaria | Recurrente con mínimo |
 
+- **Orden de gravedad:** Agotado, Por agotarse, Pedir ya, Vigilar. Lo que se agota (los dos primeros) va antes que lo que hay que pedir, para que ventas, que solo recibe esos dos niveles, vea todo lo que está por faltar, tenga o no OC.
 - **Pedir ya** usa el mínimo de `com_minmax`, que ya es el punto de reorden: la demanda esperada durante el tiempo de entrega más los días de seguridad. Es el rojo de la pantalla de Inventario.
 - **Vigilar** es el amarillo de Inventario.
 - Un SKU Recurrente sin fila en `com_minmax` solo puede caer en Agotado o Por agotarse, y su venta diaria sale de `ventaDiaria30`.
@@ -66,19 +67,21 @@ type FilaAlerta = {
   ventaDiaria: number; dias: number | null;    // días que alcanza = max(0, disponible) ÷ ventaDiaria
   enCamino: number; llega: string | null; llegaTarde: boolean;   // llegaTarde: llega después de agotarse (hoy + días)
   minimo: number | null; maximo: number | null;
-  pedir: number;      // solo «pedir»: max(0, máximo − (disponible + en camino)); si no, 0
+  bajoMinimo: boolean; // Recurrente con mínimo y disponible + en camino ≤ mínimo, en cualquier nivel
+  pedir: number;      // si bajoMinimo: max(0, máximo − (disponible + en camino)); si no, 0. Compras lo ve también en Agotado y Por agotarse
   monto: number;      // pedir × costo_unitario (0 sin costo)
 };
 type AlertaStock = { filas: FilaAlerta[]; conteo: Record<NivelAlerta, number>; montoPedir: number; generadoEn: string };
+// montoPedir = suma de monto de todas las filas con bajoMinimo (no solo las del nivel «pedir»).
 ```
 
 - `categoria` es la familia de SKU que ya usa el tablero de compras (`categoriaSku` de `_shared/compras/reglas.ts`).
-- Orden: nivel (agotado, pedir, porAgotarse, vigilar), luego días que alcanza (menos primero; null al final), luego nombre.
+- Orden: nivel (agotado, porAgotarse, pedir, vigilar), luego días que alcanza (menos primero; null al final), luego nombre.
 
 ## 2. Pantalla `/comercializadora/alerta-stock`
 
 - **Menú:** Operación, junto a Inventario. Lectura de Comercializadora (`sesionComercializadora()`). La pantalla lee solo Supabase.
-- **Tarjetas:** cuatro, con el conteo de cada nivel. «Pedir ya» muestra además el monto estimado. Al hacer clic en una tarjeta se filtra la tabla por ese nivel.
+- **Tarjetas:** cuatro, con el conteo de cada nivel. «Pedir ya» muestra además el monto estimado de todo lo que está bajo su mínimo (`montoPedir`). Al hacer clic en una tarjeta se filtra la tabla por ese nivel.
 - **Filtros en la URL:** `?nivel=pedir&proveedor=…&categoria=CAF`. Proveedor y categoría con los valores presentes en la alerta. Botón «Restablecer filtros».
 - **Tabla única:**
   - Columnas: nivel, SKU y nombre, proveedor, disponible (con «faltan N por surtir» si es negativo), días que alcanza, en camino y llegada (en rojo si `llegaTarde`), pedir sugerido y monto.
@@ -123,7 +126,7 @@ type AlertaStock = { filas: FilaAlerta[]; conteo: Record<NivelAlerta, number>; m
 
 - **Cálculo (Deno):**
   - Un caso por nivel y por estatus.
-  - El nivel más grave gana.
+  - El nivel más grave gana: un SKU con 3 días y sin OC sale en Por agotarse (lo ve ventas) con su pedir sugerido (lo ve compras).
   - Café sin mínimo.
   - Recurrente sin `com_minmax`.
   - Borradores que no cuentan como en camino.
