@@ -201,6 +201,15 @@ export function CatalogoRecetas({
             Descargar cruce
           </Button>
         )}
+        {conPrecios && (
+          // Recetas con sus insumos por tamaño y costos (app/api/recetas/exportar): lo arma el servidor.
+          <Button asChild variant="outline" size="lg">
+            <a href="/api/recetas/exportar" download>
+              <Download aria-hidden="true" />
+              Descargar recetas y costos
+            </a>
+          </Button>
+        )}
         {tipo === 'producto' && (
           <Button asChild variant="outline" size="lg">
             <Link href="/productos/calculadora">
