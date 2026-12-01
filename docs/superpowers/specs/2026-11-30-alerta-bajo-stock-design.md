@@ -150,3 +150,4 @@ type AlertaStock = { filas: FilaAlerta[]; conteo: Record<NivelAlerta, number>; m
 - **Venta diaria:** la de los últimos 30 días (`ventaDiaria30`), la misma columna de Inventario; si no hay, `com_minmax.venta_diaria`.
 - **Llegada atrasada:** si la fecha de llegada de la OC ya pasó y sigue pendiente, la tabla la marca «(atrasada)» en rojo.
 - **Menú:** «Alerta de stock» va en «Planear y pagar», justo después de Inventario.
+- **Inventario con contable (revisión final):** inventario = contable de Zoho **más el 3PL** si está activo (`cfg.inv.yulius`), igual que Qué pedir y Esta semana, para que el pedir sugerido coincida con el de Esta semana. Con contable, **en camino deja fuera las OCs facturadas** (ya están en el contable; `FILTRO_QUE_PEDIR`); sin eso se contaban dos veces y SKUs bajo su mínimo no salían en Pedir ya (30 nov: Pedir ya pasó de 24 a 30 SKUs).

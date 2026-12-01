@@ -21,6 +21,19 @@ describe('alerta de bajo stock', () => {
     expect(una({ contable: 0, disponible: 50 })?.nivel).toBe('agotado');
     expect(una({ contable: null, disponible: 0 })?.nivel).toBe('agotado');
   });
+  it('con contable, en camino deja fuera las OCs facturadas (ya están en el contable), como Qué pedir', () => {
+    // OC de 500 facturada sin recibir: el contable ya la cuenta; sumar f.camino la contaría dos veces.
+    const conFacturada = { contable: 520, disponible: 0, camino: 500, minimo: 600, maximo: 1000, venta: 5 };
+    const f = alertaStock([fila(conFacturada)], null, HOY, { yulius: true, caminoContable: { 'INS-DES-001': 0 } }).filas[0];
+    expect([f?.nivel, f?.enCamino, f?.pedir]).toEqual(['pedir', 0, 480]);
+    // Sin el mapa (sin datos de Zoho), se usa f.camino como antes.
+    expect(alertaStock([fila(conFacturada)], null, HOY).filas[0]).toBeUndefined();
+  });
+  it('con contable, el 3PL se suma si está activo, como Qué pedir y Esta semana', () => {
+    const tres = { contable: 0, disponible: 0, tresPl: 300 };
+    expect(alertaStock([fila(tres)], null, HOY, { yulius: true, caminoContable: null }).filas[0]).toBeUndefined();
+    expect(alertaStock([fila(tres)], null, HOY, { yulius: false, caminoContable: null }).filas[0]?.nivel).toBe('agotado');
+  });
   it('una OC con la llegada ya vencida se marca como atrasada', () => {
     const f = una({ disponible: 20, camino: 10, llegada: '2026-11-20', llegadaAtrasada: true });
     expect([f?.llegaAtrasada, f?.llegaTarde]).toEqual([true, false]);

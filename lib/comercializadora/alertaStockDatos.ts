@@ -2,7 +2,7 @@
 import 'server-only';
 import { com, leerTodoCom } from '@/lib/comercializadora/consultas';
 import { filasInventario, ventaDiaria30, type ArticuloInventario, type MinMaxInventario } from '@/lib/comercializadora/inventario';
-import { leadTimePorSku, llegadaEnCamino } from '@/lib/comercializadora/quepedir';
+import { enCamino, FILTRO_QUE_PEDIR, leadTimePorSku, llegadaEnCamino } from '@/lib/comercializadora/quepedir';
 import { memoMotor, motorPlan } from '@/lib/comercializadora/motor';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 import type { LineaOcZoho } from '@/lib/comercializadora/tipos';
@@ -32,7 +32,8 @@ export async function leerAlertaStock(db: unknown): Promise<DatosAlerta> {
     ? memoMotor(m, 'venta30', () => ventaDiaria30({ cfg: m.cfg, hoy: m.R.hoy, catalogo: m.R.cat, mapa: m.R.map, pedidosApertura: m.R.pedAper, aperturas: m.R.aperturas, pedidos: m.R.pedidos }))
     : null;
   return {
-    alerta: alertaStock(filas, venta30, hoy),
+    // Con contable, lo en camino sin facturadas ni borradores (FILTRO_QUE_PEDIR): las facturadas ya están en el contable.
+    alerta: alertaStock(filas, venta30, hoy, { yulius: cfg.inv?.yulius !== false, caminoContable: enCamino(lineas, FILTRO_QUE_PEDIR) }),
     ultimaSync: (sync.data?.[0]?.fin as string | undefined) ?? null,
     maxEdadSyncHoras: Number(cfg.auto?.max_edad_sync_horas) || 2,
     sinMinimos: minmax.length === 0,

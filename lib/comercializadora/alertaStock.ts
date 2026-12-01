@@ -26,9 +26,16 @@ const HASTA_AGOTAR = 'Hasta Agotar Existencias';
  * Cada SKU en su nivel más grave (Agotado, Por agotarse, Pedir ya, Vigilar) o fuera.
  * - Recurrente: los cuatro niveles. Hasta Agotar y café (INS-CAF-): solo Agotado y Por agotarse.
  * - Venta diaria: la de 30 días (la columna de Inventario); si no hay, la del plan (com_minmax). Venta 0: fuera.
- * - En camino: f.camino, que ya viene sin borradores. Solo cuenta para Pedir ya y Vigilar.
+ * - Inventario: como Qué pedir y Esta semana, el contable de Zoho más el 3PL si está activo; sin sync, el disponible.
+ * - En camino: con contable, sin borradores ni facturadas (las facturadas ya están en el contable), de `caminoContable`;
+ *   sin contable, f.camino (sin borradores). Solo cuenta para Pedir ya y Vigilar.
  */
-export function alertaStock(filas: FilaInventario[], venta30: Record<string, number> | null, hoy: string): AlertaStock {
+export function alertaStock(
+  filas: FilaInventario[],
+  venta30: Record<string, number> | null,
+  hoy: string,
+  o: { yulius: boolean; caminoContable: Record<string, number> | null } = { yulius: true, caminoContable: null },
+): AlertaStock {
   const out: FilaAlerta[] = [];
   for (const f of filas) {
     const recurrente = f.estatus === RECURRENTE;
@@ -37,9 +44,9 @@ export function alertaStock(filas: FilaInventario[], venta30: Record<string, num
     if (!(ventaDiaria > 0)) continue;
     const cafe = f.sku.startsWith('INS-CAF-');
     const conMinimo = recurrente && !cafe && f.minimo != null;
-    // El inventario de la pantalla de Inventario es el contable de Zoho; el físico es solo informativo. Sin sync, el disponible.
-    const disponible = f.contable != null ? n(f.contable) : n(f.disponible);
-    const enCamino = n(f.camino);
+    const conContable = f.contable != null;
+    const disponible = conContable ? n(f.contable) + (o.yulius ? n(f.tresPl) : 0) : n(f.disponible);
+    const enCamino = conContable && o.caminoContable ? n(o.caminoContable[f.sku]) : n(f.camino);
     const posicion = disponible + enCamino;
     const minimo = conMinimo ? n(f.minimo) : null;
     const bajoMinimo = minimo != null && posicion <= minimo;
