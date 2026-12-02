@@ -2,7 +2,9 @@ import { notFound } from 'next/navigation';
 import { sesionSucursales } from '@/lib/supabase/sesion';
 import { resolverSucursal } from '@/lib/sucursales/acceso';
 import { puedeCostear } from '@/lib/sucursales/costeo-servidor';
-import { sucursalInfo } from '@/lib/sucursales/datos';
+import { hoyLocal, sucursalInfo } from '@/lib/sucursales/datos';
+import { tiendasRappi } from '@/lib/sucursales/rappi-tiendas';
+import { IdsRappi } from '@/components/sucursales/ids-rappi';
 import { filtrosOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
 import { Encabezado } from '@/components/portal/piezas';
 import { SeccionesSucursal, type IdSeccion } from '@/components/sucursales/secciones';
@@ -21,7 +23,11 @@ export default async function Sucursal({
   if (!cfg) notFound();
   const q = await searchParams;
   // La sección Costeo solo se ofrece con permiso (la API /costeo lo vuelve a exigir: 403).
-  const costeo = await puedeCostear(db, cfg.companyId, perfil);
+  // IDs de sus tiendas en el portal de Rappi (en paralelo; si no se leen, el encabezado sigue sin ellos).
+  const [costeo, rappi] = await Promise.all([
+    puedeCostear(db, cfg.companyId, perfil),
+    tiendasRappi(db, cfg.companyId, hoyLocal(cfg).fecha).catch(() => null),
+  ]);
   const seccion: IdSeccion =
     q.seccion === 'costeo' || q.seccion === 'consumo' || q.seccion === 'servicio' ? q.seccion : 'ventas';
   const busqueda = new URLSearchParams(
@@ -32,7 +38,12 @@ export default async function Sucursal({
       <Encabezado
         titulo={cfg.nombre}
         migas={[{ href: '/sucursales', nombre: 'Sucursales' }]}
-        descripcion={`${cfg.ubicacion ? `${cfg.ubicacion}, ` : ''}${cfg.ciudad} · tienda ${cfg.lookerStoreId} · ID API ${cfg.companyId}`}
+        descripcion={
+          <>
+            {`${cfg.ubicacion ? `${cfg.ubicacion}, ` : ''}${cfg.ciudad} · tienda ${cfg.lookerStoreId} · ID API ${cfg.companyId}`}
+            <IdsRappi tiendas={rappi} />
+          </>
+        }
       />
       <SeccionesSucursal
         sucursal={sucursalInfo(cfg)}
