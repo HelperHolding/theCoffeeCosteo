@@ -334,12 +334,7 @@ window.fetch = async (entrada, init) => {
     const desde = ultimoDia ? publicadoHasta : (url.searchParams.get('desde') ?? hoyMx);
     const hasta = ultimoDia ? publicadoHasta : (url.searchParams.get('hasta') ?? desde);
     const corte = publicadoHasta < hasta ? publicadoHasta : hasta;
-    const rpc = servicioNacionalSintetico(
-      sucursalesConfiguradas,
-      desde,
-      corte < desde ? hasta : corte,
-      hoyMx,
-    );
+    const rpc = servicioNacionalSintetico(sucursalesConfiguradas, desde, corte < desde ? hasta : corte, hoyMx);
     return Response.json({
       ...construirServicioNacional(
         corte < desde ? { ...rpc, por_tienda: [], por_dia: [], reclamos: [] } : rpc,
