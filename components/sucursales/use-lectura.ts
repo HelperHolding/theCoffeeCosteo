@@ -1,4 +1,5 @@
 'use client';
+import { publica } from '@/lib/ruta';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface ErrorLecturaUi {
@@ -46,7 +47,7 @@ export function useLectura<T>(url: string | null, { intervaloMs }: { intervaloMs
       setEstado((e) => (e.clave === url ? { ...e, cargando: true } : e));
       try {
         const destino = forzar ? `${url}${url.includes('?') ? '&' : '?'}fresco=1` : url;
-        const res = await fetch(destino, {
+        const res = await fetch(publica(destino), {
           signal: ctrl.signal,
           cache: 'no-store',
           credentials: 'same-origin',

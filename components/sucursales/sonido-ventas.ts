@@ -1,4 +1,5 @@
 'use client';
+import { publica } from '@/lib/ruta';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** Máximo de sonidos seguidos en un refresco (si entran muchos pedidos juntos). */
@@ -22,7 +23,7 @@ export function useSonidoVentas(src: string | null, fecha: string | null, pedido
       for (let i = 0; i < Math.min(veces, MAX_SONIDOS); i++) {
         timers.current.push(
           window.setTimeout(() => {
-            void new Audio(src).play().catch(() => {});
+            void new Audio(publica(src)).play().catch(() => {});
           }, i * SEPARACION_MS),
         );
       }

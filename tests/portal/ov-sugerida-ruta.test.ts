@@ -71,7 +71,7 @@ describe('GET /api/comercializadora/ov-sugerida', () => {
     const v = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
       crons: { path: string; schedule: string }[];
     };
-    expect(v.crons).toContainEqual({ path: '/api/comercializadora/ov-sugerida', schedule: '0 12 * * 1' });
+    expect(v.crons).toContainEqual({ path: '/thecoffee/api/comercializadora/ov-sugerida', schedule: '0 12 * * 1' });
   });
 });
 

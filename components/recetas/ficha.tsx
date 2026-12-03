@@ -1,3 +1,4 @@
+import { publica } from '@/lib/ruta';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { sesion } from '@/lib/supabase/sesion';
@@ -233,7 +234,7 @@ export async function Ficha({
         >
           {foto ? (
             <img
-              src={foto.src}
+              src={publica(foto.src)}
               alt={`Foto de ${editor.borrador.nombre} en el menú del POS`}
               width={112}
               height={112}
