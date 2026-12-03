@@ -175,10 +175,9 @@ describe('pestaña Rappi', () => {
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
   });
 
-  it('lote 8: 3 con el portal; San Felipe, sin tienda en el portal, solo con el POS', () => {
-    for (const id of [681, 777, 690])
+  it('lote 8: las 4 con el portal (San Felipe desde la migración 101)', () => {
+    for (const id of [681, 777, 690, 795])
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
-    expect(sucursalInfo(configDe(795)!)).toMatchObject({ rappi: false, rappiPortal: false });
   });
 
   it('Costera Acapulco: con el portal desde la migración 100', () => {
