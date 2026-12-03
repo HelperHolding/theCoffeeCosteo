@@ -215,38 +215,22 @@ export interface TableroMexico {
 
 /** Consumo nacional de ingredientes por mes (docs/sucursales/17), separado por origen. */
 export interface SucursalConsumoMes {
-  companyId: number;
-  nombre: string;
-  ciudad: string;
-  completa: boolean;
-  calculadoEn: string;
-  recetasLeidasEn: string;
-  cobertura: Partial<Record<Origen, CoberturaMes>>;
-  sinReceta: Partial<Record<Origen, SinRecetaMes[]>>;
+  companyId: number; nombre: string; ciudad: string; completa: boolean; calculadoEn: string; recetasLeidasEn: string;
+  cobertura: Partial<Record<Origen, CoberturaMes>>; sinReceta: Partial<Record<Origen, SinRecetaMes[]>>;
 }
 export interface InsumoNacional {
-  insumoId: string;
-  insumo: string;
-  unidad: string;
-  categoria: string;
-  presentacion: number | null;
+  insumoId: string; insumo: string; unidad: string; categoria: string; presentacion: number | null;
   porOrigen: Partial<Record<Origen, number>>;
   /** Mes anterior de las sucursales que tienen AMBOS meses, y el mes actual de ese mismo conjunto (el cambio sale de estos dos). */
   anterior: Partial<Record<Origen, number>>;
   actualComun: Partial<Record<Origen, number>>;
 }
 export interface ConsumoNacional {
-  generadoEn: string;
-  mes: string | null;
-  meses: string[];
-  sucursales: SucursalConsumoMes[];
-  insumos: InsumoNacional[];
+  generadoEn: string; mes: string | null; meses: string[];
+  sucursales: SucursalConsumoMes[]; insumos: InsumoNacional[];
   /** Cuántas sucursales tienen el mes activo Y el anterior calculados: el conjunto del cambio (0 = sin comparación). */
   sucursalesAnterior: number;
   /** Cuántas sucursales configuradas tiene el usuario: el denominador de las que ya se calcularon. */
   sucursalesEsperadas: number;
 }
-export interface DesgloseConsumo {
-  mes: string;
-  filas: { companyId: number; insumoId: string; origen: Origen; cantidad: number }[];
-}
+export interface DesgloseConsumo { mes: string; filas: { companyId: number; insumoId: string; origen: Origen; cantidad: number }[] }

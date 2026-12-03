@@ -485,9 +485,7 @@ function Cuerpo({
                   <h3 className="text-sm font-semibold">Venta por día</h3>
                   <p className="text-xs text-muted-foreground">
                     Apilada por origen; abajo, el cambio contra el mismo día de la semana anterior.
-                    {v.rango.enCurso
-                      ? ' Hoy va en curso: se actualiza cada 10 minutos y no lleva cambio.'
-                      : ''}
+                    {v.rango.enCurso ? ' Hoy va en curso: se actualiza cada 10 minutos y no lleva cambio.' : ''}
                   </p>
                 </div>
                 <LeyendaOrigen solo={origenes} />
@@ -534,58 +532,51 @@ function Cuerpo({
         <MapaCiudadTablero ciudad={ciudad} filas={v.ciudades.flatMap((g) => g.sucursales)} momento={m} />
       ) : (
         <>
-          <div
-            data-entra
-            style={{ '--i': 1 } as React.CSSProperties}
-            className="grid grid-cols-1 gap-6 xl:grid-cols-12"
-          >
-            <Tarjeta
-              className="xl:col-span-8"
-              titulo={`México ${m.cuando}, por estado`}
-              descripcion={`${v.estados.filter((e) => e.sucursales).length} estados con ${v.sinTienda.length ? 'tienda en Rappi' : 'sucursales'}. Pasa el cursor o el foco por un estado para ver su detalle; el Valle de México va ampliado.`}
-              acciones={
-                <Segmentos
-                  etiqueta="Color del mapa"
-                  opciones={[
-                    { id: 'venta', texto: 'Venta' },
-                    { id: 'cambio', texto: 'Cambio' },
-                  ]}
-                  activa={modoMapa}
-                  alCambiar={(x) => alModoMapa(x as 'venta' | 'cambio')}
-                />
-              }
-            >
-              <MapaMexico estados={v.estados} modo={modoMapa} momento={m} />
-              {v.sinEstado.length > 0 && (
-                <p className="mt-3 text-xs text-muted-foreground">
-                  Sin estado asignado: {v.sinEstado.join(', ')}.
-                </p>
-              )}
-            </Tarjeta>
-            <Tarjeta
-              className="xl:col-span-4"
-              titulo="Por estado"
-              descripcion={
-                modoMapa === 'venta'
-                  ? `De más a menos venta ${m.cuando}, con el color del mapa.`
-                  : `Cambio contra ${m.contra}, con el color del mapa.`
-              }
-            >
-              {/* relative: los textos solo para lectores de pantalla quedan dentro del recorte (no alargan la página). */}
-              <div className="relative -mr-2 max-h-[32rem] overflow-auto pr-2">
-                <ListaEstados estados={v.estados} modo={modoMapa} />
-              </div>
-            </Tarjeta>
+      <div data-entra style={{ '--i': 1 } as React.CSSProperties} className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <Tarjeta
+          className="xl:col-span-8"
+          titulo={`México ${m.cuando}, por estado`}
+          descripcion={`${v.estados.filter((e) => e.sucursales).length} estados con ${v.sinTienda.length ? 'tienda en Rappi' : 'sucursales'}. Pasa el cursor o el foco por un estado para ver su detalle; el Valle de México va ampliado.`}
+          acciones={
+            <Segmentos
+              etiqueta="Color del mapa"
+              opciones={[
+                { id: 'venta', texto: 'Venta' },
+                { id: 'cambio', texto: 'Cambio' },
+              ]}
+              activa={modoMapa}
+              alCambiar={(x) => alModoMapa(x as 'venta' | 'cambio')}
+            />
+          }
+        >
+          <MapaMexico estados={v.estados} modo={modoMapa} momento={m} />
+          {v.sinEstado.length > 0 && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Sin estado asignado: {v.sinEstado.join(', ')}.
+            </p>
+          )}
+        </Tarjeta>
+        <Tarjeta
+          className="xl:col-span-4"
+          titulo="Por estado"
+          descripcion={
+            modoMapa === 'venta'
+              ? `De más a menos venta ${m.cuando}, con el color del mapa.`
+              : `Cambio contra ${m.contra}, con el color del mapa.`
+          }
+        >
+          {/* relative: los textos solo para lectores de pantalla quedan dentro del recorte (no alargan la página). */}
+          <div className="relative -mr-2 max-h-[32rem] overflow-auto pr-2">
+            <ListaEstados estados={v.estados} modo={modoMapa} />
           </div>
+        </Tarjeta>
+      </div>
+
         </>
       )}
 
       {/* 3. Cuándo y de dónde: ritmo por hora (o lo más vendido del rango) y mezcla por origen. */}
-      <div
-        data-entra
-        style={{ '--i': 2 } as React.CSSProperties}
-        className="grid grid-cols-1 gap-6 xl:grid-cols-12"
-      >
+      <div data-entra style={{ '--i': 2 } as React.CSSProperties} className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {v.rango ? (
           <Tarjeta
             className="xl:col-span-7"
@@ -864,7 +855,8 @@ function Podio({
               </EnlaceSucursal>
               <span className="block truncate text-xs text-muted-foreground tabular">
                 {enCiudad ? (configDe(s.companyId)?.ubicacion ?? s.ciudad) : s.ciudad} · {numero(s.pedidos)}{' '}
-                pedidos · ticket {s.pedidos ? dinero(Math.round(s.venta / s.pedidos), MXN, false) : '—'}
+                pedidos · ticket{' '}
+                {s.pedidos ? dinero(Math.round(s.venta / s.pedidos), MXN, false) : '—'}
               </span>
             </span>
             <span
