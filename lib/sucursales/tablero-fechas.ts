@@ -20,6 +20,8 @@ export type ConsultaTablero =
       /** Los mismos días justo antes de los días cerrados del rango, para el cambio. */
       previoDesde: string;
       previoHasta: string;
+      /** Inicio de los `dias` días justo antes del rango (hasta `previoHasta`): el cambio de cada barra por día. */
+      barrasDesde: string;
       dias: number;
       /** Días cerrados del rango (de `desde` a ayer): solo esos se comparan. Igual a `dias` si el rango ya cerró. */
       cerrados: number;
@@ -57,7 +59,7 @@ export function leerConsulta(
     if (dias > RANGO_MAX_DIAS) return { error: `El rango puede tener hasta ${RANGO_MAX_DIAS} días.` };
     const enCurso = hasta > ayer ? (desde > ayer ? desde : sumarDias(ayer, 1)) : null;
     const cerrados = enCurso ? diasEntre(desde, enCurso) : dias;
-    // Sin días cerrados (el rango es solo hoy) no hay cambio; el periodo anterior queda para las barras por día.
+    // Sin días cerrados (el rango es solo hoy) no hay cambio.
     const base = cerrados || dias;
     return {
       modo: 'rango',
@@ -65,6 +67,7 @@ export function leerConsulta(
       hasta,
       previoDesde: sumarDias(desde, -base),
       previoHasta: sumarDias(desde, -1),
+      barrasDesde: sumarDias(desde, -dias),
       dias,
       cerrados,
       enCurso,
@@ -73,10 +76,23 @@ export function leerConsulta(
   return { modo: 'vivo' };
 }
 
+type Ventana = [desde: string, hasta: string];
+
 /**
- * Último día de la ventana que se lee aparte para el cambio de un rango que llega a hoy (de `desde` a ayer), o null
- * si no hace falta: el rango ya cerró (el cambio sale del rango mismo) o no tiene días cerrados (no hay cambio).
+ * Qué lee la ruta para un rango, además del rango mismo: `barras`, los `dias` días justo antes (el cambio de cada
+ * barra contra el mismo día de la semana anterior, como un rango cerrado). Si el rango llega a hoy y tiene días
+ * cerrados, también `cerrados` (de `desde` a ayer) y `base` (otros tantos días justo antes), para el cambio; si no,
+ * van en null: el rango cerrado se compara con `barras` y el de solo hoy no tiene cambio.
  */
-export function hastaCerrados(c: Extract<ConsultaTablero, { modo: 'rango' }>): string | null {
-  return c.enCurso && c.cerrados > 0 ? sumarDias(c.enCurso, -1) : null;
+export function ventanasRango(c: Extract<ConsultaTablero, { modo: 'rango' }>): {
+  barras: Ventana;
+  base: Ventana | null;
+  cerrados: Ventana | null;
+} {
+  const aparte = !!c.enCurso && c.cerrados > 0;
+  return {
+    barras: [c.barrasDesde, c.previoHasta],
+    base: aparte ? [c.previoDesde, c.previoHasta] : null,
+    cerrados: aparte ? [c.desde, sumarDias(c.enCurso!, -1)] : null,
+  };
 }

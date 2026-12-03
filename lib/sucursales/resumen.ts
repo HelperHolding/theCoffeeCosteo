@@ -434,13 +434,15 @@ export function armarRango(
 }
 
 /**
- * La respuesta del tablero para un rango (la ruta y la vista de prueba): `actual` es el rango, `previo` los días de
- * antes y `cerrados` la lectura de `desde` a ayer cuando el rango llega a hoy (`hastaCerrados`; null si no se leyó).
+ * La respuesta del tablero para un rango (la ruta y la vista de prueba), con lo que pide `ventanasRango`: `actual` es
+ * el rango, `barras` los días de antes, y `base` y `cerrados` lo que se lee aparte cuando el rango llega a hoy (null si
+ * no se leyó).
  */
 export function respuestaRango(
   c: Extract<ConsultaTablero, { modo: 'rango' }>,
   actual: TableroPeriodo,
-  previo: TableroPeriodo,
+  barras: TableroPeriodo,
+  base: TableroPeriodo | null,
   cerrados: TableroPeriodo | null,
   sucursales: ConfigSucursal[],
 ): Required<Pick<TableroMexico, 'modo' | 'rango' | 'hoy'>> {
@@ -452,14 +454,16 @@ export function respuestaRango(
       previoDesde: c.previoDesde,
       previoHasta: c.previoHasta,
       dias: actual.dias,
-      diasPrevio: previo.dias,
+      diasPrevio: barras.dias,
       productos: actual.productos,
       diasLeidos: actual.diasLeidos,
       incompletos: actual.incompletos,
       cerrados: c.cerrados,
       enCurso: c.enCurso,
     },
-    hoy: armarRango(actual, previo, sucursales, c.enCurso ? cerrados : actual),
+    hoy: c.enCurso
+      ? armarRango(actual, base ?? barras, sucursales, base && cerrados)
+      : armarRango(actual, barras, sucursales),
   };
 }
 

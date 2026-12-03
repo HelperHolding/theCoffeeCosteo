@@ -16,7 +16,7 @@ import {
   type Serie,
   type TotalesOrigen,
 } from '../../lib/sucursales/resumen';
-import { hastaCerrados, leerConsulta } from '../../lib/sucursales/tablero-fechas';
+import { leerConsulta, ventanasRango } from '../../lib/sucursales/tablero-fechas';
 
 /**
  * Cálculos del Tablero de México (docs/sucursales/16) que se ven en pantalla: el corte de referencia entre zonas, la
@@ -165,6 +165,7 @@ describe('Tablero de México: fechas de la URL', () => {
       hasta: '2026-11-08',
       previoDesde: '2026-10-26',
       previoHasta: '2026-11-01',
+      barrasDesde: '2026-10-26',
       dias: 7,
       cerrados: 7,
       enCurso: null,
@@ -184,6 +185,7 @@ describe('Tablero de México: fechas de la URL', () => {
       hasta: '2026-12-03',
       previoDesde: '2026-11-29',
       previoHasta: '2026-11-30',
+      barrasDesde: '2026-11-28',
       dias: 3,
       cerrados: 2,
       enCurso: '2026-12-03',
@@ -211,15 +213,27 @@ describe('Tablero de México: fechas de la URL', () => {
     ).toHaveProperty('error');
   });
 
-  it('hastaCerrados: la ventana aparte solo cuando el rango llega a hoy y tiene días cerrados', () => {
+  it('ventanasRango: las barras siempre con los mismos días de antes; aparte, solo si llega a hoy con días cerrados', () => {
     const r = (s: string) => {
       const c = leerConsulta(new URLSearchParams(s), '2026-12-02', '2026-12-03');
       if ('error' in c || c.modo !== 'rango') throw new Error('rango');
-      return hastaCerrados(c);
+      return ventanasRango(c);
     };
-    expect(r('desde=2026-12-01&hasta=2026-12-03')).toBe('2026-12-02');
-    expect(r('desde=2026-12-01&hasta=2026-12-02')).toBeNull();
-    expect(r('desde=2026-12-03&hasta=2026-12-03')).toBeNull();
+    expect(r('desde=2026-11-27&hasta=2026-12-03')).toEqual({
+      barras: ['2026-11-20', '2026-11-26'],
+      base: ['2026-11-21', '2026-11-26'],
+      cerrados: ['2026-11-27', '2026-12-02'],
+    });
+    expect(r('desde=2026-12-01&hasta=2026-12-02')).toEqual({
+      barras: ['2026-11-29', '2026-11-30'],
+      base: null,
+      cerrados: null,
+    });
+    expect(r('desde=2026-12-03&hasta=2026-12-03')).toEqual({
+      barras: ['2026-12-02', '2026-12-02'],
+      base: null,
+      cerrados: null,
+    });
   });
 });
 
@@ -415,19 +429,25 @@ describe('Tablero de México: un día cerrado y un rango', () => {
     };
     return armarPeriodo(rpc, desde, hasta, cfgs);
   };
-  const rangoHoy = (s: string, leer: (d: string, h: string) => ReturnType<typeof periodoDe>) => {
-    const c = leerConsulta(new URLSearchParams(s), '2026-12-02', '2026-12-03');
+  const rangoHoy = (
+    s: string,
+    leer: (d: string, h: string) => ReturnType<typeof periodoDe>,
+    { ayer = '2026-12-02', hoy = '2026-12-03', generadoEn = '2026-12-03T18:00:00Z' } = {},
+  ) => {
+    const c = leerConsulta(new URLSearchParams(s), ayer, hoy);
     if ('error' in c || c.modo !== 'rango') throw new Error('rango');
-    const hc = hastaCerrados(c);
+    const w = ventanasRango(c);
+    const o = (x: [string, string] | null) => (x ? leer(x[0], x[1]) : null);
     const t: TableroMexico = {
       ...tablero,
-      generadoEn: '2026-12-03T18:00:00Z', // 12:00 del 3 de diciembre en la Ciudad de México
+      generadoEn, // por omisión, 12:00 del 3 de diciembre en la Ciudad de México
       fecha: undefined,
       ...respuestaRango(
         c,
         leer(c.desde, c.hasta),
-        leer(c.previoDesde, c.previoHasta),
-        hc ? leer(c.desde, hc) : null,
+        leer(...w.barras),
+        o(w.base),
+        o(w.cerrados),
         cfgs,
       ),
     };
@@ -435,9 +455,11 @@ describe('Tablero de México: un día cerrado y un rango', () => {
   };
   // Del 24 de noviembre a hoy: 513 vende $100 diarios y hoy, a medias, $30; 384 solo vendió el 1 de diciembre.
   const ventas: [string, number, number?][] = [
+    ['2026-11-20', 70_00],
     ['2026-11-24', 90_00],
     ['2026-11-25', 90_00],
     ['2026-11-26', 90_00],
+    ['2026-11-27', 90_00],
     ['2026-11-29', 80_00],
     ['2026-11-30', 80_00],
     ['2026-12-01', 100_00, 40_00],
@@ -467,6 +489,32 @@ describe('Tablero de México: un día cerrado y un rango', () => {
     expect(v.rango!.enCurso).toBe('2026-12-03');
     expect(v.rango!.diasPromedio).toBe(2);
     expect(v.rango!.porDia).toBeCloseTo(240_00 / 2);
+  });
+
+  it('una semana que llega a hoy: la primera barra conserva su cambio (las barras leen los días de antes)', () => {
+    const v = rangoHoy('desde=2026-11-27&hasta=2026-12-03', leer);
+    expect(v.rango!.columnas[0]).toMatchObject({ clave: '2026-11-27' });
+    expect(v.rango!.columnas[0].delta).toBeCloseTo(90 / 70 - 1);
+    // El cambio de arriba, de los 6 días cerrados contra los 6 de antes (21–26 nov).
+    expect(v.comparable!.sufijo).toMatch(/^vs los 6 días anteriores \(21–26 nov\), sin hoy, que va en curso/);
+  });
+
+  it('con un solo día cerrado la frase va en singular', () => {
+    const v = rangoHoy('desde=2026-12-02&hasta=2026-12-03', leer);
+    expect(v.comparable!.sufijo).toMatch(/^vs el día anterior \(\S+ 1 dic\), sin hoy, que va en curso$/);
+  });
+
+  it('pasada la medianoche, si otra zona sigue en el día anterior, ese día no se llama «hoy»', () => {
+    // 00:30 del 4 de diciembre en el centro; Tijuana sigue en el 3: el último día cerrado en todas es el 2.
+    const v = rangoHoy('desde=2026-11-27&hasta=2026-12-03', leer, {
+      ayer: '2026-12-02',
+      hoy: '2026-12-04',
+      generadoEn: '2026-12-04T06:30:00Z',
+    });
+    expect(v.rango!.enCurso).toBe('2026-12-03');
+    expect(v.comparable!.sufijo).toContain('sin el 3 dic, que aún no cierra en todas las zonas');
+    expect(v.rango!.columnas.at(-1)).toMatchObject({ etiqueta: '3 dic', delta: null });
+    expect(v.rango!.notaEnCurso).toMatch(/^Desde el 3 dic va en curso/);
   });
 
   it('rango de solo hoy: sin cambio y el promedio es el día', () => {

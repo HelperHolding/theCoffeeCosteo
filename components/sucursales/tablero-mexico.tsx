@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { cn } from 'cn';
 import type { TableroMexico } from '@/lib/sucursales/contratos';
@@ -149,6 +149,8 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
   const [origen, setOrigen] = useState<FiltroOrigen>('todos');
   const [modoMapa, setModoMapa] = useState<'venta' | 'cambio'>('venta');
   const [vista, setVista] = useState<Vista>({ modo: 'vivo' });
+  // La última respuesta traía días en curso: se vuelve a leer aunque en el centro ya sean de ayer (otra zona no cierra).
+  const [rangoAbierto, setRangoAbierto] = useState(false);
   const fechas =
     vista.modo === 'dia'
       ? `&dia=${vista.dia}`
@@ -160,9 +162,12 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
     // Un día o un rango cerrados no cambian: solo se vuelve a leer hoy, o un rango que llega a hoy.
     {
       intervaloMs:
-        vista.modo === 'vivo' || (vista.modo === 'rango' && vista.hasta >= hoyCdmx()) ? 120_000 : undefined,
+        vista.modo === 'vivo' || (vista.modo === 'rango' && (vista.hasta >= hoyCdmx() || rangoAbierto))
+          ? 120_000
+          : undefined,
     },
   );
+  useEffect(() => setRangoAbierto(!!datos?.rango?.enCurso), [datos]);
   const v = useMemo(() => (datos ? calcular(datos, origen) : null), [datos, origen]);
 
   const edad = datos?.hoy.ultimoCorte
@@ -252,8 +257,8 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
  * puede llegar a hoy, con hasta 120 días.
  */
 function SelectorFechas({ vista, alCambiar }: { vista: Vista; alCambiar: (v: Vista) => void }) {
-  const hoy = useMemo(() => hoyCdmx(), []);
-  const ayer = useMemo(() => sumarDias(hoy, -1), [hoy]);
+  const hoy = hoyCdmx();
+  const ayer = sumarDias(hoy, -1);
   const [dia, setDia] = useState(vista.modo === 'dia' ? vista.dia : ayer);
   const [desde, setDesde] = useState(vista.modo === 'rango' ? vista.desde : sumarDias(ayer, -6));
   const [hasta, setHasta] = useState(vista.modo === 'rango' ? vista.hasta : ayer);
@@ -485,7 +490,7 @@ function Cuerpo({
                   <h3 className="text-sm font-semibold">Venta por día</h3>
                   <p className="text-xs text-muted-foreground">
                     Apilada por origen; abajo, el cambio contra el mismo día de la semana anterior.
-                    {v.rango.enCurso ? ' Hoy va en curso: se actualiza cada 10 minutos y no lleva cambio.' : ''}
+                    {v.rango.notaEnCurso ? ` ${v.rango.notaEnCurso}` : ''}
                   </p>
                 </div>
                 <LeyendaOrigen solo={origenes} />
@@ -1257,6 +1262,20 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
   const enCurso = r?.enCurso ?? null;
   const cerrados = r ? (r.cerrados ?? diasRango) : 0;
   const sinCurso = diasRango - cerrados;
+  const nBase = enCurso ? cerrados : diasRango;
+  const contraBase = r
+    ? nBase === 1
+      ? `el día anterior (${nombreDia(r.previoDesde)} ${diaMes(r.previoDesde)})`
+      : `los ${numero(nBase)} días anteriores (${dia})`
+    : '';
+  // Normalmente el día en curso es hoy; pasada la medianoche del centro, otra zona puede seguir en el día anterior.
+  const sinEnCurso = !enCurso
+    ? ''
+    : sinCurso > 1
+      ? 'sin los días que aún no cierran'
+      : enCurso === fecha
+        ? 'sin hoy, que va en curso'
+        : `sin el ${diaMes(enCurso)}, que aún no cierra en todas las zonas`;
   const momento: Momento =
     modo === 'vivo'
       ? { ...MOMENTO_HOY, contra: `${dia} a la misma hora` }
@@ -1264,9 +1283,7 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
         ? {
             cuando: `del ${diaMes(r.desde)} al ${diaMes(r.hasta)}`,
             corto: `${diaMes(r.desde)} a ${diaMes(r.hasta)}`,
-            contra: enCurso
-              ? `los ${numero(cerrados)} ${cerrados === 1 ? 'día anterior' : 'días anteriores'} (${dia}), sin ${sinCurso === 1 ? 'hoy, que va en curso' : 'los días en curso'}`
-              : `los ${numero(diasRango)} días anteriores (${dia})`,
+            contra: enCurso ? `${contraBase}, ${sinEnCurso}` : contraBase,
             columna: 'vs días antes',
           }
         : {
@@ -1522,6 +1539,11 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
           dias: diasRango,
           diasPromedio,
           enCurso,
+          notaEnCurso: !enCurso
+            ? null
+            : enCurso === fecha && sinCurso === 1
+              ? 'Hoy va en curso: se actualiza cada 10 minutos y no lleva cambio.'
+              : `Desde el ${diaMes(enCurso)} va en curso (aún no cierra en todas las zonas): se actualiza cada 10 minutos y no lleva cambio.`,
           porDia: ventaPromedio / diasPromedio,
           columnas,
           rappi: (f === 'todos' || f === 'rappi') && primera && primera > r.desde ? primera : null,
@@ -1576,7 +1598,7 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
           ? `${incompletas} sucursales con alguna lectura incompleta ${ese}: su venta puede ir por debajo.`
           : '',
     f === 'todos' && modo !== 'vivo' && rappiDe('hoy') > 0 && rappiDe('base') === 0
-      ? `${capital(momento.contra)} no ${r ? 'tienen' : 'tiene'} venta de Rappi del portal (empezó a leerse después): el cambio de «Todo» va de más.`
+      ? `${capital(r ? contraBase : momento.contra)} no ${r && nBase !== 1 ? 'tienen' : 'tiene'} venta de Rappi del portal (empezó a leerse después): el cambio de «Todo» va de más.`
       : '',
     d.periodo.incompletos
       ? `${d.periodo.incompletos} ${d.periodo.incompletos === 1 ? 'día de sucursal' : 'días de sucursal'} del periodo con lectura incompleta.`

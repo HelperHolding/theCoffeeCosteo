@@ -12,7 +12,7 @@ import { sucursalesConfiguradas as configuradas, type ConfigSucursal } from '../
 import { armarConsumoNacional, type RpcConsumoNacional } from '../../../lib/sucursales/consumo-nacional';
 import { diaLunes } from '../../../lib/sucursales/metricas';
 import type { Origen, PedidoNormal } from '../../../lib/sucursales/normalizar';
-import { hastaCerrados, leerConsulta } from '../../../lib/sucursales/tablero-fechas';
+import { leerConsulta, ventanasRango } from '../../../lib/sucursales/tablero-fechas';
 import {
   armarCosteoCiudad,
   type CosteoCiudadRpc,
@@ -399,30 +399,20 @@ window.fetch = async (entrada, init) => {
     periodo: armarPeriodo(rpcPeriodo(desde, hasta), desde, hasta, sucursalesConfiguradas),
   };
   if (consulta.modo === 'rango') {
-    const actual = armarPeriodo(
-      rpcPeriodo(consulta.desde, consulta.hasta),
-      consulta.desde,
-      consulta.hasta,
-      sucursalesConfiguradas,
-    );
-    const previo = armarPeriodo(
-      rpcPeriodo(consulta.previoDesde, consulta.previoHasta),
-      consulta.previoDesde,
-      consulta.previoHasta,
-      sucursalesConfiguradas,
-    );
-    const cerradosHasta = hastaCerrados(consulta);
-    const cerrados = cerradosHasta
-      ? armarPeriodo(
-          rpcPeriodo(consulta.desde, cerradosHasta),
-          consulta.desde,
-          cerradosHasta,
-          sucursalesConfiguradas,
-        )
-      : null;
+    // Las mismas lecturas que la ruta.
+    const v = ventanasRango(consulta);
+    const leer = (w: [string, string] | null) =>
+      w ? armarPeriodo(rpcPeriodo(w[0], w[1]), w[0], w[1], sucursalesConfiguradas) : null;
     return Response.json({
       ...base,
-      ...respuestaRango(consulta, actual, previo, cerrados, sucursalesConfiguradas),
+      ...respuestaRango(
+        consulta,
+        leer([consulta.desde, consulta.hasta])!,
+        leer(v.barras)!,
+        leer(v.base),
+        leer(v.cerrados),
+        sucursalesConfiguradas,
+      ),
     });
   }
   if (consulta.modo === 'dia')

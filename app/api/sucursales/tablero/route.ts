@@ -10,7 +10,7 @@ import {
   type RpcPeriodo,
 } from '@/lib/sucursales/resumen';
 import { json } from '@/lib/sucursales/rutas';
-import { hastaCerrados, leerConsulta } from '@/lib/sucursales/tablero-fechas';
+import { leerConsulta, ventanasRango } from '@/lib/sucursales/tablero-fechas';
 import { sumarDias } from '@/lib/sucursales/tiempo';
 import type { TableroMexico } from '@/lib/sucursales/contratos';
 
@@ -46,9 +46,12 @@ export async function GET(req: Request) {
     hoy,
   );
   if ('error' in consulta) return json({ error: consulta.error }, 400);
-  const rango = consulta.modo === 'rango' ? consulta : null;
-  // Si el rango llega a hoy, el cambio lee aparte sus días cerrados (de `desde` a ayer); sin días cerrados, no hay.
-  const cerradosHasta = rango ? hastaCerrados(rango) : null;
+  // Un rango lee: el rango, los días de antes (barras) y, si llega a hoy, sus días cerrados y otros tantos de antes.
+  const v = consulta.modo === 'rango' ? ventanasRango(consulta) : null;
+  const ventanas =
+    consulta.modo === 'rango' && v
+      ? ([[consulta.desde, consulta.hasta], v.barras, v.base, v.cerrados] as const)
+      : ([] as const);
 
   // Semanas completas (lunes a domingo) hasta el domingo pasado, en la fecha de la Ciudad de México.
   const lunes = sumarDias(hoy, -diaLunes(hoy));
@@ -61,7 +64,7 @@ export async function GET(req: Request) {
       p_desde: d,
       p_hasta: h,
     });
-  const [h, p, r, rp, rc] = await Promise.all([
+  const [h, p, ...lr] = await Promise.all([
     consulta.modo === 'rango'
       ? null
       : rpcDelAlcance(a.db, alcance, 'sucursales_tablero_hoy', {
@@ -69,11 +72,9 @@ export async function GET(req: Request) {
           p_hoys: consulta.modo === 'dia' ? companias.map(() => consulta.dia) : hoys,
         }),
     periodo(desde, hasta),
-    rango ? periodo(rango.desde, rango.hasta) : null,
-    rango ? periodo(rango.previoDesde, rango.previoHasta) : null,
-    rango && cerradosHasta ? periodo(rango.desde, cerradosHasta) : null,
+    ...ventanas.map((w) => (w ? periodo(w[0], w[1]) : null)),
   ]);
-  const fallo = [h, p, r, rp, rc].find((x) => x && (x.error || !x.data));
+  const fallo = [h, p, ...lr].find((x) => x && (x.error || !x.data));
   if (fallo) {
     console.error('[sucursales] tablero', fallo.error);
     return json({ error: 'No se pudo leer el tablero.' }, 503);
@@ -84,20 +85,12 @@ export async function GET(req: Request) {
     periodo: armarPeriodo(p.data as unknown as RpcPeriodo, desde, hasta, sucursales),
   };
   if (consulta.modo === 'rango') {
-    const actual = armarPeriodo(r!.data as unknown as RpcPeriodo, consulta.desde, consulta.hasta, sucursales);
-    const previo = armarPeriodo(
-      rp!.data as unknown as RpcPeriodo,
-      consulta.previoDesde,
-      consulta.previoHasta,
-      sucursales,
+    const [actual, barras, previo, cerrados] = ventanas.map((w, i) =>
+      w && lr[i] ? armarPeriodo(lr[i].data as unknown as RpcPeriodo, w[0], w[1], sucursales) : null,
     );
-    const cerrados =
-      rc && cerradosHasta
-        ? armarPeriodo(rc.data as unknown as RpcPeriodo, consulta.desde, cerradosHasta, sucursales)
-        : null;
     return json<TableroMexico>({
       ...base,
-      ...respuestaRango(consulta, actual, previo, cerrados, sucursales),
+      ...respuestaRango(consulta, actual!, barras!, previo, cerrados, sucursales),
     });
   }
   return json<TableroMexico>({
