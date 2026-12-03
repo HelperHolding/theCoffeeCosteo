@@ -308,11 +308,12 @@ const configuradas: ConfigSucursal[] = [
   // centavo y horario posible en su zona. Puerto Paraíso (Los Cabos): último pedido del 20-nov 10:31 a las 10:37 de
   // Mazatlán. San Felipe (Chihuahua): coincide con America/Chihuahua. Plaza Toscana (Querétaro) y Guadalupe (Zacatecas),
   // hora del centro. Rappi del portal en las 3 con tienda (migración 86, una tienda normal cada una, sin Turbo).
-  // San Felipe: sin tienda en la cuenta del portal de Rappi (2026-11-20), queda solo con el POS.
+  // San Felipe: sin tienda en la cuenta del portal de Rappi el 2026-11-20; desde el 2026-12-03 con el portal (migración
+  // 101, «The Coffee  San Felipe CUU» = MX1930499688, sin Turbo).
   conPortal(delPos('Zacatecas')(681, 594, 'Guadalupe Zacatecas', 'Guadalupe')),
   conPortal(queretaro(777, 680, 'Plaza Toscana', 'Plaza Toscana')),
   conPortal(delPos('Los Cabos', 'America/Mazatlan')(690, 602, 'Puerto Paraíso', 'Cabo San Lucas')),
-  delPos('Chihuahua', 'America/Chihuahua')(795, 702, 'San Felipe', 'San Felipe'),
+  conPortal(delPos('Chihuahua', 'America/Chihuahua')(795, 702, 'San Felipe', 'San Felipe')),
   // Costera Acapulco (2026-11-26): primeros pedidos el 25 de noviembre. API 790 «The Coffee Costera Acapulco»,
   // lookerStoreId 698 = CRM «Costera Acapulco - 698» (el número viene en el nombre, como en el lote 7). Validada con el
   // 25 de noviembre: venta = suma por productos (0 ¢) y horario posible en hora del centro (Guerrero no cambia de hora).
