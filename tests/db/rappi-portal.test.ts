@@ -235,8 +235,8 @@ describe('rappi_importar', () => {
   });
 });
 
-describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58 y 86)', () => {
-  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (3, sin San Felipe): normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
+describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86 y 100)', () => {
+  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (3, sin San Felipe), Costera Acapulco: normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
     const r = await db.query<{ company_id: number; canales: string }>(
       `select company_id, string_agg(canal, ',' order by canal) canales from public.rappi_tiendas group by 1 order by 1`,
     );
@@ -244,7 +244,7 @@ describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58 y 86)', () => {
       384, 457, 459, 460, 463, 466, 477, 478, 506, 507, 509, 513, 514, 515, 518, 519, 520, 532, 545, 546, 547, 549,
       550, 551, 552, 553, 558, 567, 582, 583, 590, 593, 601, 606, 607, 608, 610, 611, 612, 613, 614, 615, 616, 625,
       626, 631, 632, 642, 643, 644, 645, 646, 655, 664, 670, 674, 679, 681, 690, 705, 715, 716, 717, 718, 719, 721,
-      733, 734, 735, 743, 754, 761, 763, 770, 771, 777,
+      733, 734, 735, 743, 754, 761, 763, 770, 771, 777, 790,
     ]);
     const soloNormal = r.rows.filter((x) => x.canales !== 'normal,turbo');
     expect(soloNormal).toEqual([
@@ -287,6 +287,7 @@ describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58 y 86)', () => {
       { company_id: 763, canales: 'normal' },
       { company_id: 771, canales: 'normal' },
       { company_id: 777, canales: 'normal' },
+      { company_id: 790, canales: 'normal' },
     ]);
   });
 });

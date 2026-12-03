@@ -180,4 +180,8 @@ describe('pestaña Rappi', () => {
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
     expect(sucursalInfo(configDe(795)!)).toMatchObject({ rappi: false, rappiPortal: false });
   });
+
+  it('Costera Acapulco: con el portal desde la migración 100', () => {
+    expect(sucursalInfo(configDe(790)!)).toMatchObject({ rappi: true, rappiPortal: true });
+  });
 });
