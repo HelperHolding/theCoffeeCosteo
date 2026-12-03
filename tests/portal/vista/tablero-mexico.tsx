@@ -1,3 +1,4 @@
+import { BASE } from '../../../lib/ruta';
 import '../../../components/sucursales/tablero-mexico.css';
 import '../../../components/portal/vitrina.css';
 import { Marco } from '../../../components/portal/marco';
@@ -309,6 +310,8 @@ function rpcConsumo(mes: string): RpcConsumoNacional {
 const fetchNavegador = window.fetch.bind(window);
 window.fetch = async (entrada, init) => {
   const url = new URL(String(entrada), window.location.origin);
+  // El portal pide con el prefijo (lib/ruta.ts, `publica`); aquí se compara sin él.
+  if (url.pathname.startsWith(`${BASE}/`)) url.pathname = url.pathname.slice(BASE.length);
   if (url.pathname === '/api/sucursales/costeo-ciudad') {
     await new Promise((r) => setTimeout(r, 250));
     const origen = (url.searchParams.get('origen') ?? 'todos') as OrigenCosteo;
