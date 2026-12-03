@@ -9,13 +9,14 @@ import {
   armarHoy,
   armarPeriodo,
   armarRango,
+  respuestaRango,
   type DiaHoyRpc,
   type PorOrigen,
   type RpcPeriodo,
   type Serie,
   type TotalesOrigen,
 } from '../../lib/sucursales/resumen';
-import { leerConsulta } from '../../lib/sucursales/tablero-fechas';
+import { hastaCerrados, leerConsulta } from '../../lib/sucursales/tablero-fechas';
 
 /**
  * Cálculos del Tablero de México (docs/sucursales/16) que se ven en pantalla: el corte de referencia entre zonas, la
@@ -165,11 +166,60 @@ describe('Tablero de México: fechas de la URL', () => {
       previoDesde: '2026-10-26',
       previoHasta: '2026-11-01',
       dias: 7,
+      cerrados: 7,
+      enCurso: null,
     });
     expect(q('desde=2026-11-08&hasta=2026-11-02')).toHaveProperty('error');
     expect(q('desde=2026-11-02')).toHaveProperty('error');
     expect(q('desde=2026-08-10&hasta=2026-12-07', '2026-12-31')).toHaveProperty('dias', 120);
     expect(q('desde=2026-08-10&hasta=2026-12-08', '2026-12-31')).toHaveProperty('error');
+  });
+
+  it('un rango puede llegar a hoy: el cambio compara solo los días cerrados contra otros tantos de antes', () => {
+    const h = (s: string, hoy = '2026-12-03', ayer = '2026-12-02') =>
+      leerConsulta(new URLSearchParams(s), ayer, hoy);
+    expect(h('desde=2026-12-01&hasta=2026-12-03')).toEqual({
+      modo: 'rango',
+      desde: '2026-12-01',
+      hasta: '2026-12-03',
+      previoDesde: '2026-11-29',
+      previoHasta: '2026-11-30',
+      dias: 3,
+      cerrados: 2,
+      enCurso: '2026-12-03',
+    });
+    // Solo hoy: sin días cerrados no hay cambio; el periodo de antes queda para las barras.
+    expect(h('desde=2026-12-03&hasta=2026-12-03')).toMatchObject({
+      cerrados: 0,
+      enCurso: '2026-12-03',
+      previoDesde: '2026-12-02',
+      previoHasta: '2026-12-02',
+    });
+    // Hasta ayer, igual que antes.
+    expect(h('desde=2026-12-01&hasta=2026-12-02')).toMatchObject({ cerrados: 2, enCurso: null });
+    expect(h('desde=2026-12-01&hasta=2026-12-04')).toHaveProperty('error'); // mañana
+    expect(h('dia=2026-12-03')).toHaveProperty('error'); // un día sigue siendo cerrado: hoy es «Hoy»
+    // Cancún ya pasó la medianoche y el centro no: el 3 sigue en curso en el centro, el 4 ya es hoy en Cancún.
+    expect(h('desde=2026-12-01&hasta=2026-12-04', '2026-12-04', '2026-12-02')).toMatchObject({
+      dias: 4,
+      cerrados: 2,
+      enCurso: '2026-12-03',
+    });
+    // Sin `hoy` (llamadas viejas), el último día sigue siendo ayer.
+    expect(
+      leerConsulta(new URLSearchParams('desde=2026-12-01&hasta=2026-12-03'), '2026-12-02'),
+    ).toHaveProperty('error');
+  });
+
+  it('hastaCerrados: la ventana aparte solo cuando el rango llega a hoy y tiene días cerrados', () => {
+    const r = (s: string) => {
+      const c = leerConsulta(new URLSearchParams(s), '2026-12-02', '2026-12-03');
+      if ('error' in c || c.modo !== 'rango') throw new Error('rango');
+      return hastaCerrados(c);
+    };
+    expect(r('desde=2026-12-01&hasta=2026-12-03')).toBe('2026-12-02');
+    expect(r('desde=2026-12-01&hasta=2026-12-02')).toBeNull();
+    expect(r('desde=2026-12-03&hasta=2026-12-03')).toBeNull();
   });
 });
 
@@ -334,6 +384,132 @@ describe('Tablero de México: un día cerrado y un rango', () => {
     expect(v.rango!.porDia).toBeCloseTo(650_00 / 7);
     expect(v.ultimaHora).toBeNull();
     expect(v.avisos.some((a) => /no tienen venta de Rappi del portal/.test(a))).toBe(true);
+  });
+
+  // Un periodo con la venta de mostrador de 513 por día (y la de 384, si se da).
+  const periodoDe = (desde: string, hasta: string, dias: [string, number, number?][]) => {
+    const filas = dias.flatMap(([f, v513, v384]) => [
+      [513, f, v513] as const,
+      ...(v384 ? [[384, f, v384] as const] : []),
+    ]);
+    const rpc: RpcPeriodo = {
+      dias_leidos: filas.length,
+      incompletos: 0,
+      semanas: filas.map(([c, f, v]) => ({
+        company_id: c,
+        semana: f,
+        origen: 'mostrador' as Origen,
+        pedidos: 1,
+        venta_cent: v,
+        descuento_cent: 0,
+        lineas: 1,
+        dias: 1,
+      })),
+      dias: dias.map(([f, a, b]) => ({
+        fecha: f,
+        origen: 'mostrador' as Origen,
+        pedidos: b ? 2 : 1,
+        venta_cent: a + (b ?? 0),
+      })),
+      productos: [],
+    };
+    return armarPeriodo(rpc, desde, hasta, cfgs);
+  };
+  const rangoHoy = (s: string, leer: (d: string, h: string) => ReturnType<typeof periodoDe>) => {
+    const c = leerConsulta(new URLSearchParams(s), '2026-12-02', '2026-12-03');
+    if ('error' in c || c.modo !== 'rango') throw new Error('rango');
+    const hc = hastaCerrados(c);
+    const t: TableroMexico = {
+      ...tablero,
+      generadoEn: '2026-12-03T18:00:00Z', // 12:00 del 3 de diciembre en la Ciudad de México
+      fecha: undefined,
+      ...respuestaRango(
+        c,
+        leer(c.desde, c.hasta),
+        leer(c.previoDesde, c.previoHasta),
+        hc ? leer(c.desde, hc) : null,
+        cfgs,
+      ),
+    };
+    return calcular(t, 'todos');
+  };
+  // Del 24 de noviembre a hoy: 513 vende $100 diarios y hoy, a medias, $30; 384 solo vendió el 1 de diciembre.
+  const ventas: [string, number, number?][] = [
+    ['2026-11-24', 90_00],
+    ['2026-11-25', 90_00],
+    ['2026-11-26', 90_00],
+    ['2026-11-29', 80_00],
+    ['2026-11-30', 80_00],
+    ['2026-12-01', 100_00, 40_00],
+    ['2026-12-02', 100_00],
+    ['2026-12-03', 30_00],
+  ];
+  const leer = (d: string, h: string) =>
+    periodoDe(
+      d,
+      h,
+      ventas.filter(([f]) => f >= d && f <= h),
+    );
+
+  it('rango que llega a hoy: el total incluye hoy, el cambio y el promedio solo los días cerrados', () => {
+    const v = rangoHoy('desde=2026-12-01&hasta=2026-12-03', leer);
+    expect(v.titulo).toBe('Venta del 1 dic a hoy');
+    // Total con hoy a medias: 100 + 40 + 100 + 30.
+    expect(v.hoy.venta).toBe(270_00);
+    // El cambio, solo de 513 (384 no vendió antes): 1 y 2 de diciembre (200) contra 29 y 30 de noviembre (160).
+    expect(v.comparable!.venta).toBeCloseTo(200 / 160 - 1);
+    expect(v.comparable!.sufijo).toBe(
+      'vs los 2 días anteriores (29–30 nov), sin hoy, que va en curso, 1 de 2 sucursales',
+    );
+    expect(v.rango!.columnas.map((x) => x.etiqueta)).toEqual(['1 dic', '2 dic', 'hoy']);
+    // Hoy no lleva cambio contra un día completo.
+    expect(v.rango!.columnas[2].delta).toBeNull();
+    expect(v.rango!.enCurso).toBe('2026-12-03');
+    expect(v.rango!.diasPromedio).toBe(2);
+    expect(v.rango!.porDia).toBeCloseTo(240_00 / 2);
+  });
+
+  it('rango de solo hoy: sin cambio y el promedio es el día', () => {
+    const v = rangoHoy('desde=2026-12-03&hasta=2026-12-03', leer);
+    expect(v.titulo).toBe('Venta de hoy');
+    expect(v.hoy.venta).toBe(30_00);
+    expect(v.comparable).toBeNull();
+    expect(v.rango!.columnas).toEqual([expect.objectContaining({ etiqueta: 'hoy', delta: null })]);
+    expect(v.rango!.porDia).toBe(30_00);
+    expect(v.rango!.diasPromedio).toBe(1);
+  });
+
+  it('un rango ya cerrado sigue igual: título con fecha y cambio de todos sus días', () => {
+    const v = rangoHoy('desde=2026-12-01&hasta=2026-12-02', leer);
+    expect(v.titulo).toBe('Venta del 1 dic al 2 dic');
+    expect(v.rango!.enCurso).toBeNull();
+    expect(v.comparable!.sufijo).toBe('vs los 2 días anteriores (29–30 nov), 1 de 2 sucursales');
+    expect(v.rango!.porDia).toBeCloseTo(240_00 / 2);
+  });
+
+  it('respuestas viejas sin cerrados ni enCurso: se comparan todos los días', () => {
+    const actual = leer('2026-12-01', '2026-12-02');
+    const previo = leer('2026-11-29', '2026-11-30');
+    const t: TableroMexico = {
+      ...tablero,
+      generadoEn: '2026-12-03T18:00:00Z',
+      modo: 'rango',
+      rango: {
+        desde: '2026-12-01',
+        hasta: '2026-12-02',
+        previoDesde: '2026-11-29',
+        previoHasta: '2026-11-30',
+        dias: actual.dias,
+        diasPrevio: previo.dias,
+        productos: [],
+        diasLeidos: actual.diasLeidos,
+        incompletos: 0,
+      },
+      hoy: armarRango(actual, previo, cfgs),
+    };
+    const v = calcular(t, 'todos');
+    expect(v.comparable!.venta).toBeCloseTo(200 / 160 - 1);
+    expect(v.rango!.diasPromedio).toBe(2);
   });
 });
 

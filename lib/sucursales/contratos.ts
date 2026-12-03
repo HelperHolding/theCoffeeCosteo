@@ -187,8 +187,9 @@ export interface TableroMexico {
   generadoEn: string;
   semanas: number;
   /**
-   * `vivo` (por omisión): hoy. `dia`: un día cerrado (`fecha`), en `hoy` con la misma forma. `rango`: días cerrados; en
-   * `hoy` va cada sucursal con su total del rango y el de los mismos días justo antes (`armarRango`).
+   * `vivo` (por omisión): hoy. `dia`: un día cerrado (`fecha`), en `hoy` con la misma forma. `rango`: días que pueden
+   * llegar a hoy; en `hoy` va cada sucursal con su total del rango y, para el cambio, el de sus días cerrados y el de
+   * otros tantos días justo antes (`armarRango`).
    */
   modo?: 'vivo' | 'dia' | 'rango';
   fecha?: string;
@@ -202,6 +203,10 @@ export interface TableroMexico {
     productos: TableroPeriodo['productos'];
     diasLeidos: number;
     incompletos: number;
+    /** Días cerrados del rango: el cambio compara solo esos. Sin el campo (respuestas viejas), todos. */
+    cerrados?: number;
+    /** Primer día del rango que todavía no cierra (hoy): de ahí al final, sin cambio. */
+    enCurso?: string | null;
   };
   hoy: TableroHoy;
   /** Las últimas 4, 8 o 12 semanas completas: no cambia con el día o el rango. */
@@ -210,22 +215,38 @@ export interface TableroMexico {
 
 /** Consumo nacional de ingredientes por mes (docs/sucursales/17), separado por origen. */
 export interface SucursalConsumoMes {
-  companyId: number; nombre: string; ciudad: string; completa: boolean; calculadoEn: string; recetasLeidasEn: string;
-  cobertura: Partial<Record<Origen, CoberturaMes>>; sinReceta: Partial<Record<Origen, SinRecetaMes[]>>;
+  companyId: number;
+  nombre: string;
+  ciudad: string;
+  completa: boolean;
+  calculadoEn: string;
+  recetasLeidasEn: string;
+  cobertura: Partial<Record<Origen, CoberturaMes>>;
+  sinReceta: Partial<Record<Origen, SinRecetaMes[]>>;
 }
 export interface InsumoNacional {
-  insumoId: string; insumo: string; unidad: string; categoria: string; presentacion: number | null;
+  insumoId: string;
+  insumo: string;
+  unidad: string;
+  categoria: string;
+  presentacion: number | null;
   porOrigen: Partial<Record<Origen, number>>;
   /** Mes anterior de las sucursales que tienen AMBOS meses, y el mes actual de ese mismo conjunto (el cambio sale de estos dos). */
   anterior: Partial<Record<Origen, number>>;
   actualComun: Partial<Record<Origen, number>>;
 }
 export interface ConsumoNacional {
-  generadoEn: string; mes: string | null; meses: string[];
-  sucursales: SucursalConsumoMes[]; insumos: InsumoNacional[];
+  generadoEn: string;
+  mes: string | null;
+  meses: string[];
+  sucursales: SucursalConsumoMes[];
+  insumos: InsumoNacional[];
   /** Cuántas sucursales tienen el mes activo Y el anterior calculados: el conjunto del cambio (0 = sin comparación). */
   sucursalesAnterior: number;
   /** Cuántas sucursales configuradas tiene el usuario: el denominador de las que ya se calcularon. */
   sucursalesEsperadas: number;
 }
-export interface DesgloseConsumo { mes: string; filas: { companyId: number; insumoId: string; origen: Origen; cantidad: number }[] }
+export interface DesgloseConsumo {
+  mes: string;
+  filas: { companyId: number; insumoId: string; origen: Origen; cantidad: number }[];
+}

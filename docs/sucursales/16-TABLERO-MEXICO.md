@@ -53,7 +53,7 @@ por ciudad y el periodo menos plano). Las gráficas de ejes miden su ancho y dib
 - La semana pasada se corta igual (`baseHasta`). El día completo (`base`) queda como referencia del resto del día.
 
 **Un día o un rango** (pedido de Carlo, 2026-11-15). Arriba a la izquierda: Hoy / Un día / Rango, con campos de fecha
-del 10 de agosto de 2026 (`HISTORIAL_DESDE`) a ayer. Sin migración: son las mismas dos RPC.
+del 10 de agosto de 2026 (`HISTORIAL_DESDE`) a ayer (un día) o a hoy (un rango). Sin migración: son las mismas dos RPC.
 
 - **Un día:** `sucursales_tablero_hoy` con esa fecha para todas. Se compara el día completo contra el mismo día de la
   semana anterior («vs el sábado 7 nov, día completo»).
@@ -68,10 +68,17 @@ del 10 de agosto de 2026 (`HISTORIAL_DESDE`) a ayer. Sin migración: son las mis
     llevaría otra RPC.
   - Una sucursal sin venta en todo el rango cuenta como «sin venta»: el periodo no distingue un día cerrado de uno sin
     leer. Los días incompletos se avisan aparte.
+  - **Hasta hoy** (pedido del 2026-12-03): la venta de hoy ya está en `sucursales_resumen_dia` (el corte la guarda cada
+    10 min), así que el rango puede terminar hoy y se vuelve a leer cada 2 min. El total incluye hoy a medias; el cambio
+    no: compara solo los días cerrados (`cerrados`, de `desde` a ayer, una lectura más) contra otros tantos justo antes
+    («vs los 2 días anteriores (29–30 nov), sin hoy, que va en curso»). Un día a medias contra uno completo saldría a
+    la baja. La barra de hoy dice «hoy» y no lleva cambio; el promedio por día es de los días cerrados. Un rango de
+    solo hoy no tiene cambio.
 - **Rappi en la comparación:** Rappi del portal se lee desde el 1 de octubre. Si el día o rango tiene Rappi y su base no,
   un aviso dice que el cambio de «Todo» va de más.
 - La validación de fechas (`lib/sucursales/tablero-fechas.ts`) es la misma en la ruta, la vista de prueba y las pruebas.
-  El último día permitido es el anterior al «hoy» más temprano entre zonas.
+  El último día cerrado es el anterior al «hoy» más temprano entre zonas; un rango llega al «hoy» más tardío, y lo que
+  pase de ese día cerrado va en curso (`enCurso`). `respuestaRango` arma la respuesta en la ruta y en la vista.
 
 **Espacio vacío al final de la página** (corregido el 2026-11-15):
 

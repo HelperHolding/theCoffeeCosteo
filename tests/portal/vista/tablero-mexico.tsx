@@ -11,7 +11,7 @@ import { sucursalesConfiguradas as configuradas, type ConfigSucursal } from '../
 import { armarConsumoNacional, type RpcConsumoNacional } from '../../../lib/sucursales/consumo-nacional';
 import { diaLunes } from '../../../lib/sucursales/metricas';
 import type { Origen, PedidoNormal } from '../../../lib/sucursales/normalizar';
-import { leerConsulta } from '../../../lib/sucursales/tablero-fechas';
+import { hastaCerrados, leerConsulta } from '../../../lib/sucursales/tablero-fechas';
 import {
   armarCosteoCiudad,
   type CosteoCiudadRpc,
@@ -20,7 +20,7 @@ import {
 import {
   armarHoy,
   armarPeriodo,
-  armarRango,
+  respuestaRango,
   resumirDia,
   type FilaResumen,
   type RpcHoy,
@@ -334,7 +334,12 @@ window.fetch = async (entrada, init) => {
     const desde = ultimoDia ? publicadoHasta : (url.searchParams.get('desde') ?? hoyMx);
     const hasta = ultimoDia ? publicadoHasta : (url.searchParams.get('hasta') ?? desde);
     const corte = publicadoHasta < hasta ? publicadoHasta : hasta;
-    const rpc = servicioNacionalSintetico(sucursalesConfiguradas, desde, corte < desde ? hasta : corte, hoyMx);
+    const rpc = servicioNacionalSintetico(
+      sucursalesConfiguradas,
+      desde,
+      corte < desde ? hasta : corte,
+      hoyMx,
+    );
     return Response.json({
       ...construirServicioNacional(
         corte < desde ? { ...rpc, por_tienda: [], por_dia: [], reclamos: [] } : rpc,
@@ -388,7 +393,7 @@ window.fetch = async (entrada, init) => {
   const hasta = sumarDias(lunes, -1);
   const desde = sumarDias(lunes, -7 * semanas);
   // Un día o un rango, igual que la ruta (lib/sucursales/tablero-fechas).
-  const consulta = leerConsulta(url.searchParams, sumarDias(hoy, -1));
+  const consulta = leerConsulta(url.searchParams, sumarDias(hoy, -1), hoy);
   if ('error' in consulta) return Response.json({ error: consulta.error }, { status: 400 });
   const base = {
     generadoEn: new Date().toISOString(),
@@ -408,21 +413,18 @@ window.fetch = async (entrada, init) => {
       consulta.previoHasta,
       sucursalesConfiguradas,
     );
+    const cerradosHasta = hastaCerrados(consulta);
+    const cerrados = cerradosHasta
+      ? armarPeriodo(
+          rpcPeriodo(consulta.desde, cerradosHasta),
+          consulta.desde,
+          cerradosHasta,
+          sucursalesConfiguradas,
+        )
+      : null;
     return Response.json({
       ...base,
-      modo: 'rango',
-      rango: {
-        desde: consulta.desde,
-        hasta: consulta.hasta,
-        previoDesde: consulta.previoDesde,
-        previoHasta: consulta.previoHasta,
-        dias: actual.dias,
-        diasPrevio: previo.dias,
-        productos: actual.productos,
-        diasLeidos: actual.diasLeidos,
-        incompletos: actual.incompletos,
-      },
-      hoy: armarRango(actual, previo, sucursalesConfiguradas),
+      ...respuestaRango(consulta, actual, previo, cerrados, sucursalesConfiguradas),
     });
   }
   if (consulta.modo === 'dia')
@@ -452,7 +454,11 @@ const PRODUCTOS_COSTEO: [string, number, number][] = [
   ['Açai Bowl', 13900, 0.31],
   ['Cappuccino', 6900, 0.7],
 ];
-const vacioParcial = () => ({ lineas: 0, importeCent: 0, motivos: { tamano: 0, personalizacion: 0, costo: 0 } });
+const vacioParcial = () => ({
+  lineas: 0,
+  importeCent: 0,
+  motivos: { tamano: 0, personalizacion: 0, costo: 0 },
+});
 function resumenSintetico(venta: number, pct: number, cob: number) {
   const importe = Math.round(venta * 1.16);
   const total = Math.round(importe / cob);
@@ -551,7 +557,8 @@ export function VistaTableroGuadalajara() {
         />
         <VistasMexico
           vistaInicial={
-            (['costeo', 'consumo', 'servicio'] as const).find((v) => v === parametros.get('vista')) ?? 'ventas'
+            (['costeo', 'consumo', 'servicio'] as const).find((v) => v === parametros.get('vista')) ??
+            'ventas'
           }
           ciudad={{ clave: 'guadalajara', nombre: 'Guadalajara' }}
           puedeCostear={parametros.get('sin-costeo') !== '1'}

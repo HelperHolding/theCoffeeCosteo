@@ -131,7 +131,7 @@ const sumar = (cs: Cifras[], f: FiltroOrigen) =>
     { pedidos: 0, venta: 0 },
   );
 
-/** Qué se ve: hoy en vivo, un día cerrado o un rango de días cerrados (docs/sucursales/16). */
+/** Qué se ve: hoy en vivo, un día cerrado o un rango de días que puede llegar a hoy (docs/sucursales/16). */
 type Vista =
   { modo: 'vivo' } | { modo: 'dia'; dia: string } | { modo: 'rango'; desde: string; hasta: string };
 
@@ -157,8 +157,11 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
         : '';
   const { datos, error, cargando, recargar } = useLectura<TableroMexico>(
     `/api/sucursales/tablero?semanas=${semanas}${fechas}${ciudad ? `&ciudad=${ciudad.clave}` : ''}`,
-    // Un día o un rango cerrados no cambian: solo hoy se vuelve a leer.
-    { intervaloMs: vista.modo === 'vivo' ? 120_000 : undefined },
+    // Un día o un rango cerrados no cambian: solo se vuelve a leer hoy, o un rango que llega a hoy.
+    {
+      intervaloMs:
+        vista.modo === 'vivo' || (vista.modo === 'rango' && vista.hasta >= hoyCdmx()) ? 120_000 : undefined,
+    },
   );
   const v = useMemo(() => (datos ? calcular(datos, origen) : null), [datos, origen]);
 
@@ -244,16 +247,20 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
   );
 }
 
-/** Hoy en vivo, un día o un rango: botones y campos de fecha (del historial a ayer, rangos de hasta 120 días). */
+/**
+ * Hoy en vivo, un día o un rango: botones y campos de fecha. Un día va del historial a ayer (hoy es «Hoy»); un rango
+ * puede llegar a hoy, con hasta 120 días.
+ */
 function SelectorFechas({ vista, alCambiar }: { vista: Vista; alCambiar: (v: Vista) => void }) {
-  const ayer = useMemo(() => sumarDias(hoyCdmx(), -1), []);
+  const hoy = useMemo(() => hoyCdmx(), []);
+  const ayer = useMemo(() => sumarDias(hoy, -1), [hoy]);
   const [dia, setDia] = useState(vista.modo === 'dia' ? vista.dia : ayer);
   const [desde, setDesde] = useState(vista.modo === 'rango' ? vista.desde : sumarDias(ayer, -6));
   const [hasta, setHasta] = useState(vista.modo === 'rango' ? vista.hasta : ayer);
-  const fuera = (f: string) => !fechaValida(f) || f < HISTORIAL_DESDE || f > ayer;
+  const fuera = (f: string, ultimo = ayer) => !fechaValida(f) || f < HISTORIAL_DESDE || f > ultimo;
   const problemaRango = (d: string, h: string) =>
-    fuera(d) || fuera(h)
-      ? `Elige fechas del ${diaMes(HISTORIAL_DESDE)} a ayer.`
+    fuera(d, hoy) || fuera(h, hoy)
+      ? `Elige fechas del ${diaMes(HISTORIAL_DESDE)} a hoy.`
       : d > h
         ? 'La fecha de inicio va antes de la final.'
         : diasEntre(d, h) + 1 > RANGO_MAX_DIAS
@@ -297,14 +304,14 @@ function SelectorFechas({ vista, alCambiar }: { vista: Vista; alCambiar: (v: Vis
             etiqueta="Del"
             valor={desde}
             min={HISTORIAL_DESDE}
-            max={hasta || ayer}
+            max={hasta || hoy}
             alCambiar={(x) => alRango(x, hasta)}
           />
           <CampoFecha
             etiqueta="al"
             valor={hasta}
             min={desde || HISTORIAL_DESDE}
-            max={ayer}
+            max={hoy}
             alCambiar={(x) => alRango(desde, x)}
           />
         </>
@@ -450,7 +457,14 @@ function Cuerpo({
                 {v.ultimaHora ? dinero(v.ultimaHora.venta, MXN, false) : '—'}
               </Numero>
             ) : v.rango ? (
-              <Numero etiqueta="Promedio por día" nota={`venta de ${numero(v.rango.dias)} días`}>
+              <Numero
+                etiqueta="Promedio por día"
+                nota={
+                  v.rango.diasPromedio < v.rango.dias
+                    ? `venta de ${numero(v.rango.diasPromedio)} ${v.rango.diasPromedio === 1 ? 'día cerrado' : 'días cerrados'}`
+                    : `venta de ${numero(v.rango.dias)} ${v.rango.dias === 1 ? 'día' : 'días'}`
+                }
+              >
                 <Cifra valor={v.rango.porDia} formato={(x) => dinero(Math.round(x), MXN, false)} />
               </Numero>
             ) : (
@@ -471,6 +485,9 @@ function Cuerpo({
                   <h3 className="text-sm font-semibold">Venta por día</h3>
                   <p className="text-xs text-muted-foreground">
                     Apilada por origen; abajo, el cambio contra el mismo día de la semana anterior.
+                    {v.rango.enCurso
+                      ? ' Hoy va en curso: se actualiza cada 10 minutos y no lleva cambio.'
+                      : ''}
                   </p>
                 </div>
                 <LeyendaOrigen solo={origenes} />
@@ -517,51 +534,58 @@ function Cuerpo({
         <MapaCiudadTablero ciudad={ciudad} filas={v.ciudades.flatMap((g) => g.sucursales)} momento={m} />
       ) : (
         <>
-      <div data-entra style={{ '--i': 1 } as React.CSSProperties} className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <Tarjeta
-          className="xl:col-span-8"
-          titulo={`México ${m.cuando}, por estado`}
-          descripcion={`${v.estados.filter((e) => e.sucursales).length} estados con ${v.sinTienda.length ? 'tienda en Rappi' : 'sucursales'}. Pasa el cursor o el foco por un estado para ver su detalle; el Valle de México va ampliado.`}
-          acciones={
-            <Segmentos
-              etiqueta="Color del mapa"
-              opciones={[
-                { id: 'venta', texto: 'Venta' },
-                { id: 'cambio', texto: 'Cambio' },
-              ]}
-              activa={modoMapa}
-              alCambiar={(x) => alModoMapa(x as 'venta' | 'cambio')}
-            />
-          }
-        >
-          <MapaMexico estados={v.estados} modo={modoMapa} momento={m} />
-          {v.sinEstado.length > 0 && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              Sin estado asignado: {v.sinEstado.join(', ')}.
-            </p>
-          )}
-        </Tarjeta>
-        <Tarjeta
-          className="xl:col-span-4"
-          titulo="Por estado"
-          descripcion={
-            modoMapa === 'venta'
-              ? `De más a menos venta ${m.cuando}, con el color del mapa.`
-              : `Cambio contra ${m.contra}, con el color del mapa.`
-          }
-        >
-          {/* relative: los textos solo para lectores de pantalla quedan dentro del recorte (no alargan la página). */}
-          <div className="relative -mr-2 max-h-[32rem] overflow-auto pr-2">
-            <ListaEstados estados={v.estados} modo={modoMapa} />
+          <div
+            data-entra
+            style={{ '--i': 1 } as React.CSSProperties}
+            className="grid grid-cols-1 gap-6 xl:grid-cols-12"
+          >
+            <Tarjeta
+              className="xl:col-span-8"
+              titulo={`México ${m.cuando}, por estado`}
+              descripcion={`${v.estados.filter((e) => e.sucursales).length} estados con ${v.sinTienda.length ? 'tienda en Rappi' : 'sucursales'}. Pasa el cursor o el foco por un estado para ver su detalle; el Valle de México va ampliado.`}
+              acciones={
+                <Segmentos
+                  etiqueta="Color del mapa"
+                  opciones={[
+                    { id: 'venta', texto: 'Venta' },
+                    { id: 'cambio', texto: 'Cambio' },
+                  ]}
+                  activa={modoMapa}
+                  alCambiar={(x) => alModoMapa(x as 'venta' | 'cambio')}
+                />
+              }
+            >
+              <MapaMexico estados={v.estados} modo={modoMapa} momento={m} />
+              {v.sinEstado.length > 0 && (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Sin estado asignado: {v.sinEstado.join(', ')}.
+                </p>
+              )}
+            </Tarjeta>
+            <Tarjeta
+              className="xl:col-span-4"
+              titulo="Por estado"
+              descripcion={
+                modoMapa === 'venta'
+                  ? `De más a menos venta ${m.cuando}, con el color del mapa.`
+                  : `Cambio contra ${m.contra}, con el color del mapa.`
+              }
+            >
+              {/* relative: los textos solo para lectores de pantalla quedan dentro del recorte (no alargan la página). */}
+              <div className="relative -mr-2 max-h-[32rem] overflow-auto pr-2">
+                <ListaEstados estados={v.estados} modo={modoMapa} />
+              </div>
+            </Tarjeta>
           </div>
-        </Tarjeta>
-      </div>
-
         </>
       )}
 
       {/* 3. Cuándo y de dónde: ritmo por hora (o lo más vendido del rango) y mezcla por origen. */}
-      <div data-entra style={{ '--i': 2 } as React.CSSProperties} className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      <div
+        data-entra
+        style={{ '--i': 2 } as React.CSSProperties}
+        className="grid grid-cols-1 gap-6 xl:grid-cols-12"
+      >
         {v.rango ? (
           <Tarjeta
             className="xl:col-span-7"
@@ -840,8 +864,7 @@ function Podio({
               </EnlaceSucursal>
               <span className="block truncate text-xs text-muted-foreground tabular">
                 {enCiudad ? (configDe(s.companyId)?.ubicacion ?? s.ciudad) : s.ciudad} · {numero(s.pedidos)}{' '}
-                pedidos · ticket{' '}
-                {s.pedidos ? dinero(Math.round(s.venta / s.pedidos), MXN, false) : '—'}
+                pedidos · ticket {s.pedidos ? dinero(Math.round(s.venta / s.pedidos), MXN, false) : '—'}
               </span>
             </span>
             <span
@@ -1238,6 +1261,10 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
     ? etiquetaSemana(r.previoDesde, r.previoHasta)
     : `el ${nombreDia(diaBase)} ${diaMes(diaBase)}`;
   const diasRango = r ? diasEntre(r.desde, r.hasta) + 1 : 0;
+  // Con días en curso (el rango llega a hoy), el cambio compara solo los cerrados (`cerrados`).
+  const enCurso = r?.enCurso ?? null;
+  const cerrados = r ? (r.cerrados ?? diasRango) : 0;
+  const sinCurso = diasRango - cerrados;
   const momento: Momento =
     modo === 'vivo'
       ? { ...MOMENTO_HOY, contra: `${dia} a la misma hora` }
@@ -1245,7 +1272,9 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
         ? {
             cuando: `del ${diaMes(r.desde)} al ${diaMes(r.hasta)}`,
             corto: `${diaMes(r.desde)} a ${diaMes(r.hasta)}`,
-            contra: `los ${numero(diasRango)} días anteriores (${dia})`,
+            contra: enCurso
+              ? `los ${numero(cerrados)} ${cerrados === 1 ? 'día anterior' : 'días anteriores'} (${dia}), sin ${sinCurso === 1 ? 'hoy, que va en curso' : 'los días en curso'}`
+              : `los ${numero(diasRango)} días anteriores (${dia})`,
             columna: 'vs días antes',
           }
         : {
@@ -1258,7 +1287,9 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
     modo === 'vivo'
       ? 'Venta de hoy'
       : r
-        ? `Venta del ${diaMes(r.desde)} al ${diaMes(r.hasta)}`
+        ? r.desde === r.hasta && r.hasta === fecha
+          ? 'Venta de hoy'
+          : `Venta del ${diaMes(r.desde)} ${r.hasta === fecha ? 'a hoy' : `al ${diaMes(r.hasta)}`}`
         : `Venta del ${nombreDia(fecha)} ${diaMes(fecha)}`;
   const k = d.hoy.curva.hastaTramo;
   // Las sucursales en otra zona comparan a la misma hora LOCAL (una hora antes o después que el centro).
@@ -1476,20 +1507,30 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
           const x = deFecha.get(fx);
           const venta = x ? sumaFiltrada(x.venta, f) : 0;
           const antes = ventaDe.get(sumarDias(fx, -7));
+          // Un día en curso va a medias: sin cambio contra uno completo.
+          const vaEnCurso = !!enCurso && fx >= enCurso;
           return {
             clave: fx,
-            etiqueta: diaMes(fx).replace('.', ''),
+            etiqueta: vaEnCurso && fx === fecha ? 'hoy' : diaMes(fx).replace('.', ''),
             por: Object.fromEntries(
               ORIGENES.filter((o) => pasa(o, f)).map((o) => [o, x?.venta[o] ?? 0]),
             ) as Partial<Record<Origen, number>>,
             parcial: false,
-            delta: antes ? variacion(venta, antes) : null,
+            delta: antes && !vaEnCurso ? variacion(venta, antes) : null,
           };
         });
         const primera = r.dias.find((x) => (x.venta.rappi ?? 0) > 0)?.fecha ?? null;
+        // El promedio, de los días cerrados (un día a medias lo bajaría); si el rango es solo hoy, ese día.
+        const diasPromedio = enCurso && cerrados ? cerrados : diasRango;
+        const ventaPromedio =
+          enCurso && cerrados
+            ? r.dias.filter((x) => x.fecha < enCurso).reduce((a, x) => a + sumaFiltrada(x.venta, f), 0)
+            : hoy.venta;
         return {
           dias: diasRango,
-          porDia: hoy.venta / diasRango,
+          diasPromedio,
+          enCurso,
+          porDia: ventaPromedio / diasPromedio,
           columnas,
           rappi: (f === 'todos' || f === 'rappi') && primera && primera > r.desde ? primera : null,
           productos: masVendidos(r.productos, f),
