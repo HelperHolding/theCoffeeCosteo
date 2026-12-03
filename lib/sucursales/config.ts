@@ -316,8 +316,9 @@ const configuradas: ConfigSucursal[] = [
   // Costera Acapulco (2026-11-26): primeros pedidos el 25 de noviembre. API 790 «The Coffee Costera Acapulco»,
   // lookerStoreId 698 = CRM «Costera Acapulco - 698» (el número viene en el nombre, como en el lote 7). Validada con el
   // 25 de noviembre: venta = suma por productos (0 ¢) y horario posible en hora del centro (Guerrero no cambia de hora).
-  // Sin tienda en rappi_tiendas todavía: queda solo con el POS.
-  delPos('Acapulco')(790, 698, 'Costera Acapulco', 'Magallanes'),
+  // Rappi del portal desde el 2026-12-03 (migración 100): su tienda «The Coffee - Costera Acapulco» (MX1930500864, sin
+  // Turbo) ya aparece en la cuenta del portal; su historial se carga desde el 25 de noviembre.
+  conPortal(delPos('Acapulco')(790, 698, 'Costera Acapulco', 'Magallanes')),
 ];
 
 export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) =>
