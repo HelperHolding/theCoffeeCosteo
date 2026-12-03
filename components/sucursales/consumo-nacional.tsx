@@ -1,9 +1,15 @@
 'use client';
+import { publica } from '@/lib/ruta';
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Download } from 'lucide-react';
 import { hojasConsumo } from '@/lib/sucursales/consumo-excel';
 import type { ConsumoNacional, DesgloseConsumo } from '@/lib/sucursales/contratos';
-import { armarDesglose, vistaConsumo, type FilaInsumo, type VistaConsumo } from '@/lib/sucursales/consumo-nacional';
+import {
+  armarDesglose,
+  vistaConsumo,
+  type FilaInsumo,
+  type VistaConsumo,
+} from '@/lib/sucursales/consumo-nacional';
 import { etiquetaOrigen, filtrosOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
 import { Tarjeta, Vacio } from '@/components/portal/piezas';
 import { Segmentos } from '@/components/ui/segmentos';
@@ -13,7 +19,20 @@ import { useLectura } from './use-lectura';
 import { conCiudad, useCiudadTablero } from './ciudad-tablero';
 import { MapaConsumoCiudad } from './mapa-ciudad';
 
-const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const MESES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
 export const nombreMes = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
 /** El mes del calendario anterior a un AAAA-MM-01 (con huecos en los calculados, no es el siguiente de la lista). */
 const mesAnteriorDe = (mes: string) => {
@@ -79,7 +98,11 @@ export function ConsumoNacionalVista() {
       </div>
       <div aria-busy={!datos && !error} className="space-y-6">
         {!datos || !v ? (
-          error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto filas={3} />
+          error ? (
+            <ErrorCarga error={error} alReintentar={recargar} />
+          ) : (
+            <Esqueleto filas={3} />
+          )
         ) : (
           <CuerpoConsumo datos={datos} v={v} origen={origen} abierto={abierto} setAbierto={setAbierto} />
         )}
@@ -122,7 +145,11 @@ function CuerpoConsumo({
           valor={`${num.format(v.sucursales)} de ${num.format(Math.max(datos.sucursalesEsperadas, v.sucursales))}`}
           nota={notasSucursales.length ? notasSucursales.join(' · ') : undefined}
         />
-        <Numero titulo="Cobertura" valor={v.cobertura === null ? '—' : pct(v.cobertura)} nota="líneas con receta" />
+        <Numero
+          titulo="Cobertura"
+          valor={v.cobertura === null ? '—' : pct(v.cobertura)}
+          nota="líneas con receta"
+        />
         <Numero
           titulo={`Vs ${nombreMes(previo)}`}
           valor={comparable ? `▲ ${suben} · ▼ ${bajan}` : '—'}
@@ -132,14 +159,16 @@ function CuerpoConsumo({
 
       {v.incompletas > 0 && (
         <p role="status" className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">
-          {v.incompletas === 1 ? '1 sucursal tiene días sin leer completos' : `${v.incompletas} sucursales tienen días sin leer completos`}{' '}
+          {v.incompletas === 1
+            ? '1 sucursal tiene días sin leer completos'
+            : `${v.incompletas} sucursales tienen días sin leer completos`}{' '}
           en {nombreMes(mes)}: su consumo puede ser menor al real.
         </p>
       )}
       {comparable && datos.sucursalesAnterior < v.sucursales && (
         <p role="status" className="rounded-xl bg-warn-soft px-3 py-2 text-sm text-warn">
-          {datos.sucursalesAnterior} de {v.sucursales} sucursales tienen el mes anterior calculado: el cambio se calcula
-          solo con esas.
+          {datos.sucursalesAnterior} de {v.sucursales} sucursales tienen el mes anterior calculado: el cambio
+          se calcula solo con esas.
         </p>
       )}
 
@@ -168,7 +197,11 @@ function CuerpoConsumo({
             <tbody>
               {c.filas.map((f) => (
                 <Fragment key={f.insumoId}>
-                  <FilaTabla fila={f} abierta={abierto === f.insumoId} alAbrir={() => setAbierto(abierto === f.insumoId ? null : f.insumoId)} />
+                  <FilaTabla
+                    fila={f}
+                    abierta={abierto === f.insumoId}
+                    alAbrir={() => setAbierto(abierto === f.insumoId ? null : f.insumoId)}
+                  />
                   {abierto === f.insumoId && (
                     <tr>
                       <td colSpan={4}>
@@ -189,8 +222,13 @@ function CuerpoConsumo({
           <ul className="mt-2 divide-y text-sm">
             {v.sinReceta.map((s) => (
               <li key={s.nombre} className="flex justify-between py-1.5">
-                <span>{s.nombre}{s.sinCodigo ? ' · sin código' : ''}</span>
-                <span className="text-muted-foreground">{num.format(s.unidades)} u · {s.sucursales} suc.</span>
+                <span>
+                  {s.nombre}
+                  {s.sinCodigo ? ' · sin código' : ''}
+                </span>
+                <span className="text-muted-foreground">
+                  {num.format(s.unidades)} u · {s.sucursales} suc.
+                </span>
               </li>
             ))}
           </ul>
@@ -201,7 +239,9 @@ function CuerpoConsumo({
 }
 
 const presentacionTexto = (f: FilaInsumo) =>
-  f.presentaciones === null ? '—' : `${num.format(f.presentaciones)} × ${num.format(f.presentacion!)} ${f.unidad}`;
+  f.presentaciones === null
+    ? '—'
+    : `${num.format(f.presentaciones)} × ${num.format(f.presentacion!)} ${f.unidad}`;
 
 function Numero({ titulo, valor, nota }: { titulo: string; valor: string; nota?: string }) {
   return (
@@ -213,12 +253,25 @@ function Numero({ titulo, valor, nota }: { titulo: string; valor: string; nota?:
   );
 }
 
-function FilaTabla({ fila: f, abierta, alAbrir }: { fila: FilaInsumo; abierta: boolean; alAbrir: () => void }) {
+function FilaTabla({
+  fila: f,
+  abierta,
+  alAbrir,
+}: {
+  fila: FilaInsumo;
+  abierta: boolean;
+  alAbrir: () => void;
+}) {
   const Icono = abierta ? ChevronDown : ChevronRight;
   return (
     <tr className="border-t">
       <td className="py-1.5">
-        <button type="button" aria-expanded={abierta} onClick={alAbrir} className="flex items-center gap-1 text-left font-medium">
+        <button
+          type="button"
+          aria-expanded={abierta}
+          onClick={alAbrir}
+          className="flex items-center gap-1 text-left font-medium"
+        >
           <Icono size={14} aria-hidden="true" />
           {f.insumo}
         </button>
@@ -241,10 +294,25 @@ function FilaTabla({ fila: f, abierta, alAbrir }: { fila: FilaInsumo; abierta: b
   );
 }
 
-function Desglose({ datos, fila, origen }: { datos: ConsumoNacional; fila: FilaInsumo; origen: FiltroOrigen }) {
+function Desglose({
+  datos,
+  fila,
+  origen,
+}: {
+  datos: ConsumoNacional;
+  fila: FilaInsumo;
+  origen: FiltroOrigen;
+}) {
   const ciudad = useCiudadTablero();
-  const { datos: d, error, recargar } = useLectura<DesgloseConsumo>(
-    conCiudad(`/api/sucursales/consumo-nacional/desglose?mes=${datos.mes!.slice(0, 7)}&insumo=${fila.insumoId}`, ciudad),
+  const {
+    datos: d,
+    error,
+    recargar,
+  } = useLectura<DesgloseConsumo>(
+    conCiudad(
+      `/api/sucursales/consumo-nacional/desglose?mes=${datos.mes!.slice(0, 7)}&insumo=${fila.insumoId}`,
+      ciudad,
+    ),
   );
   if (!d) return error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto filas={1} />;
   const r = armarDesglose(d.filas, fila.insumoId, origen, datos.sucursales);
@@ -256,7 +324,9 @@ function Desglose({ datos, fila, origen }: { datos: ConsumoNacional; fila: FilaI
           {r.ciudades.map((c) => (
             <li key={c.ciudad} className="flex justify-between gap-2">
               <span>{c.ciudad}</span>
-              <span className="tabular-nums">{num.format(c.cantidad)} {fila.unidad} · {pct(c.parte)}</span>
+              <span className="tabular-nums">
+                {num.format(c.cantidad)} {fila.unidad} · {pct(c.parte)}
+              </span>
             </li>
           ))}
         </ul>
@@ -267,7 +337,9 @@ function Desglose({ datos, fila, origen }: { datos: ConsumoNacional; fila: FilaI
           {r.sucursales.map((s) => (
             <li key={s.companyId} className="flex justify-between gap-2">
               <span>{s.nombre}</span>
-              <span className="tabular-nums">{num.format(s.cantidad)} {fila.unidad} · {pct(s.parte)}</span>
+              <span className="tabular-nums">
+                {num.format(s.cantidad)} {fila.unidad} · {pct(s.parte)}
+              </span>
             </li>
           ))}
         </ul>
@@ -276,7 +348,15 @@ function Desglose({ datos, fila, origen }: { datos: ConsumoNacional; fila: FilaI
   );
 }
 
-function BotonExportar({ datos, origen, filas }: { datos: ConsumoNacional; origen: FiltroOrigen; filas: FilaInsumo[] }) {
+function BotonExportar({
+  datos,
+  origen,
+  filas,
+}: {
+  datos: ConsumoNacional;
+  origen: FiltroOrigen;
+  filas: FilaInsumo[];
+}) {
   const ciudad = useCiudadTablero();
   const [ocupado, setOcupado] = useState(false);
   const [fallo, setFallo] = useState(false);
@@ -284,7 +364,9 @@ function BotonExportar({ datos, origen, filas }: { datos: ConsumoNacional; orige
     setOcupado(true);
     setFallo(false);
     try {
-      const r = await fetch(conCiudad(`/api/sucursales/consumo-nacional/desglose?mes=${datos.mes!.slice(0, 7)}`, ciudad));
+      const r = await fetch(
+        publica(conCiudad(`/api/sucursales/consumo-nacional/desglose?mes=${datos.mes!.slice(0, 7)}`, ciudad)),
+      );
       if (!r.ok) throw new Error(String(r.status));
       const d = (await r.json()) as DesgloseConsumo;
       const h = hojasConsumo({ datos, origen, filas, desglose: d.filas });
@@ -301,11 +383,20 @@ function BotonExportar({ datos, origen, filas }: { datos: ConsumoNacional; orige
   };
   return (
     <div className="flex items-center gap-2">
-      <button type="button" onClick={exportar} disabled={ocupado} className="inline-flex items-center gap-2 rounded-full bg-ink px-3 py-1.5 text-sm font-semibold text-crema disabled:opacity-60">
+      <button
+        type="button"
+        onClick={exportar}
+        disabled={ocupado}
+        className="inline-flex items-center gap-2 rounded-full bg-ink px-3 py-1.5 text-sm font-semibold text-crema disabled:opacity-60"
+      >
         <Download size={16} aria-hidden="true" />
         {ocupado ? 'Preparando…' : 'Exportar a Excel'}
       </button>
-      {fallo && <span role="alert" className="text-sm text-bad">No se pudo exportar. Intenta de nuevo.</span>}
+      {fallo && (
+        <span role="alert" className="text-sm text-bad">
+          No se pudo exportar. Intenta de nuevo.
+        </span>
+      )}
     </div>
   );
 }

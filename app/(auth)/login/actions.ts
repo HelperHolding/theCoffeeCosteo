@@ -1,4 +1,5 @@
 'use server';
+import { BASE } from '@/lib/ruta';
 import { servidor } from '@/lib/supabase/servidor';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
@@ -39,10 +40,10 @@ export async function recuperar(_: string, form: FormData) {
   const email = String(form.get('email') ?? '').trim();
   if (!email) return 'Escribe tu correo.';
   const h = await headers();
-  const origen = `${h.get('x-forwarded-proto') ?? 'https'}://${h.get('host')}`;
+  const origen = `${h.get('x-forwarded-proto') ?? 'https'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
   const db = await servidor();
   const r = await db.auth.resetPasswordForEmail(email, {
-    redirectTo: `${origen}/auth/confirm?next=/establecer-contrasena`,
+    redirectTo: `${origen}${BASE}/auth/confirm?next=/establecer-contrasena`,
   });
   // Demasiados intentos: es lo único que se dice distinto, porque no revela nada de la cuenta.
   if (r.error?.status === 429)

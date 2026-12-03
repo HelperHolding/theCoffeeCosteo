@@ -48,7 +48,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('muestra cobertura, semana parcial, mapa de calor accesible y cambia a 8 semanas con su propia clave', async () => {
   render(<Tendencias companyId={612} origen="todos" />);
-  expect(pendientes[0].url).toBe('/api/sucursales/612/tendencias?semanas=4&origen=todos');
+  expect(pendientes[0].url).toBe('/thecoffee/api/sucursales/612/tendencias?semanas=4&origen=todos');
   await act(async () => pendientes[0].resolver(Response.json(respuesta)));
   expect(screen.getByText(/3 de 4 semanas completas/)).toBeInTheDocument();
   expect(screen.getAllByText('parcial').length).toBeGreaterThan(0);
@@ -56,7 +56,7 @@ it('muestra cobertura, semana parcial, mapa de calor accesible y cambia a 8 sema
   expect(screen.getByRole('gridcell', { name: /Mar 10:00, 0\.3 pedidos en promedio/ })).toBeInTheDocument();
   expect(screen.getByText(/Lectura incompleta:/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('radio', { name: '8 semanas' }));
-  expect(pendientes.at(-1)!.url).toBe('/api/sucursales/612/tendencias?semanas=8&origen=todos');
+  expect(pendientes.at(-1)!.url).toBe('/thecoffee/api/sucursales/612/tendencias?semanas=8&origen=todos');
   // Mientras llega la nueva clave no se muestran las cifras de la anterior.
   expect(screen.queryByText(/3 de 4 semanas completas/)).toBeNull();
 });
@@ -64,7 +64,7 @@ it('muestra cobertura, semana parcial, mapa de calor accesible y cambia a 8 sema
 it('directorio: la tarjeta lee "hoy" de su sucursal y un error no se muestra como venta cero', async () => {
   const { TarjetaHoy } = await import('../../components/sucursales/tarjeta-hoy');
   render(<TarjetaHoy companyId={583} nombre="Bonampak" ciudad="Cancún" tienda={498} />);
-  expect(pendientes[0].url).toBe('/api/sucursales/583/vivo?origen=todos');
+  expect(pendientes[0].url).toBe('/thecoffee/api/sucursales/583/vivo?origen=todos');
   await act(async () => pendientes[0].resolver(Response.json({ error: 'x' }, { status: 503 })));
   expect(screen.getByText(/Sin datos de hoy \(error de lectura, no es venta cero\)/)).toBeInTheDocument();
   expect(screen.queryByText('$0')).toBeNull();

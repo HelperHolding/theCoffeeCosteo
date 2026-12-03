@@ -81,7 +81,7 @@ describe('<TableroMexico>', () => {
     render(<TableroMexico />);
     await waitFor(() => expect(screen.getByText('Ventas Netas')).toBeTruthy());
     expect((global.fetch as any).mock.calls.map((c: unknown[]) => String(c[0]))).toEqual(
-      expect.arrayContaining(['/api/bi/tablero?cafe=si', '/api/bi/tendencias?cafe=si']),
+      expect.arrayContaining(['/thecoffee/api/bi/tablero?cafe=si', '/thecoffee/api/bi/tendencias?cafe=si']),
     );
     expect(screen.getByText(/Cobrado:/)).toBeTruthy();
     expect(screen.getByText(/Faltan 1 de 4 días de tienda/)).toBeTruthy();
@@ -189,8 +189,8 @@ describe('<TableroMexico> con errores de lectura', () => {
     render(<TableroMexico />);
     await waitFor(() => expect(screen.getByText('Ventas Netas')).toBeTruthy());
     const urls = (global.fetch as any).mock.calls.map((c: unknown[]) => String(c[0])) as string[];
-    expect(urls).toContain('/api/bi/tendencias?cafe=si');
-    expect(urls.find((u) => u.startsWith('/api/bi/tablero?'))).toMatch(/fr=hoy.*sem=/);
+    expect(urls).toContain('/thecoffee/api/bi/tendencias?cafe=si');
+    expect(urls.find((u) => u.startsWith('/thecoffee/api/bi/tablero?'))).toMatch(/fr=hoy.*sem=/);
   });
 
   it('con cifras previas, un error al reintentar las conserva con «No se pudo actualizar»', async () => {
@@ -340,7 +340,7 @@ describe('<TableroMexico> comparación de KPI', () => {
     render(<TableroMexico />);
     await waitFor(() => expect(screen.getAllByText('▲').length).toBeGreaterThan(0)); // venta 300.00 vs 250.00
     expect(screen.getAllByText('sube').length).toBeGreaterThan(0);
-    expect((global.fetch as any).mock.calls.map((c: unknown[]) => String(c[0]))).toContain('/api/bi/kpis?cafe=si');
+    expect((global.fetch as any).mock.calls.map((c: unknown[]) => String(c[0]))).toContain('/thecoffee/api/bi/kpis?cafe=si');
     expect(screen.getAllByText('▼').length).toBeGreaterThan(0); // tickets 4 vs 5
     expect(screen.getAllByText('baja').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/^20\.0/).length).toBeGreaterThanOrEqual(2);

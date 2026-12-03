@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DescargarReporte } from '@/components/comercializadora/reporte-semanal/descargar';
 import { Descargar } from '@/components/comercializadora/descargar';
 
-const HTML = '/comercializadora/reporte-semanal/descargar?semana=2026-11-16&formato=html';
+const HTML = '/thecoffee/comercializadora/reporte-semanal/descargar?semana=2026-11-16&formato=html';
 
 describe('botón Descargar', () => {
   it('HTML es un enlace directo a la ruta con la semana', () => {
@@ -40,10 +40,10 @@ describe('botón Descargar', () => {
 describe('botón Descargar genérico', () => {
   it('agrega formato con & si la base ya trae filtros, o con ? si no', () => {
     const { unmount } = render(<Descargar base="/comercializadora/compras/descargar?periodo=2026-11-16" archivoPdf="compras-2026-11-16-todas.pdf" />);
-    expect(screen.getByRole('link', { name: 'HTML' }).getAttribute('href')).toBe('/comercializadora/compras/descargar?periodo=2026-11-16&formato=html');
+    expect(screen.getByRole('link', { name: 'HTML' }).getAttribute('href')).toBe('/thecoffee/comercializadora/compras/descargar?periodo=2026-11-16&formato=html');
     unmount();
     render(<Descargar base="/comercializadora/compras/descargar" archivoPdf="compras.pdf" />);
-    expect(screen.getByRole('link', { name: 'HTML' }).getAttribute('href')).toBe('/comercializadora/compras/descargar?formato=html');
+    expect(screen.getByRole('link', { name: 'HTML' }).getAttribute('href')).toBe('/thecoffee/comercializadora/compras/descargar?formato=html');
   });
   it('el PDF se baja con el nombre que le pasan', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['%PDF']), { status: 200 })));

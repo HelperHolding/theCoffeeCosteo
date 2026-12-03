@@ -1,4 +1,5 @@
 'use client';
+import { BASE } from '@/lib/ruta';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -175,7 +176,7 @@ export function MapaCiudad({
         const ml = await import('maplibre-gl');
         if (cancelado || !caja.current) return;
         // El worker se sirve desde public/ (los empaquetadores no lo copian); su nombre lleva la versión instalada.
-        ml.setWorkerUrl(`/maplibre/maplibre-gl-worker-${ml.getVersion()}.mjs`);
+        ml.setWorkerUrl(`${BASE}/maplibre/maplibre-gl-worker-${ml.getVersion()}.mjs`);
         const m = new ml.Map({
           container: caja.current,
           style: estiloMapa(temaPintado.current),

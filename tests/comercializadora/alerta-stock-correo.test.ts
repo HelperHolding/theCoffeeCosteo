@@ -41,7 +41,7 @@ describe('correo de la alerta', () => {
     const c = correoAlerta(datos(filas), 'compras', AHORA)!;
     expect(c.asunto).toBe('Alerta de stock · 1 agotado · 1 por pedir');
     for (const t of ['Agotado', 'Por agotarse', 'Pedir ya', 'Vigilar', 'Pedir sugerido', '$1,550.00']) expect(c.html).toContain(t);
-    expect(c.html).toContain('https://portal.thecoffeemexico.com/comercializadora/alerta-stock');
+    expect(c.html).toContain('https://portal.thecoffeemexico.com/thecoffee/comercializadora/alerta-stock');
     expect(c.html).not.toMatch(/<script|<img|<link/);
   });
   it('ventas: solo Agotado y Por agotarse, sin pedir ni monto', () => {

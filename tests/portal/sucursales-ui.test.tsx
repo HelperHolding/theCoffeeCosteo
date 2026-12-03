@@ -116,8 +116,8 @@ describe('En vivo', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'App The Coffee' }));
     // La petición de "todos" quedó sin responder; la de "app" sale con su propia clave.
     expect(pendientes.map((p) => p.url)).toEqual([
-      '/api/sucursales/612/vivo?origen=todos',
-      '/api/sucursales/612/vivo?origen=app',
+      '/thecoffee/api/sucursales/612/vivo?origen=todos',
+      '/thecoffee/api/sucursales/612/vivo?origen=app',
     ]);
     await responder(0, vivoTodos);
     expect(screen.queryAllByText('$330')).toHaveLength(0);

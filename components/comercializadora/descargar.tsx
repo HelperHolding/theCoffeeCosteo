@@ -1,6 +1,7 @@
 // components/comercializadora/descargar.tsx
 'use client';
 import { useState } from 'react';
+import { publica } from '@/lib/ruta';
 import { Download } from 'lucide-react';
 
 /**
@@ -8,7 +9,8 @@ import { Download } from 'lucide-react';
  * y ofrecer el HTML si falla (spec §5). `base` es la ruta de descarga con sus filtros; aquí se agrega el formato.
  */
 export function Descargar({ base, archivoPdf }: { base: string; archivoPdf: string }) {
-  const con = (formato: 'html' | 'pdf') => `${base}${base.includes('?') ? '&' : '?'}formato=${formato}`;
+  const con = (formato: 'html' | 'pdf') =>
+    `${publica(base)}${base.includes('?') ? '&' : '?'}formato=${formato}`;
   const [pendiente, setPendiente] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function pdf() {
@@ -35,13 +37,18 @@ export function Descargar({ base, archivoPdf }: { base: string; archivoPdf: stri
   return (
     <span className="inline-flex flex-wrap items-center gap-2 text-sm">
       <Download size={14} aria-hidden="true" />
-      <a href={con('html')} download className="font-semibold underline">HTML</a>
+      <a href={con('html')} download className="font-semibold underline">
+        HTML
+      </a>
       <button type="button" onClick={pdf} disabled={pendiente} className="font-semibold underline">
         {pendiente ? 'Generando PDF…' : 'PDF'}
       </button>
       {error && (
         <span role="alert" className="text-bad">
-          {error} <a href={con('html')} download className="underline">Bajar HTML</a>
+          {error}{' '}
+          <a href={con('html')} download className="underline">
+            Bajar HTML
+          </a>
         </span>
       )}
     </span>

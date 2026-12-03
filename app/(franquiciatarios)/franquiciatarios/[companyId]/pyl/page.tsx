@@ -1,3 +1,4 @@
+import { BASE } from '@/lib/ruta';
 import { contextoGestor } from '@/lib/franquiciatarios/pagina';
 import { leerPyl } from '@/lib/franquiciatarios/pyl-servidor';
 import { hoyLocal } from '@/lib/sucursales/datos';
@@ -27,7 +28,7 @@ export default async function PaginaPyl({
         titulo="P&L y metas"
         descripcion="Estado de resultados del mes y avance contra la meta de venta del día, la semana y el mes."
       />
-      <form className="flex flex-wrap items-end gap-2" action={`/franquiciatarios/${c.companyId}/pyl`}>
+      <form className="flex flex-wrap items-end gap-2" action={`${BASE}/franquiciatarios/${c.companyId}/pyl`}>
         <label className="text-sm font-medium text-ink">
           Mes
           <input

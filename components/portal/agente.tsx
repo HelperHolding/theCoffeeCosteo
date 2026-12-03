@@ -13,10 +13,11 @@ import { Button } from '@/components/ui/button';
 import { enlacePortal, MAX_TURNOS } from '@/lib/chat/entrada';
 import { estadoOrbe, pasosDe, sugerenciasPara } from '@/lib/chat/orbes';
 import type { IdAgente } from '@/lib/chat/agentes';
+import { publica } from '@/lib/ruta';
 
 const transporte = (api: string) =>
   new DefaultChatTransport({
-    api,
+    api: publica(api),
     prepareSendMessagesRequest: ({ messages }) => ({
       body: {
         messages: messages
