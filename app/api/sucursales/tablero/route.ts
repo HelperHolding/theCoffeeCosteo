@@ -10,7 +10,7 @@ import {
   type RpcPeriodo,
 } from '@/lib/sucursales/resumen';
 import { json } from '@/lib/sucursales/rutas';
-import { leerConsulta, ventanasRango } from '@/lib/sucursales/tablero-fechas';
+import { leerConsulta, leerPeriodo, ventanasRango } from '@/lib/sucursales/tablero-fechas';
 import { sumarDias } from '@/lib/sucursales/tiempo';
 import type { TableroMexico } from '@/lib/sucursales/contratos';
 
@@ -37,15 +37,14 @@ export async function GET(req: Request) {
   const hoys = sucursales.map((s) => hoyLocal(s).fecha);
   const hoy = hoys.reduce((m, f) => (f > m ? f : m));
   // Último día cerrado en todas las zonas: el anterior al «hoy» más temprano. Un rango puede llegar al más tardío.
-  const consulta = leerConsulta(
-    q,
-    sumarDias(
-      hoys.reduce((m, f) => (f < m ? f : m)),
-      -1,
-    ),
-    hoy,
+  const ayer = sumarDias(
+    hoys.reduce((m, f) => (f < m ? f : m)),
+    -1,
   );
+  const consulta = leerConsulta(q, ayer, hoy);
   if ('error' in consulta) return json({ error: consulta.error }, 400);
+  const pr = leerPeriodo(q, ayer);
+  if (pr && 'error' in pr) return json({ error: pr.error }, 400);
   // Un rango lee: el rango, los días de antes (barras) y, si llega a hoy, sus días cerrados y otros tantos de antes.
   const v = consulta.modo === 'rango' ? ventanasRango(consulta) : null;
   const ventanas =
@@ -53,10 +52,11 @@ export async function GET(req: Request) {
       ? ([[consulta.desde, consulta.hasta], v.barras, v.base, v.cerrados] as const)
       : ([] as const);
 
-  // Semanas completas (lunes a domingo) hasta el domingo pasado, en la fecha de la Ciudad de México.
+  // El periodo de abajo: las fechas que se pidieron o semanas completas (lunes a domingo) hasta el domingo pasado, en
+  // la fecha de la Ciudad de México.
   const lunes = sumarDias(hoy, -diaLunes(hoy));
-  const hasta = sumarDias(lunes, -1);
-  const desde = sumarDias(lunes, -7 * semanas);
+  const hasta = pr ? pr.hasta : sumarDias(lunes, -1);
+  const desde = pr ? pr.desde : sumarDias(lunes, -7 * semanas);
   const companias = sucursales.map((s) => s.companyId);
   const periodo = (d: string, h: string) =>
     rpcDelAlcance(a.db, alcance, 'sucursales_tablero_periodo', {

@@ -16,7 +16,7 @@ import {
   type Serie,
   type TotalesOrigen,
 } from '../../lib/sucursales/resumen';
-import { leerConsulta, ventanasRango } from '../../lib/sucursales/tablero-fechas';
+import { leerConsulta, leerPeriodo, ventanasRango } from '../../lib/sucursales/tablero-fechas';
 
 /**
  * Cálculos del Tablero de México (docs/sucursales/16) que se ven en pantalla: el corte de referencia entre zonas, la
@@ -145,6 +145,73 @@ describe('Tablero de México: lo que se pinta', () => {
     expect(calcular(t, 'rappi').rappi).toEqual({ desde: '2026-10-01', semana: '2026-09-28' });
     expect(calcular(t, 'mostrador').rappi).toBeNull();
   });
+
+  // Periodo con fechas propias: del jueves 5 al viernes 20 de noviembre (orillas de 4 y 5 días).
+  const periodoCon = (dias: [semana: string, dias: number, venta: number][]) =>
+    armarPeriodo(
+      {
+        dias_leidos: 0,
+        incompletos: 0,
+        semanas: dias.map(([semana, d, venta]) => ({
+          company_id: 513,
+          semana,
+          origen: 'mostrador' as Origen,
+          pedidos: d,
+          venta_cent: venta,
+          descuento_cent: 0,
+          lineas: d,
+          dias: d,
+        })),
+        dias: [],
+        productos: [],
+      },
+      '2026-11-05',
+      '2026-11-20',
+      cfgs,
+    );
+
+  it('periodo con fechas propias: las semanas de las orillas cuentan solo sus días y no llevan cambio', () => {
+    const v = calcular(
+      {
+        ...tablero,
+        periodo: periodoCon([
+          ['2026-11-02', 4, 400_00],
+          ['2026-11-09', 7, 700_00],
+          ['2026-11-16', 5, 500_00],
+        ]),
+      },
+      'todos',
+    );
+    expect(v.semanas.map((w) => w.etiqueta)).toEqual(['5 nov', '9 nov', '16 nov']);
+    // Ninguna va rayada: a las orillas no les faltan días guardados.
+    expect(v.semanas.map((w) => w.parcial)).toEqual([false, false, false]);
+    expect(v.semanas.map((w) => w.delta)).toEqual([null, null, null]);
+    expect(v.periodo).toMatchObject({ orillas: true, lunes: '2026-11-02', columnas: 3 });
+    // 16 días: el promedio por semana es por 7 días, no por las 3 columnas.
+    expect(v.periodo.porSemana).toBeCloseTo(1_600_00 / (16 / 7));
+    // Sin dos semanas completas, la tendencia por sucursal usa todas.
+    expect(v.tabla[0].serie).toEqual([400_00, 700_00, 500_00]);
+  });
+
+  it('periodo con fechas propias: una semana a la que le faltan días guardados sí va rayada', () => {
+    const v = calcular(
+      {
+        ...tablero,
+        periodo: periodoCon([
+          ['2026-11-02', 4, 400_00],
+          ['2026-11-09', 6, 600_00],
+          ['2026-11-16', 3, 300_00],
+        ]),
+      },
+      'todos',
+    );
+    expect(v.semanas.map((w) => w.parcial)).toEqual([false, true, true]);
+  });
+
+  it('las últimas semanas completas siguen igual: sin orillas', () => {
+    const v = calcular(tablero, 'todos');
+    expect(v.periodo).toMatchObject({ orillas: false, lunes: '2026-09-14', columnas: 8 });
+  });
 });
 
 describe('Tablero de México: fechas de la URL', () => {
@@ -211,6 +278,21 @@ describe('Tablero de México: fechas de la URL', () => {
     expect(
       leerConsulta(new URLSearchParams('desde=2026-12-01&hasta=2026-12-03'), '2026-12-02'),
     ).toHaveProperty('error');
+  });
+
+  it('el periodo de abajo con fechas propias: días cerrados del historial a ayer, hasta 120 días', () => {
+    const p = (s: string) => leerPeriodo(new URLSearchParams(s), '2026-12-02');
+    expect(p('semanas=8')).toBeNull();
+    expect(p('pdesde=2026-11-05&phasta=2026-11-20')).toEqual({ desde: '2026-11-05', hasta: '2026-11-20' });
+    expect(p('pdesde=2026-11-05')).toHaveProperty('error');
+    expect(p('pdesde=2026-11-20&phasta=2026-11-05')).toHaveProperty('error');
+    expect(p('pdesde=2026-11-05&phasta=2026-12-03')).toHaveProperty('error'); // hoy todavía no cierra
+    expect(p('pdesde=2026-08-09&phasta=2026-08-20')).toHaveProperty('error');
+    expect(leerPeriodo(new URLSearchParams('pdesde=2026-08-10&phasta=2026-12-08'), '2026-12-31')).toHaveProperty('error'); // 121 días
+    expect(leerPeriodo(new URLSearchParams('pdesde=2026-08-10&phasta=2026-12-07'), '2026-12-31')).toEqual({
+      desde: '2026-08-10',
+      hasta: '2026-12-07',
+    });
   });
 
   it('ventanasRango: las barras siempre con los mismos días de antes; aparte, solo si llega a hoy con días cerrados', () => {

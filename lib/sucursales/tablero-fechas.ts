@@ -76,6 +76,26 @@ export function leerConsulta(
   return { modo: 'vivo' };
 }
 
+/**
+ * El periodo de abajo (las semanas) con fechas propias: `pdesde` y `phasta`, días cerrados del historial a `ayer`,
+ * hasta 120 días (el límite de la RPC). Sin ellas, null: las últimas 4, 8 o 12 semanas completas.
+ */
+export function leerPeriodo(
+  q: URLSearchParams,
+  ayer: string,
+): { desde: string; hasta: string } | null | { error: string } {
+  const desde = q.get('pdesde');
+  const hasta = q.get('phasta');
+  if (desde === null && hasta === null) return null;
+  if (!fechaValida(desde) || !fechaValida(hasta)) return { error: 'Periodo inválido (AAAA-MM-DD).' };
+  if (desde > hasta) return { error: 'El periodo empieza después de terminar.' };
+  if (desde < HISTORIAL_DESDE || hasta > ayer)
+    return { error: `El periodo debe estar del ${HISTORIAL_DESDE} al ${ayer}.` };
+  if (diasEntre(desde, hasta) + 1 > RANGO_MAX_DIAS)
+    return { error: `El periodo puede tener hasta ${RANGO_MAX_DIAS} días.` };
+  return { desde, hasta };
+}
+
 type Ventana = [desde: string, hasta: string];
 
 /**

@@ -44,6 +44,11 @@ por ciudad y el periodo menos plano). Las gráficas de ejes miden su ancho y dib
    - venta por día: un calendario de lunes a domingo con el promedio de cada día;
    - lo más vendido;
    - sucursales con su tendencia semanal y el cambio de su última semana.
+   - **Rango** (cuarto botón, pedido del 2026-12-03): el periodo con dos fechas propias (`pdesde`, `phasta`; `leerPeriodo`),
+     días cerrados del 10 de agosto a ayer, hasta 120 días. Es la misma RPC con otras fechas. Si el rango corta las
+     semanas de las orillas, esas solo cuentan sus días: se rotulan con su primer día, no van rayadas (no les faltan días
+     guardados) ni llevan cambio; el promedio por semana es por cada 7 días; el calendario deja en blanco los días fuera y
+     la tendencia de cada sucursal usa las semanas completas si hay al menos dos.
 
 **La curva y las horas entre zonas** (`armarHoy`):
 

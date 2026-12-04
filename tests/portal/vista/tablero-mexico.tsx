@@ -12,7 +12,7 @@ import { sucursalesConfiguradas as configuradas, type ConfigSucursal } from '../
 import { armarConsumoNacional, type RpcConsumoNacional } from '../../../lib/sucursales/consumo-nacional';
 import { diaLunes } from '../../../lib/sucursales/metricas';
 import type { Origen, PedidoNormal } from '../../../lib/sucursales/normalizar';
-import { leerConsulta, ventanasRango } from '../../../lib/sucursales/tablero-fechas';
+import { leerConsulta, leerPeriodo, ventanasRango } from '../../../lib/sucursales/tablero-fechas';
 import {
   armarCosteoCiudad,
   type CosteoCiudadRpc,
@@ -387,12 +387,14 @@ window.fetch = async (entrada, init) => {
   if (url.pathname !== '/api/sucursales/tablero') return fetchNavegador(entrada, init);
   await new Promise((r) => setTimeout(r, 250));
   const semanas = Number(url.searchParams.get('semanas') ?? 8);
-  const lunes = sumarDias(hoy, -diaLunes(hoy));
-  const hasta = sumarDias(lunes, -1);
-  const desde = sumarDias(lunes, -7 * semanas);
-  // Un día o un rango, igual que la ruta (lib/sucursales/tablero-fechas).
+  // Un día o un rango, y el periodo de abajo, igual que la ruta (lib/sucursales/tablero-fechas).
   const consulta = leerConsulta(url.searchParams, sumarDias(hoy, -1), hoy);
   if ('error' in consulta) return Response.json({ error: consulta.error }, { status: 400 });
+  const pr = leerPeriodo(url.searchParams, sumarDias(hoy, -1));
+  if (pr && 'error' in pr) return Response.json({ error: pr.error }, { status: 400 });
+  const lunes = sumarDias(hoy, -diaLunes(hoy));
+  const hasta = pr ? pr.hasta : sumarDias(lunes, -1);
+  const desde = pr ? pr.desde : sumarDias(lunes, -7 * semanas);
   const base = {
     generadoEn: new Date().toISOString(),
     semanas,
