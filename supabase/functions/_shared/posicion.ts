@@ -1,4 +1,5 @@
-import { type SupabaseClient, todo } from "./db.ts";
+import { leerCatalogoConZoho, type SupabaseClient, todo } from "./db.ts";
+import { type ConEstatus, esInactivo } from "./estatus.ts";
 import { ocAbierta, SKU_MARCADOR } from "../zoho-sync/sync.ts";
 
 export type Fila = {
@@ -15,9 +16,8 @@ export async function cargarFilas(db: SupabaseClient, desdeSync: string): Promis
   const [mm, cat, oc, recientes] = await Promise.all([
     todo<{ sku: string; minimo: number; maximo: number; venta_diaria: number; kits_max: number; lead_time: number | null; minimo_manual: number | null; maximo_manual: number | null }>((a, b) =>
       db.from("com_minmax").select("sku,minimo,maximo,venta_diaria,kits_max,lead_time,minimo_manual,maximo_manual").order("sku").range(a, b)),
-    todo<Record<string, unknown> & { sku: string }>((a, b) =>
-      db.from("com_catalogo").select("sku,nombre,zoho_item_id,zoho_vendor_id,zoho_vendor_name,costo_unitario,zoho_stock,saldo_yulius,multiplo_compra,minimo_compra_pzas")
-        .order("sku").range(a, b)),
+    leerCatalogoConZoho<Record<string, unknown> & { sku: string }>(db,
+      "sku,nombre,estatus,zoho_item_id,zoho_vendor_id,zoho_vendor_name,costo_unitario,zoho_stock,saldo_yulius,multiplo_compra,minimo_compra_pzas"),
     todo<{ sku: string; status: string; cantidad: number; cantidad_recibida: number }>((a, b) =>
       db.from("com_zoho_oc_lineas").select("sku,status,cantidad,cantidad_recibida").order("zoho_po_id").order("sku").range(a, b)),
     todo<{ lineas: unknown }>((a, b) =>
@@ -39,7 +39,8 @@ export async function cargarFilas(db: SupabaseClient, desdeSync: string): Promis
   for (const r of recientes) {
     for (const l of (Array.isArray(r.lineas) ? r.lineas : []) as { sku?: string; cantidad?: unknown }[]) sumar(String(l.sku ?? ""), Number(l.cantidad));
   }
-  return mm.map((m) => {
+  // escribir() conserva las filas con mín/máx manual de artículos que salieron del cálculo: las de inactivos no se compran.
+  return mm.filter((m) => !esInactivo(catPor.get(m.sku) as ConEstatus | undefined)).map((m) => {
     const c = catPor.get(m.sku) ?? {} as Record<string, unknown>;
     const num = (x: unknown) => (x == null || x === "" ? null : Number(x));
     return {

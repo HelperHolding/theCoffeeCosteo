@@ -1,4 +1,5 @@
 import 'server-only';
+import { leerCatalogoVigente } from './catalogoVigente';
 import { com, leerTodoCom, ultimaProyeccion } from './consultas';
 import type { Config } from './config';
 import { hoyCdmx } from './fechas';
@@ -138,7 +139,8 @@ export async function cargarDatosPlan(
   ];
   try {
     base = await Promise.all([
-      leerTodoCom<Fila>(db, 'com_catalogo', CATALOGO, 'sku', (q) => q.neq('estatus', 'Inactivo')),
+      // Estatus vigente de Zoho (zoho_estatus || estatus) ya en `estatus`: los motores (Compra Única, Hasta Agotar…) leen ese.
+      leerCatalogoVigente<Fila>(db, CATALOGO, { sinInactivos: true }),
       leerTodoCom<{ sku: string; dias: number | null }>(db, 'com_lead_times', 'sku,dias', 'sku'),
       leerTodoCom<{ shopify_nombre: string; sku: string }>(
         db,

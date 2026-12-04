@@ -119,13 +119,27 @@ Deno.test("calcular: sin LT en ningún lado usa lt_default y lo anota", () => {
 
 function dbEscritura() {
   const ops: string[] = [];
+  const borrados: string[][] = [];
   const db = {
     from: (t: string) => ({
       upsert: () => { ops.push("upsert:" + t); return Promise.resolve({ error: null }); },
-      delete: () => ({ not: () => { ops.push("delete:" + t); return Promise.resolve({ error: null }); } }),
+      delete: () => {
+        // Encadena los filtros del borrado (not, is…) y los anota.
+        const filtros: string[] = [];
+        const q = {
+          not: (c: string, op: string, v: string) => (filtros.push(`not ${c} ${op} ${v}`), q),
+          is: (c: string, v: unknown) => (filtros.push(`is ${c} ${v}`), q),
+          then: (ok: (v: unknown) => unknown) => {
+            ops.push("delete:" + t);
+            borrados.push(filtros);
+            return Promise.resolve({ error: null }).then(ok);
+          },
+        };
+        return q;
+      },
     }),
   } as never;
-  return { db, ops };
+  return { db, ops, borrados };
 }
 
 const sinSerie = { u: {}, hist: 30, vida: {}, sinMapa: 0 };
@@ -141,6 +155,14 @@ Deno.test("escribir: con filas hace upsert y limpia las no vigentes", async () =
   await escribir(db, { kits: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, serie: sinSerie, minmax: [{ sku: "V", venta_diaria: 1, lead_time: 7,
     kits_min: 0, kits_max: 0, minimo_calc: 17, maximo_calc: 32, nota: null }] }, "2026-10-30T12:30:00Z");
   assertEquals(ops, ["upsert:com_minmax", "delete:com_minmax"]);
+});
+
+Deno.test("escribir: no borra las filas con mín/máx capturados a mano (p. ej. de un artículo inactivado en Zoho)", async () => {
+  const { db, borrados } = dbEscritura();
+  await escribir(db, { kits: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, serie: sinSerie, minmax: [{ sku: "V", venta_diaria: 1, lead_time: 7,
+    kits_min: 0, kits_max: 0, minimo_calc: 17, maximo_calc: 32, nota: null }] }, "2026-10-30T12:30:00Z");
+  // Solo salen las filas fuera del cálculo sin ningún valor manual: al reactivarse, el artículo recupera su mín/máx.
+  assertEquals(borrados, [['not sku in ("V")', "is minimo_manual null", "is maximo_manual null"]]);
 });
 
 const cat1 = (x: Record<string, unknown>) => [{ sku: "V", estatus: "Compra Recurrente", created_at: "2025-01-01T12:00:00Z", zoho_lead_time: null, ...x }];

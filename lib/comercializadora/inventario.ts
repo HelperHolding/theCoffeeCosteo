@@ -1,5 +1,6 @@
 import { difDias } from './fechas';
 import { serieDiaria, type PedidoPlan } from '../../supabase/functions/_shared/planEngine.ts';
+import { esInactivo, estatusVigente } from './estatus';
 import { enCamino, fisicoZoho, ocsEnCamino, saldoCedis, type LlegadaCamino } from './quepedir';
 import type { ArticuloCatalogo, LineaOcZoho } from './tipos';
 
@@ -91,7 +92,8 @@ export function filasInventario(d: DatosInventario): FilaInventario[] {
   const ocs = ocsEnCamino(d.lineas, { sinBorradores: true });
   const ocsBorr = ocsEnCamino(d.lineas, { soloBorradores: true });
   return d.catalogo.map((c) => {
-    const m = mm.get(c.sku) ?? null;
+    // escribir() conserva el mín/máx manual de un artículo inactivo: aquí no cuenta (ni semáforo ni mín/máx).
+    const m = esInactivo(c) ? null : (mm.get(c.sku) ?? null);
     const fisico = saldoCedis(c);
     const disponible = fisico + (d.yulius ? n(c.saldo_yulius) : 0);
     const camino = n(cam[c.sku]);
@@ -101,7 +103,7 @@ export function filasInventario(d: DatosInventario): FilaInventario[] {
       sku: c.sku,
       nombre: c.nombre ?? '',
       categoria: c.categoria ?? '',
-      estatus: c.estatus ?? '',
+      estatus: estatusVigente(c),
       proveedor: c.zoho_vendor_name ?? '',
       fisico,
       contable: c.zoho_sync_at == null ? null : n(c.zoho_stock),
@@ -135,7 +137,7 @@ export function valorInventario(cat: ArticuloInventario[]): { valor: number; sin
   let valor = 0;
   let sinCosto = 0;
   for (const c of cat) {
-    if (c.estatus === 'Inactivo') continue;
+    if (esInactivo(c)) continue;
     const stock = saldoCedis(c) + n(c.saldo_yulius);
     if (n(c.costo_unitario) > 0) valor += stock * Number(c.costo_unitario);
     else if (stock > 0) sinCosto++;

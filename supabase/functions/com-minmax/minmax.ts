@@ -1,5 +1,6 @@
 import { type Apertura, fechasKit, kitApertura, type MapaSku, minMax, normalizarNombre, type Pedido } from "../_shared/calculo.ts";
-import { aPlanCfg, esColumnaFaltante, leerConfig, type PlanCfg, registrar, type SupabaseClient, todo } from "../_shared/db.ts";
+import { aPlanCfg, leerCatalogoConZoho, leerConfig, type PlanCfg, registrar, type SupabaseClient, todo } from "../_shared/db.ts";
+import { estatusVigente } from "../_shared/estatus.ts";
 import { proyectarYGuardar, type ResumenCierre } from "./pagos.ts";
 import { avisarCierres } from "./avisosCierre.ts";
 import { avisadoHoy, avisarBorradores, type LineaBorrador } from "./avisoBorradores.ts";
@@ -44,14 +45,9 @@ export function curvasDemanda(e: Entradas, serie: Serie, H: number, skus: string
     [sku, demandaPlanCurva(e.plan, sku, serie.u[sku] ?? [], serie.hist, e.hoy, serie.vida[sku], H)]));
 }
 
-/**
- * Estatus vigente de un artículo: el que trae Zoho en el último sync (zoho_estatus) y, si Zoho no manda estatus operativo,
- * el del catálogo. Así un artículo inactivado en Zoho sale de la simulación y uno nuevo activo entra,
- * aunque el sync de catálogo esté en modo "registrar" (pedido del usuario 2026-12-03).
- */
-export function estatusVigente(c: { estatus?: string | null; zoho_estatus?: string | null }): string {
-  return String(c.zoho_estatus || c.estatus || "");
-}
+// Estatus vigente (Zoho primero, luego el del catálogo): así un artículo inactivado en Zoho sale de la simulación y uno
+// nuevo activo entra, aunque el sync de catálogo esté en modo "registrar" (pedido del usuario 2026-12-03).
+export { estatusVigente };
 
 export function calcular(e: Entradas): Resultado {
   const ids = new Set(e.idsApertura);
@@ -99,17 +95,8 @@ export async function cargarEntradas(db: SupabaseClient, hoy: string): Promise<E
   const corte = new Date(medianocheCdmx(sumarDias(hoy, -(Number(plan.consumo.ventana) - 1)))).toISOString();
   type FilaCat = Entradas["catalogo"][number];
   const columnasCat = "sku,estatus,created_at,zoho_lead_time,cantidad_por_apertura,dias_seguridad";
-  const leerCatalogo = async (): Promise<FilaCat[]> => {
-    try {
-      return await todo<FilaCat>((a, b) => db.from("com_catalogo").select(`${columnasCat},zoho_estatus`).order("sku").range(a, b));
-    } catch (err) {
-      // Sin la migración de zoho_estatus: solo el estatus del catálogo, como antes.
-      if (!esColumnaFaltante(err)) throw err;
-      return await todo<FilaCat>((a, b) => db.from("com_catalogo").select(columnasCat).order("sku").range(a, b));
-    }
-  };
   const [catalogoTodo, lts, mapa, pedApe, aperturas, kitMan, primero] = await Promise.all([
-    leerCatalogo(),
+    leerCatalogoConZoho<FilaCat>(db, columnasCat),
     todo<{ sku: string; dias: number }>((a, b) => db.from("com_lead_times").select("sku,dias").order("sku").range(a, b)),
     todo<{ shopify_nombre: string; sku: string }>((a, b) => db.from("com_sku_mapping").select("shopify_nombre,sku").order("shopify_nombre").range(a, b)),
     todo<{ pedido_id: string }>((a, b) => db.from("com_legado_pedidos_apertura").select("pedido_id").not("pedido_id", "is", null).order("pedido_id").range(a, b)),
@@ -165,8 +152,12 @@ export async function escribir(db: SupabaseClient, r: Resultado, ahora: string):
   }
   // Un cálculo vacío (p. ej. catálogo que no cargó) nunca debe vaciar la tabla ni borrar los mín/máx manuales.
   if (!r.minmax.length) return;
+  // Las filas que salen del cálculo con mín o máx capturado a mano se conservan: un artículo inactivado en Zoho no pierde
+  // sus valores manuales y los recupera al reactivarse. La posición (cargarFilas, OCs automáticas y proyección) y Qué pedir
+  // ignoran las de artículos inactivos.
   const vigentes = r.minmax.map((m) => m.sku);
-  const { error } = await db.from("com_minmax").delete().not("sku", "in", `(${vigentes.map((s) => `"${s}"`).join(",")})`);
+  const { error } = await db.from("com_minmax").delete().not("sku", "in", `(${vigentes.map((s) => `"${s}"`).join(",")})`)
+    .is("minimo_manual", null).is("maximo_manual", null);
   if (error) throw error;
 }
 

@@ -1,3 +1,4 @@
+import { esInactivo, estatusVigente } from './estatus';
 import { masDias } from './fechas';
 import type { ArticuloCatalogo, CompraProyectada, LineaOcZoho, MinMax, ResumenProyeccion } from './tipos';
 
@@ -21,12 +22,10 @@ export function fisicoZoho(c: ArticuloCatalogo | undefined): number | null {
 }
 
 /**
- * Estatus vigente: el de Zoho en el último sync y, si Zoho no lo manda, el del catálogo (mismo criterio que la simulación,
- * estatusVigente de com-minmax). Pedido del usuario 2026-12-03: lo inactivo en Zoho no sale en Qué pedir.
+ * Estatus vigente: el de Zoho en el último sync y, si Zoho no lo manda, el del catálogo (el mismo helper que la simulación
+ * de com-minmax). Pedido del usuario 2026-12-03: lo inactivo en Zoho no sale en Qué pedir.
  */
-export function estatusVigente(c: { estatus?: string | null; zoho_estatus?: string | null } | undefined): string {
-  return String(c?.zoho_estatus || c?.estatus || '');
-}
+export { estatusVigente };
 
 const CERRADAS = ['closed', 'cancelled', 'void'];
 /** Pendiente de recibir de una línea de OC abierta de Zoho (borradores incluidos); 0 si está cerrada o es el marcador. */
@@ -161,7 +160,7 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
   const sinCosto = new Set(Array.isArray(d.resumen.sinCosto) ? d.resumen.sinCosto : []);
   const sinProv = new Set(Array.isArray(d.resumen.sinProveedor) ? d.resumen.sinProveedor : []);
   // Lo inactivo en Zoho queda fuera aunque siga en el mín/máx de la última corrida (se ve sin esperar a la de mañana).
-  return d.minmax.filter((m) => estatusVigente(cat.get(m.sku)) !== 'Inactivo').map((m) => {
+  return d.minmax.filter((m) => !esInactivo(cat.get(m.sku))).map((m) => {
     const c = cat.get(m.sku);
     const inventario = contable(c) + (d.yulius ? n(c?.saldo_yulius) : 0);
     const v = n(m.venta_diaria);

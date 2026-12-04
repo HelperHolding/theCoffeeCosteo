@@ -10,6 +10,7 @@ import {
 } from '@/lib/comercializadora/consultas';
 import { enCamino, FILTRO_QUE_PEDIR, leadTimePorSku, llegadaEnCamino } from '@/lib/comercializadora/quepedir';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
+import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 import type { ArticuloCatalogo, CompraProyectada, LineaOcZoho, MinMax } from '@/lib/comercializadora/tipos';
 
 const COLUMNAS_CATALOGO =
@@ -45,10 +46,8 @@ export default async function QuePedirPagina() {
       (q) => q.eq('calculado_at', calc).eq('tipo', 'proyectado'),
     ),
     leerTodoCom<MinMax>(db, 'com_minmax', 'sku,venta_diaria,lead_time,kits_min', 'sku'),
-    // zoho_estatus: inactivos en Zoho fuera (2026-12-03). Sin la migración aplicada se lee sin esa columna.
-    leerTodoCom<ArticuloCatalogo>(db, 'com_catalogo', `${COLUMNAS_CATALOGO},zoho_estatus`, 'sku').catch(() =>
-      leerTodoCom<ArticuloCatalogo>(db, 'com_catalogo', COLUMNAS_CATALOGO, 'sku'),
-    ),
+    // Estatus vigente de Zoho (2026-12-03): Qué pedir deja fuera los inactivos. Sin la migración, sin zoho_estatus.
+    leerCatalogoVigente<ArticuloCatalogo>(db, COLUMNAS_CATALOGO),
     com(db).from('com_plan_config').select('config').eq('id', 1).maybeSingle(),
     leerTodoCom<LineaOcZoho & { zoho_po_id: string }>(
       db,

@@ -3,6 +3,7 @@ import { Inventario } from '@/components/comercializadora/inventario';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { puedeEditarCom } from '@/lib/portal/modulos';
 import { com, leerTodoCom } from '@/lib/comercializadora/consultas';
+import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 import {
   conCoberturaAperturas,
   conVentaContable,
@@ -24,11 +25,9 @@ export default async function InventarioPagina() {
   // Venta/día = lo vendido en 30 días ÷ 30, sin aperturas, con los pedidos que el motor ya tiene en caché (plan 3d).
   const motor = motorPlan(db);
   const [catalogo, minmax, ventas, lineas, sync, config, aut, kits, leadTimes] = await Promise.all([
-    leerTodoCom<ArticuloInventario>(
+    leerCatalogoVigente<ArticuloInventario>(
       db,
-      'com_catalogo',
       'sku,nombre,categoria,estatus,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,yulius_actualizado_at,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time',
-      'sku',
     ),
     leerTodoCom<MinMaxInventario>(
       db,

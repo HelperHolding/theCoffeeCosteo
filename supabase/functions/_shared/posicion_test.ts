@@ -49,6 +49,44 @@ Deno.test("cargarFilas: posición con el contable, sin importar el físico; fact
   assertEquals([sin.inventario, sin.enCamino, sin.enOcAbierta], [12, 5, true]);
 });
 
+Deno.test("cargarFilas: ignora las filas de mín/máx conservadas de artículos inactivos (estatus vigente de Zoho)", async () => {
+  const mm = (sku: string) => ({ sku, minimo: 10, maximo: 20, venta_diaria: 1, kits_max: 0, lead_time: 5, minimo_manual: 10, maximo_manual: 20 });
+  const filas = await cargarFilas(dbTablas({
+    com_minmax: [mm("ACT"), mm("ZINA"), mm("CINA"), mm("REAC")],
+    com_catalogo: [
+      { sku: "ACT", nombre: "Activo", estatus: "Compra Recurrente", zoho_estatus: null },
+      { sku: "ZINA", nombre: "Inactivado en Zoho", estatus: "Compra Recurrente", zoho_estatus: "Inactivo" },
+      { sku: "CINA", nombre: "Inactivo en catálogo", estatus: "Inactivo", zoho_estatus: null },
+      { sku: "REAC", nombre: "Reactivado en Zoho", estatus: "Inactivo", zoho_estatus: "Prueba" },
+    ],
+    com_zoho_oc_lineas: [],
+    com_oc_auto: [],
+  }), "2026-11-07T00:00:00Z");
+  assertEquals(filas.map((f) => f.sku), ["ACT", "REAC"]);
+});
+
+Deno.test("cargarFilas: sin la migración de zoho_estatus lee el catálogo sin esa columna", async () => {
+  const columnas: string[] = [];
+  const db = {
+    from: (tabla: string) => {
+      let cols = "";
+      const q = { select: (c: string) => ((cols = c), tabla === "com_catalogo" && columnas.push(c), q), order: () => q, eq: () => q, gt: () => q,
+        range: () => {
+          if (tabla === "com_catalogo" && cols.includes("zoho_estatus")) return Promise.resolve({ data: null, error: { code: "42703", message: "column com_catalogo.zoho_estatus does not exist" } });
+          const t: Record<string, unknown[]> = {
+            com_minmax: [{ sku: "A", minimo: 1, maximo: 2, venta_diaria: 1, kits_max: 0, lead_time: 5 }, { sku: "B", minimo: 1, maximo: 2, venta_diaria: 1, kits_max: 0, lead_time: 5 }],
+            com_catalogo: [{ sku: "A", estatus: "Prueba" }, { sku: "B", estatus: "Inactivo" }],
+          };
+          return Promise.resolve({ data: t[tabla] ?? [], error: null });
+        } };
+      return q;
+    },
+  } as never;
+  const filas = await cargarFilas(db, "2026-11-07T00:00:00Z");
+  assertEquals(filas.map((f) => f.sku), ["A"]);
+  assertEquals(columnas.length, 2);
+});
+
 const fila = (o: Partial<Fila>): Fila => ({
   sku: "A", nombre: "A", zoho_item_id: "i", zoho_vendor_id: "v1", zoho_vendor_name: "P", costo: 10, inventario: 0,
   saldo_yulius: 0, enCamino: 0, enOcAbierta: false, minimo: 340, maximo: 640, venta_diaria: 20, kits_max: 0, multiplo: null,
