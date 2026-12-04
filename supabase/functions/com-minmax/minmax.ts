@@ -1,5 +1,5 @@
 import { type Apertura, fechasKit, kitApertura, type MapaSku, minMax, normalizarNombre, type Pedido } from "../_shared/calculo.ts";
-import { aPlanCfg, leerConfig, type PlanCfg, registrar, type SupabaseClient, todo } from "../_shared/db.ts";
+import { aPlanCfg, esColumnaFaltante, leerConfig, type PlanCfg, registrar, type SupabaseClient, todo } from "../_shared/db.ts";
 import { proyectarYGuardar, type ResumenCierre } from "./pagos.ts";
 import { avisarCierres } from "./avisosCierre.ts";
 import { avisadoHoy, avisarBorradores, type LineaBorrador } from "./avisoBorradores.ts";
@@ -9,7 +9,7 @@ import { demandaPlan, demandaPlanCurva, medianocheCdmx, mergeCfg, serieDiaria } 
 export type Entradas = {
   // deno-lint-ignore no-explicit-any
   hoy: string; cfg: PlanCfg; plan: any; // plan: configuración completa del Plan (mergeCfg), la que usa el motor de pronóstico
-  catalogo: { sku: string; estatus: string; created_at: string | null; zoho_lead_time: number | null; cantidad_por_apertura?: number | null; dias_seguridad?: number | null }[];
+  catalogo: { sku: string; estatus: string; zoho_estatus?: string | null; created_at: string | null; zoho_lead_time: number | null; cantidad_por_apertura?: number | null; dias_seguridad?: number | null }[];
   leadTimes: Record<string, number>;
   pedidos: Pedido[]; idsApertura: string[]; mapa: MapaSku;
   mapaPlan: { shopify_nombre: string; sku: string }[]; // com_sku_mapping tal cual (el Plan busca por nombre exacto)
@@ -22,6 +22,8 @@ export type Resultado = {
     minimo_calc: number; maximo_calc: number; nota: string | null }[];
   sinMapa: number; aperturasProximas: number;
   kitUsado: Record<string, number>; fechasKit: string[]; // kit por SKU (manual o promedio) y fechas de aperturas próximas, para la proyección de pagos
+  /** Días de la ventana del mínimo (LT + seguridad) y del máximo (+ cobertura) por SKU: la proyección recorre con ellas los kits. */
+  ventanas: Record<string, { min: number; max: number }>;
   serie: Serie; // serie de ventas que usó el cálculo: solo interna (la reutiliza la proyección), nunca se escribe en la base
 };
 export type Serie = ReturnType<typeof serieDiaria>;
@@ -42,6 +44,15 @@ export function curvasDemanda(e: Entradas, serie: Serie, H: number, skus: string
     [sku, demandaPlanCurva(e.plan, sku, serie.u[sku] ?? [], serie.hist, e.hoy, serie.vida[sku], H)]));
 }
 
+/**
+ * Estatus vigente de un artículo: el que trae Zoho en el último sync (zoho_estatus) y, si Zoho no manda estatus operativo,
+ * el del catálogo. Así un artículo inactivado en Zoho sale de la simulación y uno nuevo activo entra,
+ * aunque el sync de catálogo esté en modo "registrar" (pedido del usuario 2026-12-03).
+ */
+export function estatusVigente(c: { estatus?: string | null; zoho_estatus?: string | null }): string {
+  return String(c.zoho_estatus || c.estatus || "");
+}
+
 export function calcular(e: Entradas): Resultado {
   const ids = new Set(e.idsApertura);
   const serie = serieDe(e);
@@ -53,8 +64,10 @@ export function calcular(e: Entradas): Resultado {
     .sort((a, b) => a.sku.localeCompare(b.sku));
 
   const minmax: Resultado["minmax"] = [];
+  const ventanas: Resultado["ventanas"] = {};
   for (const c of e.catalogo) {
-    if (c.estatus !== "Compra Recurrente") continue;
+    // Pedido del usuario 2026-12-03: entran Compra Recurrente, Prueba, Compra Única y Hasta Agotar Existencias; solo Inactivo fuera.
+    if (estatusVigente(c) === "Inactivo") continue;
     if (e.cfg.compra.excluir_cafe && c.sku.startsWith("INS-CAF-")) continue;
     let nota: string | null = null;
     let lt = c.zoho_lead_time ?? e.leadTimes[c.sku];
@@ -72,10 +85,11 @@ export function calcular(e: Entradas): Resultado {
     const demandaMin = demanda(hMin), demandaMax = demanda(hMax);
     const v = hMin > 0 ? demandaMin / hMin : 0; // pronóstico promedio por día en el horizonte del mínimo
     const m = minMax({ demandaMin, demandaMax, lt, seg, cobertura, kit, fechas, hoy: e.hoy });
+    ventanas[c.sku] = { min: lt + seg, max: lt + seg + cobertura }; // las mismas de minMax (kitsMin / kitsMax)
     minmax.push({ sku: c.sku, venta_diaria: r2(v), lead_time: lt, kits_min: r2(m.kitsMin), kits_max: r2(m.kitsMax),
       minimo_calc: r2(m.minimo), maximo_calc: r2(m.maximo), nota });
   }
-  return { kits, minmax, sinMapa: serie.sinMapa, aperturasProximas: fechas.length, kitUsado, fechasKit: fechas, serie };
+  return { kits, minmax, sinMapa: serie.sinMapa, aperturasProximas: fechas.length, kitUsado, fechasKit: fechas, ventanas, serie };
 }
 
 export async function cargarEntradas(db: SupabaseClient, hoy: string): Promise<Entradas> {
@@ -83,9 +97,19 @@ export async function cargarEntradas(db: SupabaseClient, hoy: string): Promise<E
   const cfg = aPlanCfg(guardada), plan = mergeCfg(guardada);
   // Mismo corte que el Plan: medianoche (CDMX) de hace hist−1 días.
   const corte = new Date(medianocheCdmx(sumarDias(hoy, -(Number(plan.consumo.ventana) - 1)))).toISOString();
-  const [catalogo, lts, mapa, pedApe, aperturas, kitMan, primero] = await Promise.all([
-    todo<{ sku: string; estatus: string; created_at: string | null; zoho_lead_time: number | null; cantidad_por_apertura: number | null; dias_seguridad: number | null }>((a, b) =>
-      db.from("com_catalogo").select("sku,estatus,created_at,zoho_lead_time,cantidad_por_apertura,dias_seguridad").neq("estatus", "Inactivo").order("sku").range(a, b)),
+  type FilaCat = Entradas["catalogo"][number];
+  const columnasCat = "sku,estatus,created_at,zoho_lead_time,cantidad_por_apertura,dias_seguridad";
+  const leerCatalogo = async (): Promise<FilaCat[]> => {
+    try {
+      return await todo<FilaCat>((a, b) => db.from("com_catalogo").select(`${columnasCat},zoho_estatus`).order("sku").range(a, b));
+    } catch (err) {
+      // Sin la migración de zoho_estatus: solo el estatus del catálogo, como antes.
+      if (!esColumnaFaltante(err)) throw err;
+      return await todo<FilaCat>((a, b) => db.from("com_catalogo").select(columnasCat).order("sku").range(a, b));
+    }
+  };
+  const [catalogoTodo, lts, mapa, pedApe, aperturas, kitMan, primero] = await Promise.all([
+    leerCatalogo(),
     todo<{ sku: string; dias: number }>((a, b) => db.from("com_lead_times").select("sku,dias").order("sku").range(a, b)),
     todo<{ shopify_nombre: string; sku: string }>((a, b) => db.from("com_sku_mapping").select("shopify_nombre,sku").order("shopify_nombre").range(a, b)),
     todo<{ pedido_id: string }>((a, b) => db.from("com_legado_pedidos_apertura").select("pedido_id").not("pedido_id", "is", null).order("pedido_id").range(a, b)),
@@ -94,6 +118,8 @@ export async function cargarEntradas(db: SupabaseClient, hoy: string): Promise<E
     // Primer pedido de la base (como el Plan: si la consulta falla se asume que la historia alcanza la ventana).
     db.from("com_legado_pedidos").select("fecha_pedido").order("fecha_pedido", { ascending: true }).limit(1),
   ]);
+  // Fuera los inactivos según el estatus vigente (Zoho primero); antes se filtraba solo por el estatus del catálogo.
+  const catalogo = catalogoTodo.filter((c) => estatusVigente(c) !== "Inactivo");
   const idsApertura = pedApe.map((p) => String(p.pedido_id));
   const cols = "id,apertura_id,fecha_pedido,status,items,items_editados,franquiciatario_email,notas_shopify,es_llenado_canal,marketing_proyecto_id";
   const recientes = await todo<Pedido>((a, b) => db.from("com_legado_pedidos").select(cols).gte("fecha_pedido", corte).order("id").range(a, b));

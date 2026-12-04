@@ -1,7 +1,7 @@
-import { camposDeZoho, difCatalogo, type ItemZohoCompleto, leadTimeDeZoho } from "../_shared/catalogoZoho.ts";
+import { type CamposCatalogo, camposDeZoho, difCatalogo, estatusDeZoho, type ItemZohoCompleto, leadTimeDeZoho } from "../_shared/catalogoZoho.ts";
 import { type Abierta, conciliar, excedeTope, lineasDesdeZoho } from "../_shared/conciliarOc.ts";
 import { enviarCorreo } from "../_shared/correo.ts";
-import { cargarConfig, type SupabaseClient, todo } from "../_shared/db.ts";
+import { cargarConfig, esColumnaFaltante, type SupabaseClient, todo } from "../_shared/db.ts";
 import { hoyCdmx } from "../_shared/fechas.ts";
 import { conciliarMinimo } from "../_shared/minimos.ts";
 import { enviarMinimo, MENSAJE_PERMISO, validarMonto } from "../_shared/minimoZoho.ts";
@@ -29,7 +29,7 @@ export async function syncReciente(db: SupabaseClient, ahora = new Date()): Prom
 export const SKU_MARCADOR = "(sin-sku)";
 
 export type ItemZoho = ItemZohoCompleto & {
-  item_id: string; stock_on_hand?: number; actual_available_stock?: number; vendor_id?: string;
+  item_id: string; name?: string; stock_on_hand?: number; actual_available_stock?: number; vendor_id?: string;
 };
 export type OcZoho = {
   purchaseorder_id: string; purchaseorder_number: string; status: string; last_modified_time: string;
@@ -55,7 +55,11 @@ export type FilaOc = {
 export type FilaCatalogo = {
   sku: string; zoho_item_id: string; zoho_stock: number; zoho_stock_fisico: number | null; zoho_vendor_id: string | null;
   zoho_vendor_name: string | null; zoho_lead_time: number | null; zoho_sync_at: string;
+  /** Estatus que trae Zoho (estatusDeZoho): se escribe en cada sync, también en modo "registrar"; null si Zoho no lo manda. */
+  zoho_estatus: string | null;
 };
+/** Artículo nuevo de Zoho para dar de alta en com_catalogo: sus datos de Zoho más los campos de catálogo que Zoho trae. */
+export type AltaCatalogo = FilaCatalogo & CamposCatalogo & { nombre: string | null };
 
 export type ContactoZoho = {
   contact_id: string; contact_name: string; vendor_name?: string; company_name?: string; status?: string;
@@ -111,27 +115,37 @@ export function unoPorSku<T extends { sku?: string; status?: string }>(items: T[
 export function filasCatalogo(
   items: ItemZoho[], skusConocidos: Set<string>, ahora: string,
   resolver: ResolverProveedor = () => null, proveedorPorSku: Record<string, string | null | undefined> = {},
+  itemsConocidos: Set<string> = new Set(),
 ) {
   const filas: FilaCatalogo[] = [];
+  const altas: AltaCatalogo[] = [];
   const desconocidos: string[] = [];
   const sinId = new Set<string>();
   let sinSku = 0;
   for (const i of unoPorSku(items)) {
     if (!i.sku) { sinSku++; continue; }
-    if (!skusConocidos.has(i.sku)) { desconocidos.push(i.sku); continue; }
+    const nuevo = !skusConocidos.has(i.sku);
+    if (nuevo) {
+      desconocidos.push(i.sku);
+      // Alta de SKUs nuevos de Zoho (pedido del usuario 2026-12-03), menos los inactivos y los de un artículo de Zoho que
+      // ya está ligado a otro SKU del catálogo (zoho_item_id es único: SKU cambiado en Zoho, se revisa a mano).
+      if (estatusDeZoho(i) === "Inactivo" || itemsConocidos.has(i.item_id)) continue;
+    }
     const lt = parseInt(i.cf_lead_time_proveedor ?? "", 10);
     const nombre = i.vendor_name || proveedorPorSku[i.sku] || null;
     const vendorId = i.vendor_id || resolver(nombre) || null;
     if (nombre && !vendorId) sinId.add(nombre);
-    filas.push({
+    const fila: FilaCatalogo = {
       sku: i.sku, zoho_item_id: i.item_id, zoho_stock: Number(i.stock_on_hand ?? 0),
       // Físico en mano. Ausente o no numérico → null (el cálculo cae al contable); nunca 0 inventado.
       zoho_stock_fisico: fisicoDe(i.actual_available_stock),
       zoho_vendor_id: vendorId, zoho_vendor_name: nombre,
-      zoho_lead_time: Number.isFinite(lt) ? lt : null, zoho_sync_at: ahora,
-    });
+      zoho_lead_time: Number.isFinite(lt) ? lt : null, zoho_sync_at: ahora, zoho_estatus: estatusDeZoho(i),
+    };
+    if (nuevo) altas.push({ ...camposDeZoho(i), ...fila, nombre: i.name?.trim() || null });
+    else filas.push(fila);
   }
-  return { filas, desconocidos, sinSku, proveedoresSinId: [...sinId] };
+  return { filas, altas, desconocidos, sinSku, proveedoresSinId: [...sinId] };
 }
 
 export function filasProveedor(contactos: ContactoZoho[], ahora: string) {
@@ -189,15 +203,16 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora = new
   const contactos = await z.listAll<ContactoZoho>("/contacts", "contacts", { contact_type: "vendor" });
   const abiertas = lista.filter(ocParaSincronizar);
 
-  const { data: cat, error: e1 } = await db.from("com_catalogo").select("sku, proveedor_preferido");
+  const { data: cat, error: e1 } = await db.from("com_catalogo").select("sku, proveedor_preferido, zoho_item_id");
   if (e1) throw e1;
   const { data: prev, error: e2 } = await db.from("com_zoho_oc_lineas").select("*");
   if (e2) throw e2;
 
-  const catalogo = (cat ?? []) as { sku: string; proveedor_preferido?: string | null }[];
+  const catalogo = (cat ?? []) as { sku: string; proveedor_preferido?: string | null; zoho_item_id?: string | null }[];
   const cf = filasCatalogo(
     items, new Set(catalogo.map((c) => c.sku)), ahora, resolverProveedores(contactos),
     Object.fromEntries(catalogo.map((c) => [c.sku, c.proveedor_preferido])),
+    new Set(catalogo.map((c) => c.zoho_item_id).filter((x): x is string => !!x)),
   );
   const skuPorItem = Object.fromEntries(items.filter((i) => i.sku).map((i) => [i.item_id, i.sku!]));
 
@@ -233,9 +248,30 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora = new
   }
 
   // 2. Escribir
+  // Sin la migración de zoho_estatus, se reintenta sin esa columna (una vez detectado, para todas las filas).
+  let sinEstatus = false;
+  // Altas de SKUs nuevos de Zoho (no inactivos): entran al catálogo y, por su estatus, a la simulación de Qué pedir.
+  // ignoreDuplicates: si otro proceso ya lo creó, no se pisa.
+  for (let i = 0; i < cf.altas.length; i += 200) {
+    const lote = cf.altas.slice(i, i + 200);
+    const quitar = (a: (typeof lote)[number]) => { const { zoho_estatus: _e, ...r } = a; return r; };
+    // defaultToNull: false → lo que Zoho no trae (p. ej. estatus) toma el valor por omisión de la tabla, no null.
+    const opciones = { onConflict: "sku", ignoreDuplicates: true, defaultToNull: false };
+    let { error } = await db.from("com_catalogo").upsert(sinEstatus ? lote.map(quitar) : lote, opciones);
+    if (error && !sinEstatus && esColumnaFaltante(error)) {
+      sinEstatus = true;
+      ({ error } = await db.from("com_catalogo").upsert(lote.map(quitar), opciones));
+    }
+    if (error) throw error;
+  }
   for (let i = 0; i < cf.filas.length; i += 200) {
     for (const f of cf.filas.slice(i, i + 200)) {
-      const { error } = await db.from("com_catalogo").update(f).eq("sku", f.sku);
+      const { zoho_estatus: _e, ...sinCol } = f;
+      let { error } = await db.from("com_catalogo").update(sinEstatus ? sinCol : f).eq("sku", f.sku);
+      if (error && !sinEstatus && esColumnaFaltante(error)) {
+        sinEstatus = true;
+        ({ error } = await db.from("com_catalogo").update(sinCol).eq("sku", f.sku));
+      }
       if (error) throw error;
     }
   }
@@ -287,7 +323,7 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora = new
     proveedoresError = String((err as Error)?.message ?? err);
   }
   return {
-    articulos: cf.filas.length, sinFisico: cf.filas.filter((f) => f.zoho_stock_fisico === null).length, ocs: abiertas.length, detallesPedidos, desconocidos: cf.desconocidos, proveedoresSinId: cf.proveedoresSinId,
+    articulos: cf.filas.length, altas: cf.altas.map((a) => a.sku), sinFisico: cf.filas.filter((f) => f.zoho_stock_fisico === null).length, ocs: abiertas.length, detallesPedidos, desconocidos: cf.desconocidos, proveedoresSinId: cf.proveedoresSinId,
     llamadas: z.llamadas, articulosModo: modo, ...articulos, ...oc,
     ...(articulosError ? { articulosError } : {}), ...(conciliacionError ? { conciliacionError } : {}),
     ...(proveedoresError ? { proveedoresError } : {}),

@@ -12,6 +12,9 @@ import { enCamino, FILTRO_QUE_PEDIR, leadTimePorSku, llegadaEnCamino } from '@/l
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 import type { ArticuloCatalogo, CompraProyectada, LineaOcZoho, MinMax } from '@/lib/comercializadora/tipos';
 
+const COLUMNAS_CATALOGO =
+  'sku,nombre,estatus,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time';
+
 export default async function QuePedirPagina() {
   const { db } = await sesionComercializadora();
   const hoy = hoyCdmx();
@@ -41,12 +44,10 @@ export default async function QuePedirPagina() {
       'id',
       (q) => q.eq('calculado_at', calc).eq('tipo', 'proyectado'),
     ),
-    leerTodoCom<MinMax>(db, 'com_minmax', 'sku,venta_diaria', 'sku'),
-    leerTodoCom<ArticuloCatalogo>(
-      db,
-      'com_catalogo',
-      'sku,nombre,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time',
-      'sku',
+    leerTodoCom<MinMax>(db, 'com_minmax', 'sku,venta_diaria,lead_time,kits_min', 'sku'),
+    // zoho_estatus: inactivos en Zoho fuera (2026-12-03). Sin la migración aplicada se lee sin esa columna.
+    leerTodoCom<ArticuloCatalogo>(db, 'com_catalogo', `${COLUMNAS_CATALOGO},zoho_estatus`, 'sku').catch(() =>
+      leerTodoCom<ArticuloCatalogo>(db, 'com_catalogo', COLUMNAS_CATALOGO, 'sku'),
     ),
     com(db).from('com_plan_config').select('config').eq('id', 1).maybeSingle(),
     leerTodoCom<LineaOcZoho & { zoho_po_id: string }>(

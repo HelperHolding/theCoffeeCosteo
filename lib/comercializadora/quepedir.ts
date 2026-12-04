@@ -20,6 +20,14 @@ export function fisicoZoho(c: ArticuloCatalogo | undefined): number | null {
   return c?.zoho_stock_fisico == null ? null : Number(c.zoho_stock_fisico);
 }
 
+/**
+ * Estatus vigente: el de Zoho en el último sync y, si Zoho no lo manda, el del catálogo (mismo criterio que la simulación,
+ * estatusVigente de com-minmax). Pedido del usuario 2026-12-03: lo inactivo en Zoho no sale en Qué pedir.
+ */
+export function estatusVigente(c: { estatus?: string | null; zoho_estatus?: string | null } | undefined): string {
+  return String(c?.zoho_estatus || c?.estatus || '');
+}
+
 const CERRADAS = ['closed', 'cancelled', 'void'];
 /** Pendiente de recibir de una línea de OC abierta de Zoho (borradores incluidos); 0 si está cerrada o es el marcador. */
 function pendienteOc(l: LineaOcZoho): number {
@@ -97,6 +105,10 @@ export interface FilaQuePedir {
   llegada: LlegadaCamino | null;
   venta: number;
   dias: number | null;
+  /** Lead time teórico del SKU en días (el del mín/máx); null si no se conoce. */
+  leadTime: number | null;
+  /** Piezas para kits de aperturas que ya trae el mínimo: explican pedidos con muchos "días" (que solo miran la venta). */
+  kitsAperturas: number;
   costo: number | null;
   pedir: boolean;
   cant: number;
@@ -148,7 +160,8 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
   }
   const sinCosto = new Set(Array.isArray(d.resumen.sinCosto) ? d.resumen.sinCosto : []);
   const sinProv = new Set(Array.isArray(d.resumen.sinProveedor) ? d.resumen.sinProveedor : []);
-  return d.minmax.map((m) => {
+  // Lo inactivo en Zoho queda fuera aunque siga en el mín/máx de la última corrida (se ve sin esperar a la de mañana).
+  return d.minmax.filter((m) => estatusVigente(cat.get(m.sku)) !== 'Inactivo').map((m) => {
     const c = cat.get(m.sku);
     const inventario = contable(c) + (d.yulius ? n(c?.saldo_yulius) : 0);
     const v = n(m.venta_diaria);
@@ -165,6 +178,8 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
       llegada: d.llegadas?.[m.sku] ?? null,
       venta: v,
       dias: v > 0 ? inventario / v : null,
+      leadTime: n(m.lead_time) > 0 ? Number(m.lead_time) : null,
+      kitsAperturas: Math.max(0, n(m.kits_min)),
       costo,
       pedir: !!a,
       cant: a?.cant ?? 0,
@@ -192,6 +207,9 @@ export interface ProveedorQuePedir {
   bajo: boolean;
   dias: number | null;
   diasMin: number | null;
+  /** Lead time más corto y más largo de los artículos del proveedor (iguales si todos tienen el mismo). */
+  ltMin: number | null;
+  ltMax: number | null;
   pedir: boolean;
 }
 
@@ -212,9 +230,15 @@ export function proveedoresQuePedir(filas: FilaQuePedir[]): ProveedorQuePedir[] 
       bajo: false,
       dias: null,
       diasMin: null,
+      ltMin: null,
+      ltMax: null,
       pedir: false,
     };
     p.skus.push(f);
+    if (f.leadTime != null) {
+      if (p.ltMin == null || f.leadTime < p.ltMin) p.ltMin = f.leadTime;
+      if (p.ltMax == null || f.leadTime > p.ltMax) p.ltMax = f.leadTime;
+    }
     if (f.costo != null) {
       p.valor += Math.max(0, f.inventario) * f.costo;
       p.ventaValor += f.venta * f.costo;

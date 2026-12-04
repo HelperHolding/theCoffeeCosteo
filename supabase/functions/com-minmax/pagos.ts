@@ -61,7 +61,7 @@ export async function proyectarYGuardar(db: SupabaseClient, e: Entradas, r: Resu
     hoy: e.hoy, horizonte: H, base: e.cfg.auto.pagos_base, sumarYulius: e.cfg.inv.yulius, filas,
     curvas: curvasDemanda(e, r.serie, Hc, filas.map((f) => f.sku)), kit: r.kitUsado, fechasKit: r.fechasKit,
     credito: Object.fromEntries(provs.map((v) => [v.vendor_id, Number(v.dias_credito) || 0])), abiertas, ltDefault: e.cfg.compra.lt_default,
-    cierres,
+    cierres, ventanas: r.ventanas,
   });
   // Mínimos de compra por proveedor: la simulación adelanta compras para alcanzarlos (o solo avisa) antes de guardar.
   const minimos = Object.fromEntries(provs.filter((v) => Number(v.minimo_compra) > 0).map((v) => [v.vendor_id, Number(v.minimo_compra)]));
