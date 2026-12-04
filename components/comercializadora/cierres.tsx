@@ -13,6 +13,7 @@ import {
   validarCierre,
   type FormCierre,
 } from '@/lib/comercializadora/cierres';
+import { esInactivo } from '@/lib/comercializadora/estatus';
 import { difDias, fechaCorta, masDias } from '@/lib/comercializadora/fechas';
 import { cancelarCierre, guardarCierre } from '@/app/(comercializadora)/comercializadora/acciones';
 import type { CierreFila } from '@/app/(comercializadora)/comercializadora/proveedores-sin-stock/page';
@@ -40,7 +41,13 @@ export function Cierres(p: {
   cierres: CierreFila[];
   resumen: { id: number; u: string | null; ini: string; fin: string; monto_adelanto?: number }[];
   proveedores: { vendor_id: string; nombre: string | null }[];
-  catalogo: { sku: string; nombre: string | null; zoho_vendor_id: string | null; estatus: string | null }[];
+  catalogo: {
+    sku: string;
+    nombre: string | null;
+    zoho_vendor_id: string | null;
+    estatus: string | null;
+    zoho_estatus?: string | null;
+  }[];
   leadTimes: Record<string, number>;
   hoy: string;
   editable: boolean;
@@ -186,7 +193,7 @@ export function Cierres(p: {
   );
 
   const articulosDelProveedor = form
-    ? p.catalogo.filter((a) => a.zoho_vendor_id === form.vendor_id && a.estatus !== 'Inactivo')
+    ? p.catalogo.filter((a) => a.zoho_vendor_id === form.vendor_id && !esInactivo(a))
     : [];
   return (
     <div className="space-y-5">

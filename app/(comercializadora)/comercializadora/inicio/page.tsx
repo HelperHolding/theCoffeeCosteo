@@ -2,6 +2,7 @@ import { Encabezado } from '@/components/portal/piezas';
 import { Inicio } from '@/components/comercializadora/inicio';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { leerTodoCom } from '@/lib/comercializadora/consultas';
+import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 import { hoyCdmx, masDias } from '@/lib/comercializadora/fechas';
 import { aperturasLegado, pedidosLegado } from '@/lib/comercializadora/legado';
 import {
@@ -24,11 +25,9 @@ export default async function InicioPagina() {
   const hoy = hoyCdmx();
   const desde5 = `${mesesHasta(hoy, 5)[0]}-01`;
   const [catalogo, porEnviar, ventas90, compras, leadTimes, mermas, pedidosMes, activos] = await Promise.all([
-    leerTodoCom<ArticuloInicio>(
+    leerCatalogoVigente<ArticuloInicio>(
       db,
-      'com_catalogo',
       'sku,nombre,estatus,categoria,created_at,costo_unitario,saldo_cedis,zoho_stock,zoho_stock_fisico,zoho_sync_at',
-      'sku',
     ),
     leerTodoCom<VentaMov>(db, 'com_movimientos', VENTA, 'id', (q) =>
       q.eq('tipo', 'venta').eq('estado', 'por_enviar'),

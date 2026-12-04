@@ -4,6 +4,7 @@ import { Catalogo } from '@/components/comercializadora/catalogo';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { puedeEditarCom } from '@/lib/portal/modulos';
 import { leerTodoCom } from '@/lib/comercializadora/consultas';
+import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 
 export interface ArticuloCatalogoFila {
   sku: string;
@@ -20,12 +21,11 @@ export interface ArticuloCatalogoFila {
 export default async function CatalogoPagina() {
   const { db, accesos } = await sesionComercializadora();
   const [catalogo, lts, minmax] = await Promise.all([
-    leerTodoCom<ArticuloCatalogoFila>(
+    // Estatus vigente de Zoho (zoho_estatus || estatus): fuera lo inactivo en Zoho aunque el catálogo no lo haya aplicado.
+    leerCatalogoVigente<ArticuloCatalogoFila>(
       db,
-      'com_catalogo',
       'sku,nombre,estatus,zoho_vendor_name,zoho_lead_time,cantidad_por_apertura,minimo_compra_pzas,multiplo_compra,dias_seguridad',
-      'sku',
-      (q) => q.neq('estatus', 'Inactivo'),
+      { sinInactivos: true },
     ),
     leerTodoCom<{ sku: string; dias: number | null }>(db, 'com_lead_times', 'sku,dias', 'sku'),
     leerTodoCom<{
