@@ -145,6 +145,7 @@ export function QuePedir({
             ['fisico', 'Fisico (informativo)'],
             ['camino', 'En camino'],
             ['dias', 'Días de inventario'],
+            ['leadTime', 'Lead time (días)'],
             ['cant', 'Cantidad'],
             ['monto', 'Monto'],
           ]}
@@ -168,6 +169,12 @@ export function QuePedir({
                 </th>
                 <th className="text-right">En camino</th>
                 <th className="text-right">Días de inventario</th>
+                <th
+                  className="text-right"
+                  title="Lead time teórico del artículo: el de Zoho; si no, el de la tabla de lead times; si no, el de Configuración."
+                >
+                  Lead time
+                </th>
                 <th>¿Pedir?</th>
                 <th className="text-right">Cantidad</th>
                 <th className="text-right">Monto</th>
@@ -189,7 +196,11 @@ export function QuePedir({
                     {numero(f.camino)}
                     <LlegadaCorta f={f} />
                   </td>
-                  <td className="text-right tabular-nums">{f.dias == null ? 'Sin venta' : numero(f.dias)}</td>
+                  <td className="text-right tabular-nums">
+                    {f.dias == null ? 'Sin venta' : numero(f.dias)}
+                    <KitsAperturas f={f} />
+                  </td>
+                  <td className="text-right tabular-nums">{diasLt(f.leadTime, f.leadTime)}</td>
                   <td className="space-x-1">
                     {f.pedir ? <Pill estado="bajo">Pedir</Pill> : <Pill estado="ok">No</Pill>}
                     {f.adelanto ? <Pill estado="neutro">Adelanto por cierre</Pill> : null}
@@ -214,6 +225,9 @@ export function QuePedir({
                 <th className="text-right">Artículos a pedir</th>
                 <th className="text-right">Disponible (MXN)</th>
                 <th className="text-right">Días (promedio / más corto)</th>
+                <th className="text-right" title="Lead time de los artículos del proveedor (más corto–más largo).">
+                  Lead time
+                </th>
                 <th className="text-right">Monto</th>
               </tr>
             </thead>
@@ -239,6 +253,7 @@ export function QuePedir({
                       <td className="text-right tabular-nums">
                         {numero(p.dias)} / {numero(p.diasMin)}
                       </td>
+                      <td className="text-right tabular-nums">{diasLt(p.ltMin, p.ltMax)}</td>
                       <td className="text-right tabular-nums">{pesos(p.monto)}</td>
                     </>
                   }
@@ -271,7 +286,7 @@ export function QuePedir({
 function LineasProveedor({ nombre, filas }: { nombre: string; filas: FilaQuePedir[] }) {
   return (
     <tr>
-      <td colSpan={5} className="bg-surface-2 p-0">
+      <td colSpan={6} className="bg-surface-2 p-0">
         {filas.length === 0 ? (
           <p className="px-4 py-3 text-sm text-muted-foreground">Nada que pedirle en este horizonte.</p>
         ) : (
@@ -304,7 +319,10 @@ function LineasProveedor({ nombre, filas }: { nombre: string; filas: FilaQuePedi
                     {numero(f.camino)}
                     <LlegadaCorta f={f} />
                   </td>
-                  <td className="text-right tabular-nums">{f.dias == null ? 'Sin venta' : numero(f.dias)}</td>
+                  <td className="text-right tabular-nums">
+                    {f.dias == null ? 'Sin venta' : numero(f.dias)}
+                    <KitsAperturas f={f} />
+                  </td>
                   <td className="text-right tabular-nums">{numero(f.cant)}</td>
                   <td className="text-right tabular-nums">{pesos(f.monto)}</td>
                 </tr>
@@ -315,6 +333,28 @@ function LineasProveedor({ nombre, filas }: { nombre: string; filas: FilaQuePedi
       </td>
     </tr>
   );
+}
+
+/**
+ * Debajo de "Días de inventario": piezas que el mínimo aparta para kits de aperturas próximas. Los días solo miran la
+ * venta, así que sin esta nota un artículo con muchos días que hay que pedir parece un error (2026-12-03).
+ */
+function KitsAperturas({ f }: { f: FilaQuePedir }) {
+  if (!(f.kitsAperturas > 0)) return null;
+  return (
+    <div
+      className="text-xs text-muted-foreground"
+      title="Piezas para kits de aperturas próximas que ya cuenta el mínimo; los días de inventario solo miran la venta."
+    >
+      + {numero(f.kitsAperturas)} p/ aperturas
+    </div>
+  );
+}
+
+/** Lead time en días: "3 días", un rango "3–7 días" si los artículos difieren, o "—" si no se conoce. */
+function diasLt(min: number | null, max: number | null): string {
+  if (min == null || max == null) return '—';
+  return min === max ? `${numero(min)} días` : `${numero(min)}–${numero(max)} días`;
 }
 
 /** Debajo de "En camino": cuándo llega lo más próximo (pedido del usuario 2026-11-25). */

@@ -133,6 +133,74 @@ describe('filasQuePedir (_qpFilas)', () => {
   });
 });
 
+describe('estatus de Zoho y lead time (pedido del usuario 2026-12-03)', () => {
+  const d = (catalogo: Record<string, unknown>[], minmax: { sku: string; venta_diaria: number; lead_time?: number }[]) =>
+    datos({ catalogo: catalogo.map((c) => cat(c)) as never, minmax, compras: [] });
+  it('los inactivos en Zoho no salen, aunque el catálogo (sin aprobar el cambio) los tenga activos', () => {
+    const filas = filasQuePedir(
+      d(
+        [
+          { sku: 'A', estatus: 'Compra Recurrente', zoho_estatus: 'Inactivo' },
+          { sku: 'B', estatus: 'Inactivo', zoho_estatus: null },
+          { sku: 'C', estatus: 'Inactivo', zoho_estatus: 'Compra Recurrente' },
+          { sku: 'D', estatus: 'Compra Recurrente' },
+        ],
+        ['A', 'B', 'C', 'D'].map((sku) => ({ sku, venta_diaria: 1 })),
+      ),
+      7,
+      '2026-12-03',
+    );
+    expect(filas.map((f) => f.sku)).toEqual(['C', 'D']);
+  });
+  it('un nuevo activo sin historial sale con venta 0 ("Sin venta")', () => {
+    const [f] = filasQuePedir(
+      d([{ sku: 'N', estatus: 'Prueba', zoho_estatus: 'Compra Recurrente' }], [{ sku: 'N', venta_diaria: 0 }]),
+      7,
+      '2026-12-03',
+    );
+    expect(f).toMatchObject({ sku: 'N', venta: 0, dias: null, pedir: false });
+  });
+  it('cada fila lleva el lead time teórico de su SKU (el que usó el mín/máx)', () => {
+    const filas = filasQuePedir(
+      d(
+        [{ sku: 'A' }, { sku: 'B' }],
+        [
+          { sku: 'A', venta_diaria: 1, lead_time: 3 },
+          { sku: 'B', venta_diaria: 1 },
+        ],
+      ),
+      7,
+      '2026-12-03',
+    );
+    expect(filas.map((f) => f.leadTime)).toEqual([3, null]);
+  });
+  it('lleva las piezas para kits de aperturas que aparta el mínimo (explican pedidos con muchos días)', () => {
+    const [f] = filasQuePedir(
+      datos({ minmax: [{ sku: 'A', venta_diaria: 1, kits_min: 34 }] as never, compras: [] }),
+      7,
+      '2026-12-03',
+    );
+    expect(f.kitsAperturas).toBe(34);
+  });
+  it('por proveedor: lead time más corto y más largo de sus artículos', () => {
+    const filas = filasQuePedir(
+      d(
+        [{ sku: 'A' }, { sku: 'B' }, { sku: 'C', zoho_vendor_id: 'v2', zoho_vendor_name: 'Prov 2' }],
+        [
+          { sku: 'A', venta_diaria: 1, lead_time: 3 },
+          { sku: 'B', venta_diaria: 1, lead_time: 7 },
+          { sku: 'C', venta_diaria: 1 },
+        ],
+      ),
+      7,
+      '2026-12-03',
+    );
+    const [v1, v2] = proveedoresQuePedir(filas);
+    expect([v1.ltMin, v1.ltMax]).toEqual([3, 7]);
+    expect([v2.ltMin, v2.ltMax]).toEqual([null, null]);
+  });
+});
+
 describe('proveedoresQuePedir (_qpProveedores)', () => {
   it('agrupa en pesos (no suma piezas de artículos distintos) y guarda el día más corto', () => {
     const filas = filasQuePedir(datos(), 15, '2026-11-13');

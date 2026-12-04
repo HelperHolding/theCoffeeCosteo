@@ -10,6 +10,8 @@ export interface ArticuloCatalogo {
   zoho_vendor_id: string | null;
   zoho_vendor_name: string | null;
   estatus?: string | null;
+  /** Estatus tal como lo trae Zoho en el último sync (manda sobre `estatus`); null si Zoho no lo manda. */
+  zoho_estatus?: string | null;
   /** Lead time de Zoho en días (para estimar la llegada de lo en camino); opcional. */
   zoho_lead_time?: number | null;
 }
@@ -39,6 +41,10 @@ export interface LineaOcZoho {
 export interface MinMax {
   sku: string;
   venta_diaria: number | null;
+  /** Lead time teórico (días) con el que se calculó el mín/máx: Zoho, si no com_lead_times, si no el de Configuración. */
+  lead_time?: number | null;
+  /** Piezas reservadas para kits de aperturas dentro de la ventana del mínimo (LT + seguridad). */
+  kits_min?: number | null;
 }
 export interface ResumenProyeccion {
   calculado_at?: string;

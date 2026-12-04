@@ -5,14 +5,16 @@ export type Fila = {
   sku: string; nombre: string; zoho_item_id: string | null; zoho_vendor_id: string | null; zoho_vendor_name: string | null;
   costo: number | null; inventario: number; saldo_yulius: number; enCamino: number; enOcAbierta: boolean;
   minimo: number; maximo: number; venta_diaria: number; kits_max: number; multiplo: number | null; minimoPzas: number | null; lead_time: number;
+  /** Mínimo / máximo capturados a mano (minimo_manual / maximo_manual): no traen kits, la proyección no los recorre. */
+  minimoManual?: boolean; maximoManual?: boolean;
 };
 
 // desdeSync: inicio del último zoho-sync exitoso. Las OCs reales creadas después todavía no están en
 // com_zoho_oc_lineas, así que se toman de com_oc_auto para no volver a pedir lo mismo.
 export async function cargarFilas(db: SupabaseClient, desdeSync: string): Promise<Fila[]> {
   const [mm, cat, oc, recientes] = await Promise.all([
-    todo<{ sku: string; minimo: number; maximo: number; venta_diaria: number; kits_max: number; lead_time: number | null }>((a, b) =>
-      db.from("com_minmax").select("sku,minimo,maximo,venta_diaria,kits_max,lead_time").order("sku").range(a, b)),
+    todo<{ sku: string; minimo: number; maximo: number; venta_diaria: number; kits_max: number; lead_time: number | null; minimo_manual: number | null; maximo_manual: number | null }>((a, b) =>
+      db.from("com_minmax").select("sku,minimo,maximo,venta_diaria,kits_max,lead_time,minimo_manual,maximo_manual").order("sku").range(a, b)),
     todo<Record<string, unknown> & { sku: string }>((a, b) =>
       db.from("com_catalogo").select("sku,nombre,zoho_item_id,zoho_vendor_id,zoho_vendor_name,costo_unitario,zoho_stock,saldo_yulius,multiplo_compra,minimo_compra_pzas")
         .order("sku").range(a, b)),
@@ -50,6 +52,7 @@ export async function cargarFilas(db: SupabaseClient, desdeSync: string): Promis
       enCamino: camino.get(m.sku) ?? 0, enOcAbierta: abierta.has(m.sku),
       minimo: Number(m.minimo), maximo: Number(m.maximo), venta_diaria: Number(m.venta_diaria), kits_max: Number(m.kits_max),
       multiplo: num(c.multiplo_compra), minimoPzas: num(c.minimo_compra_pzas), lead_time: Number(m.lead_time ?? 0),
+      minimoManual: m.minimo_manual != null, maximoManual: m.maximo_manual != null,
     };
   });
 }
