@@ -263,18 +263,31 @@ export async function conRappi(l: LecturaNormal, rappi?: FuenteRappi): Promise<L
   return {
     ...base,
     // Del más reciente al más antiguo, como el POS.
-    pedidos: [...sinRappiPos, ...delPeriodo].sort((x, y) => y.fecha.localeCompare(x.fecha) || y.segundo - x.segundo),
+    pedidos: [...sinRappiPos, ...delPeriodo].sort(
+      (x, y) => y.fecha.localeCompare(x.fecha) || y.segundo - x.segundo,
+    ),
     totalDeclarado: base.totalDeclarado === null ? null : base.totalDeclarado + delPeriodo.length,
   };
 }
 
-/** "En vivo": hoy hasta el corte vs el mismo día de la semana anterior hasta el mismo corte. */
+/**
+ * "En vivo": hoy hasta el corte vs el mismo día de la semana anterior hasta el mismo corte. Con `fecha` (un día
+ * pasado) lee ese día completo, con corte 23:59:59, contra el mismo día de la semana anterior completo.
+ */
 export async function construirVivo(
   cfg: ConfigSucursal,
   origen: FiltroOrigen,
-  opciones: { forzar?: boolean; catalogo?: CatalogoNombres | null; rappi?: FuenteRappi } = {},
+  opciones: {
+    forzar?: boolean;
+    catalogo?: CatalogoNombres | null;
+    rappi?: FuenteRappi;
+    /** Día pasado (AAAA-MM-DD, ya validado por la ruta). Hoy o sin valor: en vivo. */
+    fecha?: string;
+  } = {},
 ): Promise<RespuestaVivo> {
-  const ahora = hoyLocal(cfg);
+  const hoyReal = hoyLocal(cfg);
+  const cerrado = opciones.fecha !== undefined && opciones.fecha < hoyReal.fecha;
+  const ahora = cerrado ? { fecha: opciones.fecha!, segundo: 86_399 } : hoyReal;
   const baseFecha = sumarDias(ahora.fecha, -7);
   const [lh, lb] = await Promise.all([
     leerVentana(cfg, ahora.fecha, ahora.fecha, opciones).then((l) => conRappi(l, opciones.rappi)),
@@ -295,7 +308,13 @@ export async function construirVivo(
   return {
     sucursal: sucursalInfo(cfg),
     origen,
-    corte: { fecha: ahora.fecha, segundo: corte, hora: textoHora(corte, true), generadoEn: deps.ahora() },
+    corte: {
+      fecha: ahora.fecha,
+      segundo: corte,
+      hora: textoHora(corte, true),
+      generadoEn: deps.ahora(),
+      cerrado,
+    },
     base: { fecha: baseFecha, dia: nombreDia(baseFecha) },
     lecturas: { hoy: info(lh, hoy.length), base: info(lb, base.length) },
     kpis,
@@ -327,7 +346,8 @@ export async function construirVivo(
     ultimosPedidos: hoy.slice(0, 10).map(vistaPedido),
     pagos: pagos(hoy),
     insights:
-      lh.estado === 'error'
+      // Las frases hablan de «ahora» (última hora, últimos 30 min): en un día cerrado no aplican.
+      lh.estado === 'error' || cerrado
         ? []
         : insightsVivo({ hoy, base, baseFecha, corte, completos, evidencia, catalogo }),
     conciliacion: conciliar(hoy),

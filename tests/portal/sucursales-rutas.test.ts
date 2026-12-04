@@ -342,6 +342,25 @@ describe('En vivo', () => {
     expect(JSON.stringify(d)).not.toMatch(/tk-secreto|refundId|uuid-sintetico|netAmout|percentageOfTransfer/);
   });
 
+  it('?fecha=ayer: el día completo (corte 23:59:59) contra el mismo día de la semana anterior completo', async () => {
+    const d = await (await llamar(vivo, '612', '?fecha=2026-10-21')).json();
+    expect(d.corte).toMatchObject({ fecha: '2026-10-21', segundo: 86399, hora: '23:59:59', cerrado: true });
+    expect(d.base).toEqual({ fecha: '2026-10-14', dia: 'miércoles' });
+    expect(d.kpis.pedidos).toBe(1);
+    expect(d.insights).toEqual([]);
+    expect(d.curva.hoy.every((v: number | null) => v !== null)).toBe(true);
+  });
+
+  it('?fecha: hoy es en vivo; futura o mal escrita → 400 sin tocar al proveedor', async () => {
+    const hoy = await (await llamar(vivo, '612', '?fecha=2026-10-22')).json();
+    expect(hoy.corte).toMatchObject({ segundo: 43200, cerrado: false });
+    fetchSpy.mockClear();
+    for (const f of ['2026-10-23', '2026-13-01', 'ayer']) {
+      expect((await llamar(vivo, '612', `?fecha=${f}`)).status).toBe(400);
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('el filtro de origen se aplica a KPIs, curva, pagos y pedidos por igual', async () => {
     const d = await (await llamar(vivo, '612', '?origen=app')).json();
     expect(d.kpis.pedidos).toBe(1);

@@ -40,14 +40,14 @@ const portal = GRABAR || (gdl && parametros.get('portal') === '1');
 const cfg = GRABAR
   ? configDe(REAL!.meta.company)!
   : gdl
-  ? {
-      ...configDe(384)!,
-      companyId: 612,
-      lookerStoreId: 477,
-      nombre: portal ? 'Namóra (sintética)' : 'Ventura (sintética)',
-      rappiPortal: portal,
-    }
-  : configDe(612)!;
+    ? {
+        ...configDe(384)!,
+        companyId: 612,
+        lookerStoreId: 477,
+        nombre: portal ? 'Namóra (sintética)' : 'Ventura (sintética)',
+        rappiPortal: portal,
+      }
+    : configDe(612)!;
 
 const rappiDe = (d: string, h: string) => (GRABAR ? rappiEntre(d, h) : rappiPortalSintetico(d, h));
 
@@ -381,7 +381,9 @@ const datos: Record<string, PedidoApi[]> = GRABAR
       );
 const api = apiFalsa(
   datos,
-  GRABAR ? { id: cfg.companyId, name: `The Coffee ${cfg.nombre}`, lookerStoreId: cfg.lookerStoreId } : undefined,
+  GRABAR
+    ? { id: cfg.companyId, name: `The Coffee ${cfg.nombre}`, lookerStoreId: cfg.lookerStoreId }
+    : undefined,
 );
 const fetchProveedor: typeof fetch = async (u, init) => {
   if (estado === 'error') return new Response('', { status: 503 });
@@ -425,7 +427,10 @@ window.fetch = async (entrada, init) => {
     const publicadoHasta = sumarDias(hoy, -1);
     const [d, h] = q.get('ultimo') === '1' ? [publicadoHasta, hoy] : [desde, hasta];
     const corte = publicadoHasta < h ? publicadoHasta : h;
-    const rpc = recortarAlPublicado(servicioSintetico(d, h, hoy, parametros.get('servicio') === 'vacio'), corte);
+    const rpc = recortarAlPublicado(
+      servicioSintetico(d, h, hoy, parametros.get('servicio') === 'vacio'),
+      corte,
+    );
     return Response.json({
       ...construirServicio(rpc, d, h, cfg.zona, false),
       publicadoHasta,
@@ -447,12 +452,24 @@ window.fetch = async (entrada, init) => {
     return Response.json(await construirConsumo(cfg, desde, hasta, origen, consumo, null, rappi));
   const cuerpo =
     m[2] === 'vivo'
-      ? await construirVivo(cfg, origen, { forzar: q.get('fresco') === '1', rappi })
+      ? await construirVivo(cfg, origen, {
+          forzar: q.get('fresco') === '1',
+          rappi,
+          ...(q.get('fecha') ? { fecha: q.get('fecha')! } : {}),
+        })
       : m[2] === 'tendencias'
         ? await construirTendencias(cfg, Number(q.get('semanas') ?? 4) as 4 | 8 | 12, origen, rappi)
         : m[2] === 'productos'
           ? await construirProductos(cfg, desde, hasta, origen, null, rappi)
-          : await construirPedidos(cfg, desde, hasta, origen, q.get('pago'), Number(q.get('pagina') ?? 1), rappi);
+          : await construirPedidos(
+              cfg,
+              desde,
+              hasta,
+              origen,
+              q.get('pago'),
+              Number(q.get('pagina') ?? 1),
+              rappi,
+            );
   return Response.json(cuerpo);
 };
 

@@ -30,6 +30,7 @@ import {
 import { configDe } from '../../lib/sucursales/config';
 import type { PedidoVista, RespuestaPedidos, RespuestaVivo } from '../../lib/sucursales/contratos';
 import { apiFalsa, pedido } from './sucursales-fixtures';
+import { enZona, sumarDias } from '../../lib/sucursales/tiempo';
 
 const cfg = configDe(612)!;
 /** Sección Ventas de la sucursal (sin permiso de Costeo), como la monta la página. */
@@ -46,6 +47,7 @@ const SucursalVentas = () => (
 const AHORA = Date.UTC(2026, 9, 22, 18, 0, 0);
 let vivoTodos: RespuestaVivo;
 let vivoApp: RespuestaVivo;
+let vivoAyer: RespuestaVivo;
 let pedidos30: RespuestaPedidos;
 let pedidos30p2: RespuestaPedidos;
 
@@ -68,6 +70,7 @@ beforeAll(async () => {
   });
   vivoTodos = await construirVivo(cfg, 'todos');
   vivoApp = await construirVivo(cfg, 'app');
+  vivoAyer = await construirVivo(cfg, 'todos', { fecha: '2026-10-20' });
   pedidos30 = await construirPedidos(cfg, '2026-10-20', '2026-10-20', 'todos', null, 1);
   pedidos30p2 = await construirPedidos(cfg, '2026-10-20', '2026-10-20', 'todos', null, 2);
 });
@@ -109,6 +112,21 @@ describe('En vivo', () => {
     expect(screen.getAllByText('100.0%').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/una línea por unidad; pendiente de confirmar/).length).toBeGreaterThan(0);
     expect(screen.getByRole('img', { name: /Venta acumulada por hora/ })).toBeInTheDocument();
+  });
+
+  it('«Ayer» pide el día cerrado y lo rotula como tal (sin «hoy» ni ritmo)', async () => {
+    const ayer = sumarDias(enZona(new Date(), 'America/Ciudad_Juarez').fecha, -1);
+    render(<EnVivo companyId={612} origen="todos" zona="America/Ciudad_Juarez" />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Ayer' }));
+    expect(pendientes.at(-1)!.url).toBe(`/api/sucursales/612/vivo?origen=todos&fecha=${ayer}`);
+    await responder(pendientes.length - 1, vivoAyer);
+    expect(screen.getByText('Día cerrado')).toBeInTheDocument();
+    expect(screen.getByText('Venta cobrada')).toBeInTheDocument();
+    expect(screen.queryByText('Venta cobrada hoy')).toBeNull();
+    expect(screen.queryByText(/en 15 min/)).toBeNull();
+    expect(screen.getAllByText(/día completo/).length).toBeGreaterThan(0);
+    expect(new URLSearchParams(window.location.search).get('dia')).toBe(ayer);
+    window.history.replaceState(null, '', window.location.pathname);
   });
 
   it('cambiar el origen descarta los datos anteriores y una respuesta tardía no los repone', async () => {
