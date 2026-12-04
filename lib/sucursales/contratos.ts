@@ -68,7 +68,14 @@ export interface RespuestaVivo {
   sucursal: SucursalInfo;
   origen: FiltroOrigen;
   /** Instante de corte común a KPIs, curva e insights: segundo local inclusivo. */
-  corte: { fecha: string; segundo: number; hora: string; generadoEn: number };
+  corte: {
+    fecha: string;
+    segundo: number;
+    hora: string;
+    generadoEn: number;
+    /** Día pasado leído completo (corte 23:59:59): sin ritmo ni «hace N min». */
+    cerrado: boolean;
+  };
   base: { fecha: string; dia: string };
   lecturas: { hoy: LecturaInfo; base: LecturaInfo };
   kpis: Resumen;
@@ -210,22 +217,38 @@ export interface TableroMexico {
 
 /** Consumo nacional de ingredientes por mes (docs/sucursales/17), separado por origen. */
 export interface SucursalConsumoMes {
-  companyId: number; nombre: string; ciudad: string; completa: boolean; calculadoEn: string; recetasLeidasEn: string;
-  cobertura: Partial<Record<Origen, CoberturaMes>>; sinReceta: Partial<Record<Origen, SinRecetaMes[]>>;
+  companyId: number;
+  nombre: string;
+  ciudad: string;
+  completa: boolean;
+  calculadoEn: string;
+  recetasLeidasEn: string;
+  cobertura: Partial<Record<Origen, CoberturaMes>>;
+  sinReceta: Partial<Record<Origen, SinRecetaMes[]>>;
 }
 export interface InsumoNacional {
-  insumoId: string; insumo: string; unidad: string; categoria: string; presentacion: number | null;
+  insumoId: string;
+  insumo: string;
+  unidad: string;
+  categoria: string;
+  presentacion: number | null;
   porOrigen: Partial<Record<Origen, number>>;
   /** Mes anterior de las sucursales que tienen AMBOS meses, y el mes actual de ese mismo conjunto (el cambio sale de estos dos). */
   anterior: Partial<Record<Origen, number>>;
   actualComun: Partial<Record<Origen, number>>;
 }
 export interface ConsumoNacional {
-  generadoEn: string; mes: string | null; meses: string[];
-  sucursales: SucursalConsumoMes[]; insumos: InsumoNacional[];
+  generadoEn: string;
+  mes: string | null;
+  meses: string[];
+  sucursales: SucursalConsumoMes[];
+  insumos: InsumoNacional[];
   /** Cuántas sucursales tienen el mes activo Y el anterior calculados: el conjunto del cambio (0 = sin comparación). */
   sucursalesAnterior: number;
   /** Cuántas sucursales configuradas tiene el usuario: el denominador de las que ya se calcularon. */
   sucursalesEsperadas: number;
 }
-export interface DesgloseConsumo { mes: string; filas: { companyId: number; insumoId: string; origen: Origen; cantidad: number }[] }
+export interface DesgloseConsumo {
+  mes: string;
+  filas: { companyId: number; insumoId: string; origen: Origen; cantidad: number }[];
+}

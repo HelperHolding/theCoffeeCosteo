@@ -14,7 +14,9 @@ import {
 } from 'lucide-react';
 import type { PedidoVista, RespuestaVivo } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
-import { frescura, type Frescura } from '@/lib/sucursales/tiempo';
+import { enZona, fechaValida, frescura, sumarDias, type Frescura } from '@/lib/sucursales/tiempo';
+import { claseCampo } from '@/lib/crm/formato';
+import { Segmentos } from '@/components/ui/segmentos';
 import { Kpi, Tarjeta, Vacio } from '@/components/portal/piezas';
 import { Button } from '@/components/ui/button';
 import { ConInfo, type InfoTablero } from '@/components/portal/con-info';
@@ -26,6 +28,8 @@ import { AvisosLectura, ErrorCarga, Esqueleto } from './estados';
 import {
   diaMes,
   dinero,
+  fechaCorta,
+  fechaLarga,
   hace,
   horaDe,
   numero,
@@ -63,33 +67,110 @@ function useReloj(ms = 15_000) {
   return ahora;
 }
 
+/** Día elegido en la URL (?dia=AAAA-MM-DD): sobrevive al cambio de origen, que vuelve a montar la pestaña. */
+function diaDeUrl(hoy: string, minimo: string | undefined) {
+  if (typeof window === 'undefined') return hoy;
+  const d = new URLSearchParams(window.location.search).get('dia');
+  return d && fechaValida(d) && d < hoy && (minimo === undefined || d >= minimo) ? d : hoy;
+}
+function guardarDiaEnUrl(dia: string, hoy: string) {
+  const params = new URLSearchParams(window.location.search);
+  if (dia === hoy) params.delete('dia');
+  else params.set('dia', dia);
+  const s = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}`);
+}
+
 export function EnVivo({
   companyId,
   origen,
   base: api = '/api/sucursales',
+  zona = 'America/Mexico_City',
+  diasAtras,
 }: {
   companyId: number;
   origen: FiltroOrigen;
   /** Prefijo de la API (Franquiciatarios usa la suya, sin neto ni costos). */
   base?: string;
+  /** Zona de la sucursal: decide qué día es «hoy» en el selector de día. */
+  zona?: string;
+  /** Solo hoy y los N−1 días anteriores (Franquiciatarios: 7). Sin valor, cualquier día pasado. */
+  diasAtras?: number;
 }) {
+  const hoyFecha = enZona(new Date(), zona).fecha;
+  const ayer = sumarDias(hoyFecha, -1);
+  const minimo = diasAtras ? sumarDias(hoyFecha, -(diasAtras - 1)) : undefined;
+  const [dia, setDia] = useState(() => diaDeUrl(hoyFecha, minimo));
+  // «Otro día» abre el calendario aunque el día elegido sea hoy o ayer.
+  const [otroDia, setOtroDia] = useState(false);
+  const esHoy = dia >= hoyFecha;
+  const elegirDia = (d: string) => {
+    if (!fechaValida(d) || d > hoyFecha || (minimo !== undefined && d < minimo)) return;
+    setDia(d);
+    guardarDiaEnUrl(d, hoyFecha);
+  };
   const { datos, error, cargando, recibidoEn, recargar } = useLectura<RespuestaVivo>(
-    `${api}/${companyId}/vivo?origen=${origen}`,
-    { intervaloMs: 60_000 },
+    `${api}/${companyId}/vivo?origen=${origen}${esHoy ? '' : `&fecha=${dia}`}`,
+    // Un día cerrado no cambia: sin refresco periódico.
+    { intervaloMs: esHoy ? 60_000 : undefined },
   );
   const ahora = useReloj();
   const [pedido, setPedido] = useState<PedidoVista | null>(null);
-  // TEMPORAL: "cuac" por cada pedido nuevo (solo sucursales con sonidoVenta y lecturas completas).
-  const completa = datos?.lecturas.hoy.estado === 'completa';
+  // TEMPORAL: "cuac" por cada pedido nuevo (solo sucursales con sonidoVenta, lecturas completas y en vivo).
+  const completa = datos?.lecturas.hoy.estado === 'completa' && !datos.corte.cerrado;
   const sonido = useSonidoVentas(
     datos?.sucursal.sonidoVenta ?? null,
     completa ? datos!.corte.fecha : null,
     completa ? datos!.kpis.pedidos : null,
   );
 
-  if (!datos) return error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto />;
+  const segmento =
+    otroDia || (dia !== hoyFecha && dia !== ayer) ? 'fecha' : dia === hoyFecha ? 'hoy' : 'ayer';
+  const selectorDia = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Segmentos
+        etiqueta="Día"
+        opciones={[
+          { id: 'hoy', texto: 'Hoy' },
+          { id: 'ayer', texto: 'Ayer' },
+          { id: 'fecha', texto: 'Otro día' },
+        ]}
+        activa={segmento}
+        alCambiar={(id) => {
+          setOtroDia(id === 'fecha');
+          if (id !== 'fecha') elegirDia(id === 'hoy' ? hoyFecha : ayer);
+          else if (dia === hoyFecha) elegirDia(ayer);
+        }}
+      />
+      {segmento === 'fecha' && (
+        <label className="text-sm">
+          <span className="sr-only">Día a consultar</span>
+          <input
+            type="date"
+            value={dia}
+            min={minimo}
+            max={hoyFecha}
+            onChange={(e) => elegirDia(e.target.value)}
+            className={`${claseCampo} w-40`}
+          />
+        </label>
+      )}
+    </div>
+  );
+
+  if (!datos)
+    return (
+      <div className="space-y-6">
+        <div className="placa px-3 py-2">{selectorDia}</div>
+        {error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto />}
+      </div>
+    );
 
   const d = datos;
+  const cerrado = d.corte.cerrado;
+  /** «hoy» en vivo; en un día cerrado, su fecha corta («jue 3 dic»). */
+  const elDia = cerrado ? fechaCorta(d.corte.fecha) : 'hoy';
+  const sinPedidos = cerrado ? 'Sin pedidos ese día' : 'Sin pedidos hoy todavía';
   const m = d.sucursal.moneda;
   // Reloj del servidor: compensa diferencias con el reloj del navegador.
   const desfase = recibidoEn === null ? 0 : d.corte.generadoEn - recibidoEn;
@@ -102,33 +183,48 @@ export function EnVivo({
   const horaCorte = Math.floor(d.corte.segundo / 3600);
   const notaComparativo = (v: number | null) =>
     comparable ? (
-      <Delta valor={v} sufijo={`vs ${base} a las ${d.corte.hora.slice(0, 5)}`} />
+      <Delta
+        valor={v}
+        sufijo={cerrado ? `vs ${base}, día completo` : `vs ${base} a las ${d.corte.hora.slice(0, 5)}`}
+      />
     ) : (
       'Comparativo no disponible: lectura incompleta'
     );
   const ultimoSeg = d.ultimoPedido
     ? d.ultimoPedido.haceSeg + Math.max(0, Math.round((ahoraServidor - d.corte.generadoEn) / 1000))
     : null;
-  const info = infoVivo(d, base);
+  const info = infoVivo(d, base, elDia);
 
   return (
     <div className="space-y-6" aria-busy={cargando}>
       <div className="placa flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${textoFrescura[f].clase}`}
-          >
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-            {textoFrescura[f].texto}
-          </span>
+          {selectorDia}
+          {cerrado ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-crema-soft px-2.5 py-1 text-xs font-semibold text-crema-strong">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+              Día cerrado
+            </span>
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${textoFrescura[f].clase}`}
+            >
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+              {textoFrescura[f].texto}
+            </span>
+          )}
           <span className="text-muted-foreground" aria-live="polite">
-            {errorHoy
-              ? 'No hay lectura buena de hoy'
-              : `Última lectura buena ${horaDe(d.lecturas.hoy.leidoEn, d.sucursal.zona)} (${hace(edadSeg)}) · corte ${d.corte.hora}`}
+            {cerrado
+              ? errorHoy
+                ? `No hay lectura buena del ${fechaLarga(d.corte.fecha)}`
+                : `${fechaLarga(d.corte.fecha)} completo (00:00 – 23:59)`
+              : errorHoy
+                ? 'No hay lectura buena de hoy'
+                : `Última lectura buena ${horaDe(d.lecturas.hoy.leidoEn, d.sucursal.zona)} (${hace(edadSeg)}) · corte ${d.corte.hora}`}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {sonido.disponible && origen !== 'rappi' && (
+          {sonido.disponible && !cerrado && origen !== 'rappi' && (
             <Button
               variant="outline"
               size="sm"
@@ -157,7 +253,7 @@ export function EnVivo({
       {error && <ErrorCarga error={error} alReintentar={recargar} />}
       <AvisosLectura
         lecturas={[
-          { nombre: 'Hoy', info: d.lecturas.hoy },
+          { nombre: cerrado ? fechaCorta(d.corte.fecha) : 'Hoy', info: d.lecturas.hoy },
           { nombre: `Base (${base})`, info: d.lecturas.base },
         ]}
       />
@@ -169,14 +265,14 @@ export function EnVivo({
       )}
 
       <div
-        className={`space-y-6 transition-opacity ${f === 'error' || f === 'retrasado' ? 'opacity-70' : ''}`}
+        className={`space-y-6 transition-opacity ${!cerrado && (f === 'error' || f === 'retrasado') ? 'opacity-70' : ''}`}
       >
         {errorHoy ? null : (
           <>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <ConInfo info={info.venta}>
                 <Kpi
-                  etiqueta="Venta cobrada hoy"
+                  etiqueta={cerrado ? 'Venta cobrada' : 'Venta cobrada hoy'}
                   valor={dinero(d.kpis.ventaCent, m, false)}
                   icono={Banknote}
                   nota={notaComparativo(d.comparativo?.venta ?? null)}
@@ -197,25 +293,33 @@ export function EnVivo({
                   icono={ReceiptText}
                   nota={
                     d.kpis.ticketCent === null
-                      ? 'Sin pedidos todavía'
+                      ? cerrado
+                        ? 'Sin pedidos ese día'
+                        : 'Sin pedidos todavía'
                       : notaComparativo(d.comparativo?.ticket ?? null)
                   }
                 />
               </ConInfo>
               <ConInfo info={info.ultimo}>
                 <Kpi
-                  etiqueta="Último pedido"
+                  etiqueta={cerrado ? 'Último pedido del día' : 'Último pedido'}
                   valor={d.ultimoPedido ? d.ultimoPedido.hora.slice(0, 5) : '—'}
                   icono={Clock}
                   nota={
-                    d.ultimoPedido && ultimoSeg !== null ? (
+                    cerrado ? (
+                      d.ultimoPedido ? (
+                        `Cierre de ${elDia}`
+                      ) : (
+                        sinPedidos
+                      )
+                    ) : d.ultimoPedido && ultimoSeg !== null ? (
                       <span className="flex flex-wrap items-center gap-1.5">
                         <span>{hace(ultimoSeg)}</span>
                         <Etiqueta color={SERIE_HOY}>{d.ritmo.ultimos15} en 15 min</Etiqueta>
                         <Etiqueta color={SERIE_HOY}>{d.ritmo.ultimos60} en 1 h</Etiqueta>
                       </span>
                     ) : (
-                      'Sin pedidos hoy todavía'
+                      sinPedidos
                     )
                   }
                 />
@@ -226,10 +330,12 @@ export function EnVivo({
               <ConInfo info={info.acumulada}>
                 <Tarjeta
                   titulo="Venta acumulada"
-                  descripcion={`Hoy hasta las ${d.corte.hora.slice(0, 5)} frente a ${base}. Pasa el cursor para ver cada hora.`}
+                  descripcion={`${cerrado ? `${elDia}, día completo,` : `Hoy hasta las ${d.corte.hora.slice(0, 5)}`} frente a ${base}. Pasa el cursor para ver cada hora.`}
                 >
                   {d.kpis.pedidos === 0 && !d.curva.base ? (
-                    <Vacio titulo="Sin pedidos hoy todavía">La curva aparece con el primer pedido.</Vacio>
+                    <Vacio titulo={sinPedidos}>
+                      {cerrado ? null : 'La curva aparece con el primer pedido.'}
+                    </Vacio>
                   ) : (
                     <CurvaAcumulada
                       hoy={d.curva.hoy}
@@ -245,10 +351,10 @@ export function EnVivo({
               <ConInfo info={info.porHora}>
                 <Tarjeta
                   titulo="Pedidos por hora"
-                  descripcion={`Ritmo de hoy frente a ${base}, hora por hora.`}
+                  descripcion={`Ritmo de ${elDia} frente a ${base}, hora por hora.`}
                 >
                   {d.kpis.pedidos === 0 && !d.porHora.base ? (
-                    <Vacio titulo="Sin pedidos hoy todavía" />
+                    <Vacio titulo={sinPedidos} />
                   ) : (
                     <PedidosPorHora
                       hoy={d.porHora.hoy}
@@ -284,11 +390,15 @@ export function EnVivo({
             <div className="grid gap-6 xl:grid-cols-2">
               <ConInfo info={info.top}>
                 <Tarjeta
-                  titulo="Lo más vendido hoy"
+                  titulo={cerrado ? `Lo más vendido el ${elDia}` : 'Lo más vendido hoy'}
                   descripcion="Por importe atribuible: producto + sus personalizaciones."
                 >
                   {d.productosTop.length === 0 ? (
-                    <Vacio titulo="Sin productos vendidos hoy todavía" />
+                    <Vacio
+                      titulo={
+                        cerrado ? 'Sin productos vendidos ese día' : 'Sin productos vendidos hoy todavía'
+                      }
+                    />
                   ) : (
                     <>
                       <Ranking
@@ -309,12 +419,12 @@ export function EnVivo({
 
               <ConInfo info={info.ultimos}>
                 <Tarjeta
-                  titulo="Últimos pedidos"
+                  titulo={cerrado ? 'Últimos pedidos del día' : 'Últimos pedidos'}
                   descripcion="Toca un pedido para ver sus productos."
                   cuerpo={false}
                 >
                   {d.ultimosPedidos.length === 0 ? (
-                    <Vacio titulo="Sin pedidos hoy todavía" />
+                    <Vacio titulo={sinPedidos} />
                   ) : (
                     <ul className="divide-y divide-line">
                       {d.ultimosPedidos.map((p) => (
@@ -350,11 +460,13 @@ export function EnVivo({
             ) : (
               <ConInfo info={info.pagos}>
                 <Tarjeta
-                  titulo="Pagos, origen y descuentos de hoy"
+                  titulo={
+                    cerrado ? `Pagos, origen y descuentos del ${elDia}` : 'Pagos, origen y descuentos de hoy'
+                  }
                   descripcion="Distribución de lo cobrado; no es conciliación bancaria."
                 >
                   {d.pagos.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Sin pedidos hoy todavía.</p>
+                    <p className="text-sm text-muted-foreground">{sinPedidos}.</p>
                   ) : (
                     <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
                       <div className="space-y-6">
@@ -431,12 +543,15 @@ export function EnVivo({
 }
 
 /** Textos de los pop-ups de "En vivo": qué mide cada tarjeta, sus cifras de contexto y cómo se calcula. */
-function infoVivo(d: RespuestaVivo, base: string): Record<string, InfoTablero> {
+function infoVivo(d: RespuestaVivo, base: string, elDia = 'hoy'): Record<string, InfoTablero> {
+  const Dia = elDia.charAt(0).toUpperCase() + elDia.slice(1);
   const m = d.sucursal.moneda;
   const corte = d.corte.hora.slice(0, 5);
   const b = d.kpisBase;
-  const aLaHora = `${base} a las ${corte}`;
-  const fuente = `API The Coffee, hora local ${d.sucursal.zona}. Corte de las ${corte}; el filtro de origen aplica.`;
+  const cerrado = d.corte.cerrado;
+  const aqui = cerrado ? `${Dia}, día completo` : `Hoy a las ${corte}`;
+  const aLaHora = cerrado ? `${base}, día completo` : `${base} a las ${corte}`;
+  const fuente = `API The Coffee, hora local ${d.sucursal.zona}. ${cerrado ? 'Día completo' : `Corte de las ${corte}`}; el filtro de origen aplica.`;
   const hh = (h: number) => `${String(h).padStart(2, '0')}:00`;
   const pico = (xs: { pedidos: number }[] | null) =>
     (xs ?? []).reduce<{ hora: number; pedidos: number } | null>(
@@ -449,10 +564,10 @@ function infoVivo(d: RespuestaVivo, base: string): Record<string, InfoTablero> {
   const top = d.productosTop[0];
   return {
     venta: {
-      titulo: 'Venta cobrada hoy',
-      mide: 'Lo que la sucursal lleva cobrado hoy, ya con descuentos aplicados.',
+      titulo: d.corte.cerrado ? 'Venta cobrada' : 'Venta cobrada hoy',
+      mide: `Lo que la sucursal cobró ${elDia}, ya con descuentos aplicados.`,
       cifras: [
-        { etiqueta: `Hoy a las ${corte}`, valor: dinero(d.kpis.ventaCent, m) },
+        { etiqueta: aqui, valor: dinero(d.kpis.ventaCent, m) },
         { etiqueta: aLaHora, valor: b ? dinero(b.ventaCent, m) : 'Sin lectura' },
         { etiqueta: 'Diferencia', valor: d.comparativo ? variacionTexto(d.comparativo.venta) : '—' },
         { etiqueta: 'Descuento otorgado', valor: dinero(d.kpis.descuentoCent, m) },
@@ -461,9 +576,9 @@ function infoVivo(d: RespuestaVivo, base: string): Record<string, InfoTablero> {
     },
     pedidos: {
       titulo: 'Pedidos',
-      mide: 'Cuántos pedidos se han cobrado hoy. Cada pedido cuenta una vez, lleve los productos que lleve.',
+      mide: `Cuántos pedidos se cobraron ${elDia}. Cada pedido cuenta una vez, lleve los productos que lleve.`,
       cifras: [
-        { etiqueta: `Hoy a las ${corte}`, valor: numero(d.kpis.pedidos) },
+        { etiqueta: aqui, valor: numero(d.kpis.pedidos) },
         { etiqueta: aLaHora, valor: b ? numero(b.pedidos) : 'Sin lectura' },
         { etiqueta: 'Diferencia', valor: d.comparativo ? variacionTexto(d.comparativo.pedidos) : '—' },
         { etiqueta: 'Con descuento', valor: numero(d.kpis.pedidosConDescuento) },
@@ -474,7 +589,7 @@ function infoVivo(d: RespuestaVivo, base: string): Record<string, InfoTablero> {
       titulo: 'Ticket promedio',
       mide: 'Lo que deja en promedio cada pedido. Sube cuando se agregan más productos o tamaños grandes.',
       cifras: [
-        { etiqueta: 'Hoy', valor: d.kpis.ticketCent === null ? '—' : dinero(d.kpis.ticketCent, m) },
+        { etiqueta: Dia, valor: d.kpis.ticketCent === null ? '—' : dinero(d.kpis.ticketCent, m) },
         { etiqueta: aLaHora, valor: b?.ticketCent ? dinero(b.ticketCent, m) : 'Sin lectura' },
         {
           etiqueta: 'Productos por pedido',
@@ -497,7 +612,7 @@ function infoVivo(d: RespuestaVivo, base: string): Record<string, InfoTablero> {
       titulo: 'Venta acumulada',
       mide: `Cómo se va juntando la venta del día, hora por hora, frente al ${base}.`,
       cifras: [
-        { etiqueta: `Hoy a las ${corte}`, valor: dinero(d.kpis.ventaCent, m) },
+        { etiqueta: aqui, valor: dinero(d.kpis.ventaCent, m) },
         { etiqueta: aLaHora, valor: b ? dinero(b.ventaCent, m) : 'Sin lectura' },
         {
           etiqueta: `${base}, día completo`,
@@ -509,10 +624,10 @@ function infoVivo(d: RespuestaVivo, base: string): Record<string, InfoTablero> {
     },
     porHora: {
       titulo: 'Pedidos por hora',
-      mide: 'En qué horas entran más pedidos hoy y cómo se compara con la semana pasada.',
+      mide: `En qué horas entran más pedidos ${elDia} y cómo se compara con la semana pasada.`,
       cifras: [
         {
-          etiqueta: 'Hora con más pedidos hoy',
+          etiqueta: `Hora con más pedidos (${elDia})`,
           valor: picoHoy ? `${hh(picoHoy.hora)} · ${picoHoy.pedidos}` : '—',
         },
         {
@@ -523,8 +638,8 @@ function infoVivo(d: RespuestaVivo, base: string): Record<string, InfoTablero> {
       calculo: 'Pedidos agrupados por la hora en que se cobraron. Sirve para planear turnos y producción.',
     },
     top: {
-      titulo: 'Lo más vendido hoy',
-      mide: 'Los productos que más dinero han dejado hoy, contando sus personalizaciones.',
+      titulo: `Lo más vendido (${elDia})`,
+      mide: `Los productos que más dinero dejaron ${elDia}, contando sus personalizaciones.`,
       cifras: top
         ? [
             { etiqueta: 'Primer lugar', valor: top.nombre },
@@ -539,13 +654,13 @@ function infoVivo(d: RespuestaVivo, base: string): Record<string, InfoTablero> {
       mide: 'Los pedidos más recientes con su forma de pago. Toca uno para ver qué llevaba.',
       cifras: [
         { etiqueta: 'Mostrados', valor: numero(d.ultimosPedidos.length) },
-        { etiqueta: 'Pedidos de hoy', valor: numero(d.kpis.pedidos) },
+        { etiqueta: `Pedidos (${elDia})`, valor: numero(d.kpis.pedidos) },
       ],
       calculo: fuente,
     },
     pagos: {
       titulo: 'Pagos, origen y descuentos',
-      mide: 'Cómo se repartió lo cobrado hoy entre formas de pago y orígenes, y cuánto se descontó.',
+      mide: `Cómo se repartió lo cobrado ${elDia} entre formas de pago y orígenes, y cuánto se descontó.`,
       cifras: [
         {
           etiqueta: 'Forma de pago principal',

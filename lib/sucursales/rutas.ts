@@ -42,6 +42,24 @@ export function leerOrigen(q: URLSearchParams): FiltroOrigen | null {
   return (origenesValidos as string[]).includes(o) ? (o as FiltroOrigen) : null;
 }
 
+/**
+ * Día de «En vivo» (?fecha=AAAA-MM-DD): sin valor u hoy = en vivo; un día pasado se lee completo. `maxDias` limita
+ * cuántos días atrás (contando hoy) se permiten. Devuelve el texto del error si no es válido.
+ */
+export function leerFechaVivo(
+  q: URLSearchParams,
+  cfg: ConfigSucursal,
+  maxDias?: number,
+): { fecha?: string } | string {
+  const fecha = q.get('fecha');
+  if (!fecha) return {};
+  if (!fechaValida(fecha)) return 'Fecha inválida (usa AAAA-MM-DD).';
+  const hoy = hoyLocal(cfg).fecha;
+  if (fecha > hoy) return 'La fecha no puede ser futura.';
+  if (maxDias !== undefined && diasEntre(fecha, hoy) >= maxDias) return `Solo los últimos ${maxDias} días.`;
+  return fecha === hoy ? {} : { fecha };
+}
+
 /** Periodo cerrado o abierto hasta hoy (local de la sucursal), con máximo de días. */
 /** Productos, Costeo y Consumo: hasta 62 días (docs/sucursales/13). Pedidos sigue en 7. */
 export const DIAS_PERIODO_LARGO = 62;
