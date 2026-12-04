@@ -235,8 +235,8 @@ describe('rappi_importar', () => {
   });
 });
 
-describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100 y 101)', () => {
-  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (4), Costera Acapulco: normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
+describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101 y 103)', () => {
+  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (4), Costera Acapulco, San Felipe y Calle 47 Turbo: normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
     const r = await db.query<{ company_id: number; canales: string }>(
       `select company_id, string_agg(canal, ',' order by canal) canales from public.rappi_tiendas group by 1 order by 1`,
     );
@@ -257,7 +257,6 @@ describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100 y 101)
       { company_id: 582, canales: 'normal' },
       { company_id: 590, canales: 'normal' },
       { company_id: 593, canales: 'normal' },
-      { company_id: 601, canales: 'normal' },
       { company_id: 612, canales: 'normal' },
       { company_id: 613, canales: 'normal' },
       { company_id: 614, canales: 'normal' },
