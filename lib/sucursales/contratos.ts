@@ -187,8 +187,9 @@ export interface TableroMexico {
   generadoEn: string;
   semanas: number;
   /**
-   * `vivo` (por omisión): hoy. `dia`: un día cerrado (`fecha`), en `hoy` con la misma forma. `rango`: días cerrados; en
-   * `hoy` va cada sucursal con su total del rango y el de los mismos días justo antes (`armarRango`).
+   * `vivo` (por omisión): hoy. `dia`: un día cerrado (`fecha`), en `hoy` con la misma forma. `rango`: días que pueden
+   * llegar a hoy; en `hoy` va cada sucursal con su total del rango y, para el cambio, el de sus días cerrados y el de
+   * otros tantos días justo antes (`armarRango`).
    */
   modo?: 'vivo' | 'dia' | 'rango';
   fecha?: string;
@@ -202,6 +203,10 @@ export interface TableroMexico {
     productos: TableroPeriodo['productos'];
     diasLeidos: number;
     incompletos: number;
+    /** Días cerrados del rango: el cambio compara solo esos. Sin el campo (respuestas viejas), todos. */
+    cerrados?: number;
+    /** Primer día del rango que todavía no cierra (hoy): de ahí al final, sin cambio. */
+    enCurso?: string | null;
   };
   hoy: TableroHoy;
   /** Las últimas 4, 8 o 12 semanas completas: no cambia con el día o el rango. */

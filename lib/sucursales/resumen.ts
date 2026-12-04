@@ -1,6 +1,8 @@
 import type { ConfigSucursal } from './config';
 import { productos, type CatalogoNombres, type FiltroOrigen } from './metricas';
 import type { Origen, PedidoNormal } from './normalizar';
+import type { TableroMexico } from './contratos';
+import type { ConsultaTablero } from './tablero-fechas';
 
 /**
  * Tablero de México (docs/sucursales/16). El corte guarda un renglón por sucursal y día (tabla
@@ -395,18 +397,20 @@ export function armarPeriodo(
 }
 
 /**
- * Un rango de días cerrados con la forma de «hoy», para pintar el mismo tablero: cada sucursal con su total del rango
- * y, para el cambio, su total de los mismos días justo antes (`previo`). Sin curva: un rango no tiene tramos. Una
- * sucursal sin venta en el rango queda en cero (el periodo no distingue un día cerrado de uno sin leer; los días
- * incompletos los cuenta `incompletos`).
+ * Un rango de días con la forma de «hoy», para pintar el mismo tablero: cada sucursal con su total del rango y, para
+ * el cambio, su total de los mismos días justo antes (`previo`). Si el rango llega a hoy, el cambio compara solo sus
+ * días cerrados (`cerrados`, de `desde` a ayer) contra `previo`, que entonces tiene otros tantos días; con `null`
+ * (el rango es solo hoy) no hay cambio. Sin curva: un rango no tiene tramos. Una sucursal sin venta en el rango queda
+ * en cero (el periodo no distingue un día cerrado de uno sin leer; los días incompletos los cuenta `incompletos`).
  */
 export function armarRango(
   actual: TableroPeriodo,
   previo: TableroPeriodo,
   sucursales: ConfigSucursal[],
+  cerrados: TableroPeriodo | null = actual,
 ): TableroHoy {
   const de = (p: TableroPeriodo) => new Map(p.sucursales.map((s) => [s.companyId, s.cifras]));
-  const [a, b] = [de(actual), de(previo)];
+  const [a, b, c] = [de(actual), de(previo), cerrados ? de(cerrados) : null];
   return {
     ultimoCorte: null,
     sucursales: sucursales.map((cfg): SucursalTablero => {
@@ -421,11 +425,45 @@ export function armarRango(
         completa: true,
         corteSegundo: null,
         hoy,
-        comparable: base ? { hoy, base } : null,
+        comparable: base && c ? { hoy: c.get(cfg.companyId) ?? {}, base } : null,
         comparadoA: null,
       };
     }),
     curva: { hoy: {}, base: {}, baseHasta: {}, hastaTramo: 0, paso: 1 },
+  };
+}
+
+/**
+ * La respuesta del tablero para un rango (la ruta y la vista de prueba), con lo que pide `ventanasRango`: `actual` es
+ * el rango, `barras` los días de antes, y `base` y `cerrados` lo que se lee aparte cuando el rango llega a hoy (null si
+ * no se leyó).
+ */
+export function respuestaRango(
+  c: Extract<ConsultaTablero, { modo: 'rango' }>,
+  actual: TableroPeriodo,
+  barras: TableroPeriodo,
+  base: TableroPeriodo | null,
+  cerrados: TableroPeriodo | null,
+  sucursales: ConfigSucursal[],
+): Required<Pick<TableroMexico, 'modo' | 'rango' | 'hoy'>> {
+  return {
+    modo: 'rango',
+    rango: {
+      desde: c.desde,
+      hasta: c.hasta,
+      previoDesde: c.previoDesde,
+      previoHasta: c.previoHasta,
+      dias: actual.dias,
+      diasPrevio: barras.dias,
+      productos: actual.productos,
+      diasLeidos: actual.diasLeidos,
+      incompletos: actual.incompletos,
+      cerrados: c.cerrados,
+      enCurso: c.enCurso,
+    },
+    hoy: c.enCurso
+      ? armarRango(actual, base ?? barras, sucursales, base && cerrados)
+      : armarRango(actual, barras, sucursales),
   };
 }
 

@@ -1053,11 +1053,14 @@ export function CalendarioVenta({
   dias,
   desde,
   semanas,
+  dentro,
 }: {
   dias: { fecha: string; venta: number; pedidos: number }[];
   /** Lunes de la primera semana. */
   desde: string;
   semanas: number;
+  /** Días del periodo, si no son semanas completas: los de fuera van en blanco. */
+  dentro?: { desde: string; hasta: string };
 }) {
   const [activo, setActivo] = useState<string | null>(null);
   const porFecha = new Map(dias.map((d) => [d.fecha, d]));
@@ -1098,6 +1101,8 @@ export function CalendarioVenta({
             >
               {Array.from({ length: semanas }, (_, s) => {
                 const f = fecha(s, d);
+                if (dentro && (f < dentro.desde || f > dentro.hasta))
+                  return <span key={f} aria-hidden="true" className="h-5 sm:h-6" />;
                 const x = porFecha.get(f);
                 const k = x && x.venta > 0 ? pasoDe(cortes, x.venta) : -1;
                 return (
