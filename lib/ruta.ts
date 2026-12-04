@@ -12,3 +12,6 @@ export function publica<T extends string | null | undefined>(ruta: T): T {
   if (ruta === BASE || ruta.startsWith(`${BASE}/`) || ruta.startsWith(`${BASE}?`)) return ruta;
   return `${BASE}${ruta}` as T;
 }
+
+/** Selector de marca de helperholding.com. URL completa: desde portal.thecoffeemexico.com no existe /entrar. */
+export const SELECTOR_MARCAS = 'https://www.helperholding.com/entrar';
