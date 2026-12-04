@@ -390,7 +390,7 @@ window.fetch = async (entrada, init) => {
   // Un día o un rango, y el periodo de abajo, igual que la ruta (lib/sucursales/tablero-fechas).
   const consulta = leerConsulta(url.searchParams, sumarDias(hoy, -1), hoy);
   if ('error' in consulta) return Response.json({ error: consulta.error }, { status: 400 });
-  const pr = leerPeriodo(url.searchParams, sumarDias(hoy, -1));
+  const pr = leerPeriodo(url.searchParams, sumarDias(hoy, -1), hoy);
   if (pr && 'error' in pr) return Response.json({ error: pr.error }, { status: 400 });
   const lunes = sumarDias(hoy, -diaLunes(hoy));
   const hasta = pr ? pr.hasta : sumarDias(lunes, -1);

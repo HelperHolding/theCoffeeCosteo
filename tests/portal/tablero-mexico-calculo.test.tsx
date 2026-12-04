@@ -289,6 +289,13 @@ describe('Tablero de México: fechas de la URL', () => {
     expect(p('pdesde=2026-11-05&phasta=2026-12-03')).toHaveProperty('error'); // hoy todavía no cierra
     expect(p('pdesde=2026-08-09&phasta=2026-08-20')).toHaveProperty('error');
     expect(leerPeriodo(new URLSearchParams('pdesde=2026-08-10&phasta=2026-12-08'), '2026-12-31')).toHaveProperty('error'); // 121 días
+    // Alrededor de la medianoche el «ayer» del navegador puede ir un día adelante: se recorta, no falla.
+    expect(leerPeriodo(new URLSearchParams('pdesde=2026-11-05&phasta=2026-12-03'), '2026-12-02', '2026-12-03')).toEqual({
+      desde: '2026-11-05',
+      hasta: '2026-12-02',
+    });
+    expect(leerPeriodo(new URLSearchParams('pdesde=2026-12-03&phasta=2026-12-03'), '2026-12-02', '2026-12-03')).toHaveProperty('error');
+    expect(leerPeriodo(new URLSearchParams('pdesde=2026-11-05&phasta=2026-12-04'), '2026-12-02', '2026-12-03')).toHaveProperty('error');
     expect(leerPeriodo(new URLSearchParams('pdesde=2026-08-10&phasta=2026-12-07'), '2026-12-31')).toEqual({
       desde: '2026-08-10',
       hasta: '2026-12-07',

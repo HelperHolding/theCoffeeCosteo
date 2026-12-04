@@ -43,7 +43,7 @@ export async function GET(req: Request) {
   );
   const consulta = leerConsulta(q, ayer, hoy);
   if ('error' in consulta) return json({ error: consulta.error }, 400);
-  const pr = leerPeriodo(q, ayer);
+  const pr = leerPeriodo(q, ayer, hoy);
   if (pr && 'error' in pr) return json({ error: pr.error }, 400);
   // Un rango lee: el rango, los días de antes (barras) y, si llega a hoy, sus días cerrados y otros tantos de antes.
   const v = consulta.modo === 'rango' ? ventanasRango(consulta) : null;

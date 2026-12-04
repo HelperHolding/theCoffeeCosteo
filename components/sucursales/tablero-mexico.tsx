@@ -173,6 +173,10 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
     },
   );
   useEffect(() => setRangoAbierto(!!datos?.rango?.enCurso), [datos]);
+  // Los botones del periodo viven dentro del cuerpo: si la lectura con fechas propias falla, sin esto no hay salida.
+  useEffect(() => {
+    if (error?.status === 400 && periodoRango) setPeriodoRango(null);
+  }, [error, periodoRango]);
   const v = useMemo(() => (datos ? calcular(datos, origen) : null), [datos, origen]);
 
   const edad = datos?.hoy.ultimoCorte
@@ -388,34 +392,31 @@ function SelectorPeriodo({
         : diasEntre(d, h) + 1 > RANGO_MAX_DIAS
           ? `El periodo puede tener hasta ${RANGO_MAX_DIAS} días.`
           : null;
-  const cambiar = (d: string, h: string) => {
-    setDesde(d);
-    setHasta(h);
-    if (!problema(d, h)) alCambiar({ desde: d, hasta: h });
-  };
+  // Se aplica con «Ver» (o Enter): cada lectura nueva vuelve a armar la sección, y a medio escribir perdería el campo.
   const aviso = problema(desde, hasta);
+  const cambio = desde !== rango.desde || hasta !== rango.hasta;
+  const aplicar = () => {
+    if (!aviso && cambio) alCambiar({ desde, hasta });
+  };
   return (
-    <>
-      <CampoFecha
-        etiqueta="Del"
-        valor={desde}
-        min={HISTORIAL_DESDE}
-        max={hasta || ayer}
-        alCambiar={(x) => cambiar(x, hasta)}
-      />
-      <CampoFecha
-        etiqueta="al"
-        valor={hasta}
-        min={desde || HISTORIAL_DESDE}
-        max={ayer}
-        alCambiar={(x) => cambiar(desde, x)}
-      />
+    <form
+      className="contents"
+      onSubmit={(e) => {
+        e.preventDefault();
+        aplicar();
+      }}
+    >
+      <CampoFecha etiqueta="Del" valor={desde} min={HISTORIAL_DESDE} max={hasta || ayer} alCambiar={setDesde} />
+      <CampoFecha etiqueta="al" valor={hasta} min={desde || HISTORIAL_DESDE} max={ayer} alCambiar={setHasta} />
+      <Button type="submit" variant="outline" size="sm" disabled={!!aviso || !cambio}>
+        Ver
+      </Button>
       {aviso && (
         <span role="alert" className="text-xs font-medium text-bad">
           {aviso}
         </span>
       )}
-    </>
+    </form>
   );
 }
 

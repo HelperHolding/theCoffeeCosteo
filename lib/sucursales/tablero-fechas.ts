@@ -79,15 +79,19 @@ export function leerConsulta(
 /**
  * El periodo de abajo (las semanas) con fechas propias: `pdesde` y `phasta`, días cerrados del historial a `ayer`,
  * hasta 120 días (el límite de la RPC). Sin ellas, null: las últimas 4, 8 o 12 semanas completas.
+ * Un final después de `ayer` pero no después de `hoy` se recorta a `ayer`: alrededor de la medianoche el «ayer» del
+ * centro (el del navegador) puede ir un día adelante del de la zona más atrasada, y no debe dejar la página en error.
  */
 export function leerPeriodo(
   q: URLSearchParams,
   ayer: string,
+  hoy: string = ayer,
 ): { desde: string; hasta: string } | null | { error: string } {
   const desde = q.get('pdesde');
-  const hasta = q.get('phasta');
-  if (desde === null && hasta === null) return null;
-  if (!fechaValida(desde) || !fechaValida(hasta)) return { error: 'Periodo inválido (AAAA-MM-DD).' };
+  const pedido = q.get('phasta');
+  if (desde === null && pedido === null) return null;
+  if (!fechaValida(desde) || !fechaValida(pedido)) return { error: 'Periodo inválido (AAAA-MM-DD).' };
+  const hasta = pedido > ayer && pedido <= hoy ? ayer : pedido;
   if (desde > hasta) return { error: 'El periodo empieza después de terminar.' };
   if (desde < HISTORIAL_DESDE || hasta > ayer)
     return { error: `El periodo debe estar del ${HISTORIAL_DESDE} al ${ayer}.` };
