@@ -9,6 +9,7 @@ import type { IdModulo } from '@/lib/portal/modulos';
 import { MarcaHolding, MarcaTheCoffee } from './marca';
 import { marcaDe } from '@/lib/portal/roles';
 import { InterruptorLuz } from './interruptor-luz';
+import { CambiarMarca } from './cambiar-marca';
 import { Agente } from './agente';
 import { Button } from '@/components/ui/button';
 import {
@@ -139,6 +140,7 @@ export function Marco({
             {perfil.rol === 'tienda' ? 'Cuenta de tienda' : perfil.rol}
           </p>
         </div>
+        <CambiarMarca />
         <form action={salir}>
           <button
             aria-label="Cerrar sesión"
