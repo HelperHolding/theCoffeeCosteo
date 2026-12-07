@@ -245,21 +245,66 @@ describe('Menú de Rappi en el Tablero de México', () => {
   });
 
   it('«apagado en varias sucursales» por nombre, con alerta de abasto desde 30 % de las tiendas que lo tienen', () => {
+    // Sin presencia por canal (antes de la migración 105): la de los dos canales juntos.
     const m = construirMenuNacional(rpc, sucursales, AHORA);
-    expect(m.enVarias).toEqual([
-      {
-        nombre: 'Brownie',
-        nombre_norm: 'brownie',
-        sucursales: [
-          { companyId: 514, nombre: 'Essentia' },
-          { companyId: 513, nombre: 'Namóra' },
-        ],
-        tiendasApagado: 2,
-        tiendasConProducto: 5,
-        parte: 0.4,
-        abasto: true,
-      },
-    ]);
+    expect(m.enVarias).toEqual({
+      normal: [
+        {
+          nombre: 'Brownie',
+          nombre_norm: 'brownie',
+          sucursales: [
+            { companyId: 514, nombre: 'Essentia' },
+            { companyId: 513, nombre: 'Namóra' },
+          ],
+          tiendasApagado: 2,
+          tiendasConProducto: 5,
+          parte: 0.4,
+          abasto: true,
+        },
+      ],
+      turbo: [],
+    });
+  });
+
+  it('Rappi y Rappi Turbo van en listas aparte, cada una contra las tiendas de su canal', () => {
+    // El mismo Brownie, apagado también en la Turbo de Essentia y en una Turbo de Namóra (T2).
+    const conTurbo: RpcMenuNacional = {
+      ...rpc,
+      tiendas: [...rpc.tiendas, { id: 'T2', company_id: 513, nombre: 'Namóra Turbo', canal: 'turbo' }],
+      apagados: [
+        ...rpc.apagados,
+        {
+          tienda: 'T1',
+          tipo: 'producto',
+          id: '71',
+          nombre: 'Brownie',
+          nombre_norm: 'brownie',
+          categoria: 'Postres',
+          desde: null,
+        },
+        {
+          tienda: 'T2',
+          tipo: 'producto',
+          id: '71',
+          nombre: 'Brownie',
+          nombre_norm: 'brownie',
+          categoria: 'Postres',
+          desde: null,
+        },
+      ],
+      presencia_canal: [
+        { canal: 'normal', nombre_norm: 'brownie', tiendas: 8 },
+        { canal: 'turbo', nombre_norm: 'brownie', tiendas: 2 },
+      ],
+    };
+    const m = construirMenuNacional(conTurbo, sucursales, AHORA);
+    expect(
+      m.enVarias.normal.map((x) => [x.nombre, x.tiendasApagado, x.tiendasConProducto, x.abasto]),
+    ).toEqual([['Brownie', 2, 8, false]]);
+    expect(m.enVarias.turbo.map((x) => [x.nombre, x.tiendasApagado, x.tiendasConProducto, x.abasto])).toEqual(
+      [['Brownie', 2, 2, true]],
+    );
+    expect(m.enVarias.turbo[0].sucursales.map((s) => s.nombre)).toEqual(['Essentia', 'Namóra']);
   });
 
   it('por revisar: lo que no se puede pedir primero, luego lo apagado hace más de 24 h (lo más antiguo arriba)', () => {

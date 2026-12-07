@@ -7,6 +7,7 @@ import {
   HORAS_REVISAR,
   MINUTOS_RETRASO,
   type ConteoMenu,
+  type FilaEnVarias,
   type ItemRevisar,
   type LecturaMenu,
   type Nivel,
@@ -510,9 +511,12 @@ function CambiosRecientes({ d }: { d: RespuestaMenu }) {
 // ── Tablero de México ────────────────────────────────────────────────────────────────────────────────────────────
 export function MenuRappiNacional() {
   const ciudad = useCiudadTablero();
-  const { datos, error, recargar } = useLectura<RespuestaMenuNacional>(conCiudad('/api/sucursales/menu-nacional', ciudad), {
-    intervaloMs: RELEER_MS,
-  });
+  const { datos, error, recargar } = useLectura<RespuestaMenuNacional>(
+    conCiudad('/api/sucursales/menu-nacional', ciudad),
+    {
+      intervaloMs: RELEER_MS,
+    },
+  );
   if (!datos) return error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto filas={3} />;
   const d = datos;
   const conApagados = d.sucursales.filter((s) => s.conteo.apagados > 0).length;
@@ -534,14 +538,19 @@ export function MenuRappiNacional() {
           <IndicadoresMenu
             titulo={`Menú en Rappi, ahora: ${numero(d.sucursales.length)} sucursales`}
             t={d.totales}
-            hallazgo={`${numero(conApagados)} de ${numero(d.sucursales.length)} sucursales tienen productos apagados${d.enVarias.length ? `; ${numero(d.enVarias.length)} productos están apagados en dos o más` : ''}.`}
+            hallazgo={`${numero(conApagados)} de ${numero(d.sucursales.length)} sucursales tienen productos apagados${
+              d.enVarias.normal.length || d.enVarias.turbo.length
+                ? `; en dos o más sucursales hay ${numero(d.enVarias.normal.length)} apagados en Rappi y ${numero(d.enVarias.turbo.length)} en Rappi Turbo`
+                : ''
+            }.`}
           />
           <div className="grid gap-6 xl:grid-cols-12">
             <div className="xl:col-span-7">
               <TopSucursales d={d} />
             </div>
-            <div className="xl:col-span-5">
-              <EnVarias d={d} />
+            <div className="grid content-start gap-6 xl:col-span-5">
+              <EnVarias filas={d.enVarias.normal} canal="normal" />
+              <EnVarias filas={d.enVarias.turbo} canal="turbo" />
             </div>
           </div>
           <ListaRevisar
@@ -644,20 +653,25 @@ function TopSucursales({ d }: { d: RespuestaMenuNacional }) {
 }
 
 /** Productos apagados en dos o más sucursales: si es una parte grande de donde existe, puede ser falta de abasto. */
-function EnVarias({ d }: { d: RespuestaMenuNacional }) {
+/**
+ * Apagados en dos o más sucursales, de UN canal: Rappi (normal) y Rappi Turbo son catálogos distintos de tiendas
+ * distintas, así que cada uno lleva su lista y su abasto se mide contra las tiendas de ese canal.
+ */
+function EnVarias({ filas, canal }: { filas: FilaEnVarias[]; canal: CanalServicio }) {
+  const nombre = canal === 'turbo' ? 'Rappi Turbo' : 'Rappi';
   return (
     <Tarjeta
-      titulo="Apagados en varias sucursales"
-      descripcion="Por nombre del producto. «Abasto» marca los apagados en 30 % o más de las tiendas que lo tienen."
+      titulo={`Apagados en ${nombre}`}
+      descripcion={`En dos o más sucursales, por nombre del producto. «Abasto» marca los apagados en 30 % o más de las tiendas de ${nombre} que lo tienen.`}
       cuerpo={false}
     >
-      {d.enVarias.length === 0 ? (
+      {filas.length === 0 ? (
         <div className="px-5 pb-5">
-          <Vacio titulo="Ningún producto está apagado en dos o más sucursales" />
+          <Vacio titulo={`Ningún producto de ${nombre} está apagado en dos o más sucursales`} />
         </div>
       ) : (
-        <ul className="relative mt-3 max-h-[30rem] divide-y divide-line overflow-auto border-t border-line">
-          {d.enVarias.map((x) => (
+        <ul className="relative mt-3 max-h-[17rem] divide-y divide-line overflow-auto border-t border-line">
+          {filas.map((x) => (
             <li key={x.nombre_norm} className="px-5 py-2.5">
               <details>
                 <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3">
