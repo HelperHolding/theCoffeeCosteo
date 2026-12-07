@@ -6,7 +6,9 @@ import { type ZohoClient, ZohoError } from "../_shared/zoho.ts";
 import { normalizarConfigReporte } from "../_shared/reporte/config.ts";
 import { lunesDe, sumar as sumarDias } from "../_shared/reporte/fechas.ts";
 import { hoyCdmx } from "../_shared/fechas.ts";
-import { type FilaFactura, facturaDesdeDetalle, ocDesdeDetalle, ventaSemana } from "../_shared/compras/reglas.ts";
+import {
+  type FilaFactura, facturaDesdeDetalle, facturasBorradas, ocDesdeDetalle, semanasConConfigVieja, tocaConciliar, ventaSemana,
+} from "../_shared/compras/reglas.ts";
 import { detallar, LIMITE_DETALLES, leerModificados, type Marca } from "../_shared/compras/zohoCompras.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -51,12 +53,23 @@ export async function leerRecepciones(z: ZohoClient, po: J): Promise<Record<stri
   return recs;
 }
 
-export type Resumen = { omitida?: string; ocs: number; recepciones: number; facturas: number; omitidos: number; semanas: string[]; pendientes: boolean; avisos: string[] };
+export type Resumen = { omitida?: string; ocs: number; recepciones: number; facturas: number; borradas?: number; omitidos: number; semanas: string[]; pendientes: boolean; avisos: string[] };
 
 async function ok<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T> {
   const r = await p;
   if (r.error) throw r.error;
   return r.data;
+}
+
+/** Id y fecha de las facturas guardadas desde `desde`, de a 1000 (el tope de filas de PostgREST). */
+async function facturasGuardadas(db: SupabaseClient, desde: string): Promise<{ zoho_invoice_id: string; fecha: string }[]> {
+  const out: { zoho_invoice_id: string; fecha: string }[] = [];
+  for (let i = 0; ; i += 1000) {
+    const filas = await ok(db.from("com_compras_factura").select("zoho_invoice_id,fecha").gte("fecha", desde)
+      .order("zoho_invoice_id").range(i, i + 999)) as { zoho_invoice_id: string; fecha: string }[];
+    out.push(...filas);
+    if (filas.length < 1000) return out;
+  }
 }
 
 export async function avisarRachaFallas(db: SupabaseClient, mensaje: string, enviar = enviarCorreo): Promise<void> {
@@ -83,7 +96,8 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora: Date
   const estado = await ok(db.from("com_compras_sync_estado")
     .select("oc_modificado_hasta,oc_ids_en_marca,factura_modificado_hasta,factura_ids_en_marca").eq("id", 1).single()) as
     { oc_modificado_hasta: string | null; oc_ids_en_marca: string[] | null; factura_modificado_hasta: string | null; factura_ids_en_marca: string[] | null };
-  const cfgR = await ok(db.from("com_reporte_config").select("config").eq("id", 1).maybeSingle()) as { config: unknown } | null;
+  const cfgR = await ok(db.from("com_reporte_config").select("config,actualizado_at").eq("id", 1).maybeSingle()) as
+    { config: unknown; actualizado_at: string | null } | null;
   const excluir = normalizarConfigReporte(cfgR?.config).excluir_ventas;
   const avisos: string[] = [];
   const t0 = Date.now();
@@ -117,9 +131,35 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora: Date
   const restante = Math.max(0, LIMITE_MS - (Date.now() - t0));
   const facts = await detallar(factLista, LIMITE_DETALLES - ocs.filas.length, "invoice_id", async (x: J) =>
     facturaDesdeDetalle((await z.get<J>(`/invoices/${x.invoice_id}`)).invoice), { pausa, limite: restante });
+  // La fecha que cada factura tenía guardada: si cambió de semana, la vieja también se recalcula (si no, la factura cuenta en las dos).
+  const previas = facts.filas.length
+    ? await ok(db.from("com_compras_factura").select("fecha").in("zoho_invoice_id", facts.filas.map((f) => f.zoho_invoice_id))) as { fecha: string }[]
+    : [];
   if (facts.filas.length) await ok(db.from("com_compras_factura").upsert(facts.filas, { onConflict: "zoho_invoice_id" }));
   if (facts.error) avisos.push(`Facturas: ${facts.error}`);
-  const semanas = semanasTocadas(facts.filas.map((f) => f.fecha), inicioFact);
+  const fechas = [...facts.filas.map((f) => f.fecha), ...previas.map((p) => p.fecha)];
+
+  // Semanas calculadas antes del último cambio de la configuración (lista de clientes excluidos).
+  const guardadas = await ok(db.from("com_compras_venta_semana").select("semana,calculado_at").gte("semana", inicioFact)) as { semana: string; calculado_at: string }[];
+  fechas.push(...semanasConConfigVieja(guardadas, cfgR?.actualizado_at ?? null, inicioFact));
+
+  // Conciliación diaria: quita las facturas borradas en Zoho y recalcula todas las semanas del periodo.
+  let borradas = 0;
+  if (tocaConciliar(ahora, forzar)) {
+    try {
+      const enZoho = await z.listAll<J>("/invoices", "invoices", { date_start: inicioFact });
+      const c = facturasBorradas(await facturasGuardadas(db, inicioFact), enZoho.map((x) => String(x.invoice_id)), inicioFact);
+      if (c.sospechoso) avisos.push("Conciliación de facturas: faltan demasiadas facturas en Zoho; no se borró nada");
+      for (let i = 0; i < c.borradas.length; i += 100) {
+        await ok(db.from("com_compras_factura").delete().in("zoho_invoice_id", c.borradas.slice(i, i + 100).map((b) => b.zoho_invoice_id)));
+      }
+      borradas = c.borradas.length;
+      for (let l = inicioFact; l <= lunesDe(hoyCdmx(ahora)); l = sumarDias(l, 7)) fechas.push(l);
+    } catch (e) {
+      avisos.push(`Conciliación de facturas: ${String((e as Error)?.message ?? e)}`);
+    }
+  }
+  const semanas = semanasTocadas(fechas, inicioFact);
   for (const lunes of semanas) {
     const fs = await ok(db.from("com_compras_factura").select("zoho_invoice_id,fecha,cliente,estado,total,por_categoria_ci,zoho_modificado")
       .gte("fecha", lunes).lte("fecha", sumarDias(lunes, 6))) as FilaFactura[];
@@ -130,7 +170,7 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora: Date
   // Una fase que no pudo avanzar nada (scope, token, documento que siempre falla) marca la corrida como fallida: entra al aviso de racha.
   if (faseSinAvance(ocs) || faseSinAvance(facts)) throw new Error(avisos.join(" · "));
   return {
-    ocs: ocs.filas.length, recepciones: nRec, facturas: facts.filas.length, omitidos: ocs.omitidos.length + facts.omitidos.length,
+    ocs: ocs.filas.length, recepciones: nRec, facturas: facts.filas.length, borradas, omitidos: ocs.omitidos.length + facts.omitidos.length,
     semanas, pendientes: ocs.pendientes || facts.pendientes, avisos,
   };
 }

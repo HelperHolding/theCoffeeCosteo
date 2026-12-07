@@ -84,7 +84,39 @@ export const facturaDesdeDetalle = (inv: J): FilaFactura => ({
   zoho_modificado: s(inv.last_modified_time),
 });
 
-export type VentaSemana = { semana: string; venta_total_ci: number; facturas: number; por_categoria_ci: PorCategoria };
+/**
+ * Facturas guardadas desde `desde` que ya no están en Zoho (borradas): la lectura incremental nunca las ve.
+ * Por seguridad no borra nada si Zoho no regresó facturas o si faltaría más de la quinta parte de lo guardado.
+ */
+export function facturasBorradas(guardadas: { zoho_invoice_id: string; fecha: string }[], enZoho: string[], desde: string):
+  { borradas: { zoho_invoice_id: string; fecha: string }[]; sospechoso: boolean } {
+  const periodo = guardadas.filter((f) => f.fecha >= desde);
+  const ids = new Set(enZoho.map(String));
+  const borradas = periodo.filter((f) => !ids.has(String(f.zoho_invoice_id)));
+  if (borradas.length === 0) return { borradas, sospechoso: false };
+  if (ids.size === 0 || borradas.length > periodo.length / 5) return { borradas: [], sospechoso: true };
+  return { borradas, sospechoso: false };
+}
+
+/** Semanas guardadas (desde `desde`) calculadas antes del último cambio de la configuración: su exclusión de clientes puede ser vieja. */
+export function semanasConConfigVieja(semanas: { semana: string; calculado_at: string }[], configCambio: string | null, desde: string): string[] {
+  if (!configCambio) return [];
+  const t = Date.parse(configCambio);
+  return semanas.filter((s) => s.semana >= desde && Date.parse(s.calculado_at) < t).map((s) => s.semana).sort();
+}
+
+/**
+ * La conciliación lista todas las facturas del periodo en Zoho (unas 12 llamadas) y recalcula todas las semanas:
+ * una vez al día (la corrida de las 3 a. m. CDMX) o al forzar la sincronización.
+ */
+export function tocaConciliar(ahora: Date, forzar: boolean): boolean {
+  if (forzar) return true;
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Mexico_City", hour: "numeric", minute: "numeric", hourCycle: "h23" })
+    .formatToParts(ahora).map((x) => [x.type, x.value]));
+  return Number(p.hour) === 3 && Number(p.minute) < 15;
+}
+
+export type VentaSemana ={ semana: string; venta_total_ci: number; facturas: number; por_categoria_ci: PorCategoria };
 export function ventaSemana(fs: FilaFactura[], lunes: string, excluir: string[]): VentaSemana {
   const fin = finSemana(lunes);
   const v = fs.filter((f) => f.estado !== "void" && f.estado !== "draft" && !en(excluir, f.cliente) && enRango(f.fecha, lunes, fin));
