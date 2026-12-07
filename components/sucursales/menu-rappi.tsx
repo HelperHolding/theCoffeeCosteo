@@ -544,15 +544,17 @@ export function MenuRappiNacional() {
                 : ''
             }.`}
           />
-          <div className="grid gap-6 xl:grid-cols-12">
-            <div className="xl:col-span-7">
-              <TopSucursales d={d} />
+          {/* Un renglón por canal: Rappi y Rappi Turbo son tiendas y catálogos distintos, nunca se suman. */}
+          {(['normal', 'turbo'] as const).map((canal) => (
+            <div key={canal} className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+              <div className="xl:col-span-7">
+                <TopSucursales filas={d.porCanal[canal]} canal={canal} primera={d.lectura.primera} />
+              </div>
+              <div className="xl:col-span-5">
+                <EnVarias filas={d.enVarias[canal]} canal={canal} />
+              </div>
             </div>
-            <div className="grid content-start gap-6 xl:col-span-5">
-              <EnVarias filas={d.enVarias.normal} canal="normal" />
-              <EnVarias filas={d.enVarias.turbo} canal="turbo" />
-            </div>
-          </div>
+          ))}
           <ListaRevisar
             items={d.revisar}
             primera={d.lectura.primera}
@@ -573,18 +575,28 @@ export function MenuRappiNacional() {
 }
 
 /** Las sucursales con más productos apagados: barra por la parte del menú apagada, a la misma escala. */
-function TopSucursales({ d }: { d: RespuestaMenuNacional }) {
+/** Las sucursales con más apagados en UN canal: solo su tienda de ese canal, sin sumar la otra. */
+function TopSucursales({
+  filas: todasLasFilas,
+  canal,
+  primera,
+}: {
+  filas: RespuestaMenuNacional['porCanal'][CanalServicio];
+  canal: CanalServicio;
+  primera: string | null;
+}) {
   const [todas, setTodas] = useState(false);
-  const filas = d.sucursales.filter((s) => s.conteo.apagados > 0 || s.conteo.toppingsApagados > 0);
+  const nombreCanal = canal === 'turbo' ? 'Rappi Turbo' : 'Rappi';
+  const filas = todasLasFilas.filter((s) => s.conteo.apagados > 0 || s.conteo.toppingsApagados > 0);
   const vista = todas ? filas : filas.slice(0, 10);
   const max = Math.max(0.01, ...filas.map((s) => s.parte ?? 0));
   return (
     <Tarjeta
-      titulo="Sucursales con más productos apagados"
-      descripcion="La barra es la parte de su menú apagada; cada sucursal abre su menú."
+      titulo={`Sucursales con más productos apagados en ${nombreCanal}`}
+      descripcion={`Solo su tienda de ${nombreCanal}. La barra es la parte de ese menú apagada; cada sucursal abre su menú.`}
     >
       {filas.length === 0 ? (
-        <Vacio titulo="Ninguna sucursal tiene productos apagados" />
+        <Vacio titulo={`Ninguna tienda de ${nombreCanal} tiene productos apagados`} />
       ) : (
         <>
           <ol className="divide-y divide-line">
@@ -606,7 +618,7 @@ function TopSucursales({ d }: { d: RespuestaMenuNacional }) {
                     {s.ciudad}
                     {s.conteo.toppingsApagados ? ` · ${numero(s.conteo.toppingsApagados)} toppings` : ''}
                     {s.masAntiguo?.horas != null
-                      ? ` · el más antiguo ${tiempoTexto(s.masAntiguo, d.lectura.primera)}`
+                      ? ` · el más antiguo ${tiempoTexto(s.masAntiguo, primera)}`
                       : ''}
                   </span>
                 </span>
@@ -670,7 +682,7 @@ function EnVarias({ filas, canal }: { filas: FilaEnVarias[]; canal: CanalServici
           <Vacio titulo={`Ningún producto de ${nombre} está apagado en dos o más sucursales`} />
         </div>
       ) : (
-        <ul className="relative mt-3 max-h-[17rem] divide-y divide-line overflow-auto border-t border-line">
+        <ul className="relative mt-3 max-h-[36rem] divide-y divide-line overflow-auto border-t border-line">
           {filas.map((x) => (
             <li key={x.nombre_norm} className="px-5 py-2.5">
               <details>

@@ -425,6 +425,8 @@ export interface RespuestaMenuNacional {
   lectura: LecturaMenu;
   totales: ConteoMenu;
   sucursales: FilaSucursalMenu[];
+  /** Cada sucursal con solo su tienda de ese canal (sin sumar Rappi y Turbo); solo las que tienen tienda en él. */
+  porCanal: Record<CanalServicio, FilaSucursalMenu[]>;
   /** Por canal: Rappi (normal) y Rappi Turbo son catálogos distintos de tiendas distintas. */
   enVarias: Record<CanalServicio, FilaEnVarias[]>;
   revisar: (ItemRevisar & { companyId: number; sucursal: string })[];
@@ -442,21 +444,31 @@ export function construirMenuNacional(
   const primera = rpc.primera_lectura;
   const conteo = new Map<number, ConteoMenu>();
   const de = (companyId: number) => conteo.get(companyId) ?? conteo.set(companyId, vacio()).get(companyId)!;
+  // Lo mismo por canal (`canal|companyId`): la tienda Rappi y la Turbo de una sucursal, cada una por su lado.
+  const conteoCanal = new Map<string, { canal: CanalServicio; companyId: number; c: ConteoMenu }>();
+  const deCanal = (canal: CanalServicio, companyId: number) => {
+    const k = `${canal}|${companyId}`;
+    const x = conteoCanal.get(k) ?? { canal, companyId, c: vacio() };
+    conteoCanal.set(k, x);
+    return x.c;
+  };
   for (const x of rpc.por_tienda) {
     const t = tienda.get(x.tienda);
     if (!t || !suc.has(t.company_id)) continue;
-    const c = de(t.company_id);
-    c.productos += Number(x.productos);
-    c.apagados += Number(x.apagados);
-    c.toppings += Number(x.toppings);
-    c.toppingsApagados += Number(x.toppings_apagados);
-    c.noSePuedenPedir += Number(x.sin_opcion);
-    c.sinFoto += Number(x.sin_foto);
-    c.sinDescripcion += Number(x.sin_descripcion);
+    for (const c of [de(t.company_id), deCanal(t.canal, t.company_id)]) {
+      c.productos += Number(x.productos);
+      c.apagados += Number(x.apagados);
+      c.toppings += Number(x.toppings);
+      c.toppingsApagados += Number(x.toppings_apagados);
+      c.noSePuedenPedir += Number(x.sin_opcion);
+      c.sinFoto += Number(x.sin_foto);
+      c.sinDescripcion += Number(x.sin_descripcion);
+    }
   }
 
   const revisar: RespuestaMenuNacional['revisar'] = [];
   const antiguo = new Map<number, { horas: number | null; previo: boolean }>();
+  const antiguoCanal = new Map<string, { horas: number | null; previo: boolean }>();
   // Por canal y nombre: el mismo producto en Rappi y en Turbo son dos artículos distintos.
   const porNombre = new Map<
     string,
@@ -474,10 +486,17 @@ export function construirMenuNacional(
     if (!t || !s) continue;
     const tm = tiempoDe(a.desde, primera, ahora);
     const viejo = tm.horas !== null && tm.horas >= HORAS_REVISAR;
-    if (viejo) de(t.company_id).revisar++;
+    if (viejo) {
+      de(t.company_id).revisar++;
+      deCanal(t.canal, t.company_id).revisar++;
+    }
     const previo = antiguo.get(t.company_id);
     if (!previo || (tm.horas ?? -1) > (previo.horas ?? -1))
       antiguo.set(t.company_id, { horas: tm.horas, previo: tm.previo });
+    const kc = `${t.canal}|${t.company_id}`;
+    const previoCanal = antiguoCanal.get(kc);
+    if (!previoCanal || (tm.horas ?? -1) > (previoCanal.horas ?? -1))
+      antiguoCanal.set(kc, { horas: tm.horas, previo: tm.previo });
     if (viejo)
       revisar.push({
         companyId: s.companyId,
@@ -556,19 +575,23 @@ export function construirMenuNacional(
   for (const lista of Object.values(enVarias))
     lista.sort((a, b) => b.sucursales.length - a.sucursales.length || a.nombre.localeCompare(b.nombre));
 
+  const ordenFilas = (a: FilaSucursalMenu, b: FilaSucursalMenu) =>
+    b.conteo.apagados - a.conteo.apagados ||
+    (b.parte ?? 0) - (a.parte ?? 0) ||
+    a.nombre.localeCompare(b.nombre);
+  const fila = (companyId: number, c: ConteoMenu, masAntiguo: FilaSucursalMenu['masAntiguo']) => ({
+    ...suc.get(companyId)!,
+    conteo: c,
+    parte: c.productos ? c.apagados / c.productos : null,
+    masAntiguo,
+  });
   const filas: FilaSucursalMenu[] = [...conteo.entries()]
-    .map(([companyId, c]) => ({
-      ...suc.get(companyId)!,
-      conteo: c,
-      parte: c.productos ? c.apagados / c.productos : null,
-      masAntiguo: antiguo.get(companyId) ?? null,
-    }))
-    .sort(
-      (a, b) =>
-        b.conteo.apagados - a.conteo.apagados ||
-        (b.parte ?? 0) - (a.parte ?? 0) ||
-        a.nombre.localeCompare(b.nombre),
-    );
+    .map(([companyId, c]) => fila(companyId, c, antiguo.get(companyId) ?? null))
+    .sort(ordenFilas);
+  const porCanal: Record<CanalServicio, FilaSucursalMenu[]> = { normal: [], turbo: [] };
+  for (const [k, x] of conteoCanal)
+    porCanal[x.canal].push(fila(x.companyId, x.c, antiguoCanal.get(k) ?? null));
+  for (const lista of Object.values(porCanal)) lista.sort(ordenFilas);
   const conFila = new Set(filas.map((f) => f.companyId));
   return {
     lectura: lecturaDe(
@@ -582,6 +605,7 @@ export function construirMenuNacional(
     ),
     totales: sumarConteos(filas.map((f) => f.conteo)),
     sucursales: filas,
+    porCanal,
     enVarias,
     revisar: revisar.sort(
       (a, b) =>

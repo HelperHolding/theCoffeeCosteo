@@ -266,6 +266,24 @@ describe('Menú de Rappi en el Tablero de México', () => {
     });
   });
 
+  it('el top por canal cuenta solo la tienda de ese canal, sin sumar Rappi y Turbo', () => {
+    const m = construirMenuNacional(rpc, sucursales, AHORA);
+    expect(m.porCanal.normal.map((s) => [s.nombre, s.conteo.apagados, s.conteo.productos])).toEqual([
+      ['Essentia', 14, 80],
+      ['Namóra', 2, 70],
+    ]);
+    expect(
+      m.porCanal.turbo.map((s) => [
+        s.nombre,
+        s.conteo.apagados,
+        s.conteo.productos,
+        s.conteo.noSePuedenPedir,
+      ]),
+    ).toEqual([['Essentia', 13, 78, 1]]);
+    // El total de siempre sigue sumando las dos tiendas.
+    expect(m.sucursales.find((s) => s.companyId === 514)?.conteo.apagados).toBe(27);
+  });
+
   it('Rappi y Rappi Turbo van en listas aparte, cada una contra las tiendas de su canal', () => {
     // El mismo Brownie, apagado también en la Turbo de Essentia y en una Turbo de Namóra (T2).
     const conTurbo: RpcMenuNacional = {
