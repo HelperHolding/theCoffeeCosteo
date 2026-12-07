@@ -8,7 +8,7 @@ import {
   leerTodoCom,
   ultimaProyeccion,
 } from '@/lib/comercializadora/consultas';
-import { enCamino, FILTRO_POR_RECIBIR, FILTRO_QUE_PEDIR, leadTimePorSku, llegadaEnCamino } from '@/lib/comercializadora/quepedir';
+import { enCamino, FILTRO_QUE_PEDIR, leadTimePorSku, llegadaEnCamino, ocsPorCerrar } from '@/lib/comercializadora/quepedir';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 import { marcaValida, opcionesMarca } from '@/lib/comercializadora/marca';
@@ -58,7 +58,7 @@ export default async function QuePedirPagina({
     leerTodoCom<LineaOcZoho & { zoho_po_id: string }>(
       db,
       'com_zoho_oc_lineas',
-      'zoho_po_id,sku,status,cantidad,cantidad_recibida,fecha_oc,fecha_entrega',
+      'zoho_po_id,po_number,sku,status,cantidad,cantidad_recibida,fecha_oc,fecha_entrega',
       'zoho_po_id',
       (q) => q.order('sku'),
     ),
@@ -76,13 +76,13 @@ export default async function QuePedirPagina({
           minmax,
           compras,
           camino: enCamino(lineas, FILTRO_QUE_PEDIR),
-          // Estado "En camino" (2026-12-07): también las OCs facturadas que no han llegado (p. ej. MP-OPE-039).
-          porRecibir: enCamino(lineas, FILTRO_POR_RECIBIR),
+          // OCs facturadas por completo que siguen abiertas en Zoho: no son en camino, se avisan aparte (2026-12-07).
+          porCerrar: ocsPorCerrar(lineas),
           llegadas: llegadaEnCamino(
             lineas,
             leadTimePorSku(catalogo, leadTimes, Number(config.data?.config?.compra?.lt_default) || 7),
             hoy,
-            FILTRO_POR_RECIBIR,
+            FILTRO_QUE_PEDIR,
           ),
           yulius: config.data?.config?.inv?.yulius !== false,
           resumen: proy.resumen,

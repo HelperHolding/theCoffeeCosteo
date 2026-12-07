@@ -7,10 +7,12 @@ vi.mock('next/link', () => ({
 import { QuePedir } from '../../components/comercializadora/que-pedir';
 import {
   filasQuePedir,
+  ocsPorCerrar,
   ordenQuePedir,
   proveedoresQuePedir,
   type DatosQuePedir,
 } from '../../lib/comercializadora/quepedir';
+import { opcionesMarca } from '../../lib/comercializadora/marca';
 
 // Caso real (2026-12-07): los stickers de basura salen en Inventario (con su OC en camino) pero no en Qué pedir,
 // porque la simulación ya cuenta lo en camino, no proyecta compra y el filtro "Solo lo que hay que pedir" los ocultaba.
@@ -98,41 +100,101 @@ describe('Qué pedir: lo que ya viene en camino', () => {
     expect(within(detalle).queryByText('Vasos')).not.toBeInTheDocument();
   });
 
-  // Caso real en producción (2026-12-07): MP-OPE-039 Sticker Basura. Contable 46 y físico 0 porque la OC COM-OC-01486
-  // (50 pzas) ya está facturada ("billed") pero no ha llegado. Qué pedir deja las facturadas fuera de lo en camino
-  // (ya cuentan en el contable), la compra proyectada cae a ~2 meses y la fila quedaba oculta.
-  const real = {
+  // Producción, 2026-12-07 (después de #251): OCs de Zoho facturadas por completo ("billed") que nunca se cerraron y
+  // cuya recepción no se registró. Su pendiente real (pedido − facturado) es 0: ya están en el contable. No deben
+  // marcar "En camino" ni dejar el renglón a la vista; se avisan aparte como órdenes por cerrar en Zoho.
+  // Casos: DOD-ABA-001 azúcar (Dodo, 6 pzas, OC de octubre) y MP-OPE-039 Sticker Basura (COM-OC-01486, 50 pzas).
+  const viejas = {
     ...datos,
     catalogo: [
+      { ...art('DOD-ABA-001', 'Azúcar', 6, 'v2'), zoho_stock_fisico: 6 },
       { ...art('MP-OPE-039', 'Sticker Basura', 46, 'v2'), zoho_stock_fisico: 0 },
       art('CAFE', 'Café molido', 10, 'v1'),
     ],
     minmax: [
+      { sku: 'DOD-ABA-001', venta_diaria: 0 },
       { sku: 'MP-OPE-039', venta_diaria: 0.27, lead_time: 14 },
       { sku: 'CAFE', venta_diaria: 2 },
     ],
-    compras: [
-      { sku: 'CAFE', fecha_oc: HOY, cantidad: 20, monto: 1000 },
-      { sku: 'MP-OPE-039', fecha_oc: '2027-02-05', cantidad: 50, monto: 100 },
-    ],
+    compras: [{ sku: 'CAFE', fecha_oc: HOY, cantidad: 20, monto: 1000 }],
     camino: {},
-    porRecibir: { 'MP-OPE-039': 50 },
-    llegadas: { 'MP-OPE-039': { fecha: '2026-12-15', estimada: true, atrasada: false, mas: 0 } },
+    llegadas: {},
+    porCerrar: [
+      { po_number: 'DOD-OC-00031', sku: 'DOD-ABA-001', pendiente: 6, fecha_oc: '2026-10-01' },
+      { po_number: 'COM-OC-01486', sku: 'MP-OPE-039', pendiente: 50, fecha_oc: '2026-11-20' },
+    ],
   } as unknown as DatosQuePedir;
 
-  it('una OC facturada que no ha llegado también deja el insumo En camino (sin sumarlo a lo en camino)', () => {
-    const f = filasQuePedir(real, 7, HOY).find((x) => x.sku === 'MP-OPE-039')!;
-    expect(f.estado).toBe('en-camino');
-    expect(f.camino).toBe(0);
-    expect(f.porRecibir).toBe(50);
+  it('una OC facturada por completo no pone "En camino": la fila queda en "No"', () => {
+    const f = Object.fromEntries(filasQuePedir(viejas, 7, HOY).map((x) => [x.sku, x]));
+    expect(f['DOD-ABA-001'].estado).toBe('ok');
+    expect(f['MP-OPE-039'].estado).toBe('ok');
   });
 
-  it('Sticker Basura sale en Qué pedir con "50 en camino" y aclara que ya están facturadas', () => {
-    render(<QuePedir datos={real} hoy={HOY} edadHoras={2} avisos={[]} />);
-    const fila = screen.getByText('Sticker Basura').closest('tr')!;
-    expect(within(fila).getByText('En camino', { selector: 'span' })).toBeInTheDocument();
-    expect(fila).toHaveTextContent('50 en camino');
-    expect(fila).toHaveTextContent('ya facturadas');
-    expect(fila).toHaveTextContent('llega 15 dic (estimada)');
+  it('con "Solo lo que hay que pedir" no salen, y un aviso aparte lista las órdenes por cerrar en Zoho', async () => {
+    render(<QuePedir datos={viejas} hoy={HOY} edadHoras={2} avisos={[]} />);
+    const aviso = screen.getByRole('status', { name: /por cerrar en Zoho/ });
+    // Solo salen dentro del aviso, no como renglones de la tabla.
+    for (const t of ['Azúcar', 'Sticker Basura'])
+      expect(screen.getAllByText(t).every((e) => aviso.contains(e))).toBe(true);
+    expect(aviso).toHaveTextContent('2 órdenes facturadas');
+    await userEvent.click(within(aviso).getByText(/Ver órdenes/));
+    expect(aviso).toHaveTextContent('DOD-OC-00031');
+    expect(aviso).toHaveTextContent('COM-OC-01486');
+    expect(aviso).toHaveTextContent('Sticker Basura');
+  });
+
+  it('el aviso respeta la marca elegida', () => {
+    const conMarca = {
+      ...viejas,
+      catalogo: viejas.catalogo.map((c) => ({
+        ...c,
+        modelo_negocio: c.sku.startsWith('DOD') ? 'Dodo' : 'The Coffee',
+      })),
+    } as unknown as DatosQuePedir;
+    render(
+      <QuePedir
+        datos={conMarca}
+        hoy={HOY}
+        edadHoras={2}
+        avisos={[]}
+        marcas={opcionesMarca(conMarca.catalogo)}
+        marca="dodo"
+      />,
+    );
+    const aviso = screen.getByRole('status', { name: /por cerrar en Zoho/ });
+    expect(aviso).toHaveTextContent('1 orden facturada');
+  });
+
+  it('sin órdenes por cerrar no hay aviso', () => {
+    render(<QuePedir datos={datos} hoy={HOY} edadHoras={2} avisos={[]} />);
+    expect(screen.queryByRole('status', { name: /por cerrar en Zoho/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('ocsPorCerrar', () => {
+  const l = (po: string, sku: string, status: string, cantidad: number, recibida: number) => ({
+    po_number: po,
+    zoho_po_id: po,
+    sku,
+    status,
+    cantidad,
+    cantidad_recibida: recibida,
+    fecha_oc: '2026-10-01',
+  });
+  it('solo las facturadas con recepción pendiente; ni emitidas, ni borradores, ni cerradas, ni el marcador', () => {
+    const r = ocsPorCerrar([
+      l('A', 'X', 'billed', 6, 0),
+      l('B', 'X', 'billed', 10, 10),
+      l('C', 'Y', 'issued', 5, 0),
+      l('D', 'Y', 'draft', 5, 0),
+      l('E', 'Y', 'closed', 5, 0),
+      l('F', '(sin-sku)', 'billed', 5, 0),
+      l('G', 'Z', 'Billed', 3, 1),
+    ]);
+    expect(r).toEqual([
+      { po_number: 'A', sku: 'X', pendiente: 6, fecha_oc: '2026-10-01' },
+      { po_number: 'G', sku: 'Z', pendiente: 2, fecha_oc: '2026-10-01' },
+    ]);
   });
 });

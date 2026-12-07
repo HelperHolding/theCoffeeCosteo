@@ -48,8 +48,6 @@ export interface FiltroCamino {
 }
 /** Lo en camino que usa Qué pedir: sin borradores (pedido del usuario 2026-11-26) y sin facturadas, que ya están en el contable. */
 export const FILTRO_QUE_PEDIR: FiltroCamino = { sinFacturadas: true, sinBorradores: true };
-/** Lo por recibir (estado "En camino" de Qué pedir y columna "En camino" de Inventario): sin borradores, facturadas sí. */
-export const FILTRO_POR_RECIBIR: FiltroCamino = { sinBorradores: true };
 
 function entra(l: LineaOcZoho, f: FiltroCamino): boolean {
   const s = String(l.status ?? '').toLowerCase();
@@ -82,18 +80,45 @@ export function ocsEnCamino(lineas: LineaOcZoho[], filtro: FiltroCamino = {}): R
   );
 }
 
+/** OC facturada por completo en Zoho con recepción sin registrar: hay que cerrarla allá (pendiente real 0). */
+export interface OcPorCerrar {
+  po_number: string;
+  sku: string;
+  /** Lo que Zoho todavía marca por recibir (pedido − recibido); ya está en el contable. */
+  pendiente: number;
+  fecha_oc: string | null;
+}
+
+/**
+ * Órdenes por cerrar en Zoho (pedido del usuario 2026-12-07): líneas de OCs "billed" (facturadas por completo) que
+ * siguen con recepción pendiente. Su pendiente real (pedido − facturado) es 0 y sus piezas ya están en el contable, así
+ * que no cuentan como en camino; solo ensucian Inventario y se avisan aparte. Más viejas primero.
+ */
+export function ocsPorCerrar(lineas: LineaOcZoho[]): OcPorCerrar[] {
+  return lineas
+    .filter((l) => String(l.status ?? '').toLowerCase() === 'billed' && pendienteOc(l) > 0)
+    .map((l) => ({
+      po_number: String(l.po_number ?? l.zoho_po_id ?? ''),
+      sku: l.sku,
+      pendiente: pendienteOc(l),
+      fecha_oc: l.fecha_oc ? String(l.fecha_oc).slice(0, 10) : null,
+    }))
+    .sort(
+      (a, b) =>
+        String(a.fecha_oc ?? '').localeCompare(String(b.fecha_oc ?? '')) ||
+        a.po_number.localeCompare(b.po_number, 'es') ||
+        a.sku.localeCompare(b.sku, 'es'),
+    );
+}
+
 export interface DatosQuePedir {
   catalogo: ArticuloCatalogo[];
   minmax: MinMax[];
   compras: CompraProyectada[];
   camino: Record<string, number>;
-  /**
-   * Pendiente de recibir por SKU de OCs emitidas, facturadas incluidas (FILTRO_POR_RECIBIR, como la columna "En camino"
-   * de Inventario). Solo decide el estado "En camino": las facturadas ya cuentan en el contable y no entran en `camino`.
-   * Opcional: sin él, se usa `camino`.
-   */
-  porRecibir?: Record<string, number>;
-  /** Llegada más próxima de lo por recibir por SKU (llegadaEnCamino); opcional. */
+  /** OCs facturadas por completo que siguen abiertas en Zoho (ocsPorCerrar); opcional, solo para el aviso. */
+  porCerrar?: OcPorCerrar[];
+  /** Llegada más próxima de lo en camino por SKU (llegadaEnCamino); opcional. */
   llegadas?: Record<string, LlegadaCamino>;
   yulius: boolean;
   resumen: ResumenProyeccion;
@@ -101,9 +126,9 @@ export interface DatosQuePedir {
 
 /**
  * Estado de un artículo en Qué pedir (pedido del usuario 2026-12-07): "pedir" si la simulación proyecta compra en el
- * horizonte; "en-camino" si no hay que pedir y hay una OC emitida o facturada pendiente de recibir (la simulación la
- * cuenta y no recompra; una facturada ya está en el contable aunque no haya llegado: caso MP-OPE-039 Sticker Basura,
- * contable 46 y físico 0); "ok" si no hay nada que pedir ni nada por recibir. Lo en camino sigue a la vista con "Solo lo que hay que pedir".
+ * horizonte; "en-camino" si no hay que pedir porque ya viene una OC emitida o parcialmente recibida (lo en camino de
+ * FILTRO_QUE_PEDIR: la simulación lo cuenta y no recompra); "ok" si no hay nada que pedir ni nada en camino. Las OCs
+ * facturadas por completo no cuentan: su pendiente real es 0 aunque Zoho no registre la recepción (ocsPorCerrar). Lo en camino sigue a la vista con "Solo lo que hay que pedir".
  */
 export type EstadoQuePedir = 'pedir' | 'en-camino' | 'ok';
 
@@ -117,8 +142,6 @@ export interface FilaQuePedir {
   /** Físico de Zoho, solo informativo. */
   fisico: number | null;
   camino: number;
-  /** Pendiente de recibir con facturadas incluidas (≥ camino); la diferencia ya está en el contable. */
-  porRecibir: number;
   llegada: LlegadaCamino | null;
   venta: number;
   dias: number | null;
@@ -188,7 +211,6 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
       const a = compra.get(m.sku);
       const costo = n(c?.costo_unitario) > 0 ? Number(c!.costo_unitario) : null;
       const camino = n(d.camino[m.sku]);
-      const porRecibir = Math.max(camino, n(d.porRecibir?.[m.sku]));
       return {
         sku: m.sku,
         nombre: c?.nombre ?? '',
@@ -197,7 +219,6 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
         inventario,
         fisico: fisicoZoho(c),
         camino,
-        porRecibir,
         llegada: d.llegadas?.[m.sku] ?? null,
         venta: v,
         dias: v > 0 ? inventario / v : null,
@@ -205,7 +226,7 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
         kitsAperturas: Math.max(0, n(m.kits_min)),
         costo,
         pedir: !!a,
-        estado: a ? 'pedir' : porRecibir > 0 ? 'en-camino' : 'ok',
+        estado: a ? 'pedir' : camino > 0 ? 'en-camino' : 'ok',
         cant: a?.cant ?? 0,
         monto: a?.monto ?? 0,
         veces: a?.veces ?? 0,
