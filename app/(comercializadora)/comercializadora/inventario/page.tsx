@@ -20,6 +20,7 @@ import { leadTimePorSku, llegadaEnCamino } from '@/lib/comercializadora/quepedir
 import type { LineaOcZoho } from '@/lib/comercializadora/tipos';
 import { claveMarca, esDeMarca, marcasPorSku, marcaValida, opcionesMarca } from '@/lib/comercializadora/marca';
 import { leerMarcaPedida } from '@/lib/comercializadora/marcaServidor';
+import { estatusInicial, PARAM_ESTATUS } from '@/lib/comercializadora/filtroEstatus';
 
 export default async function InventarioPagina({
   searchParams,
@@ -131,6 +132,8 @@ export default async function InventarioPagina({
         marcas={marcas}
         marca={marcaValida(pedida, marcas)}
         marcaDe={marcasPorSku(catalogo)}
+        // Por omisión sin inactivos (2026-12-07); ?estatus= recuerda otra elección.
+        estatus={estatusInicial((await searchParams)[PARAM_ESTATUS])}
         viejos={catalogo.filter((c) => tresPlViejo(c, hoy)).map((c) => c.sku)}
         ultimoSync={sync.data?.[0]?.fin ?? null}
         hoy={hoy}

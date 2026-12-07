@@ -9,10 +9,17 @@ import type { FilaInventarioAperturas } from '@/lib/comercializadora/inventario'
 import { esDeMarca, TODAS, type OpcionMarca } from '@/lib/comercializadora/marca';
 import { DescargarCsv } from './descargar-csv';
 import { Ajuste3pl } from './ajuste-3pl';
-import { FiltroMarca, useMarca } from './filtro-marca';
+import { FiltroMarca, fijarParamUrl, useMarca } from './filtro-marca';
+import {
+  ESTATUS,
+  FALTANTES,
+  PARAM_ESTATUS,
+  pasaEstatus,
+  SIN_INACTIVOS,
+  TODOS,
+} from '@/lib/comercializadora/filtroEstatus';
 
 const POR_PAGINA = 25;
-const ESTATUS = ['Activo', 'Compra Recurrente', 'Prueba', 'Hasta Agotar Existencias', 'Inactivo'];
 
 export function Inventario(p: {
   filas: FilaInventarioAperturas[];
@@ -32,10 +39,12 @@ export function Inventario(p: {
   marca?: string;
   marcaDe?: Record<string, string | null>;
   valorPorMarca?: Record<string, { valor: number; sinCosto: number }>;
+  /** Filtro de estatus con que abre (estatusInicial de ?estatus=); por omisión, todos menos inactivos. */
+  estatus?: string;
 }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
-  const [est, setEst] = useState('');
+  const [est, setEst] = useState(p.estatus ?? SIN_INACTIVOS);
   const [ver, setVer] = useState(POR_PAGINA);
   const [ajuste, setAjuste] = useState(false);
   const [marca, setMarca] = useMarca(p.marca ?? TODAS);
@@ -50,7 +59,7 @@ export function Inventario(p: {
     (f) =>
       (!texto || f.sku.toLowerCase().includes(texto) || f.nombre.toLowerCase().includes(texto)) &&
       (!cat || f.categoria === cat) &&
-      (!est || (est === 'faltantes' ? f.inventario != null && f.inventario <= 0 : f.estatus === est)),
+      pasaEstatus(f, est),
   );
   const minutos = p.ultimoSync
     ? Math.round((new Date(p.hoy + 'T12:00:00Z').getTime() - new Date(p.ultimoSync).getTime()) / 60000)
@@ -126,16 +135,21 @@ export function Inventario(p: {
         <select
           aria-label="Estatus"
           value={est}
-          onChange={(e) => setEst(e.target.value)}
+          onChange={(e) => {
+            setEst(e.target.value);
+            setVer(POR_PAGINA);
+            fijarParamUrl(PARAM_ESTATUS, e.target.value, SIN_INACTIVOS);
+          }}
           className={`${claseCampo} max-w-xs`}
         >
-          <option value="">Todos los estatus</option>
+          <option value={SIN_INACTIVOS}>Todos menos inactivos</option>
+          <option value={TODOS}>Todos los estatus</option>
           {ESTATUS.map((e) => (
             <option key={e} value={e}>
               {e}
             </option>
           ))}
-          <option value="faltantes">Solo faltantes</option>
+          <option value={FALTANTES}>Solo faltantes</option>
         </select>
         {p.editable ? (
           <button
