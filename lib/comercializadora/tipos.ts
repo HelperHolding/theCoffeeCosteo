@@ -14,6 +14,8 @@ export interface ArticuloCatalogo {
   zoho_estatus?: string | null;
   /** Lead time de Zoho en días (para estimar la llegada de lo en camino); opcional. */
   zoho_lead_time?: number | null;
+  /** Marca («Modelo de negocio» de Zoho: The Coffee, Dodo…) para el filtro de marca; opcional. */
+  modelo_negocio?: string | null;
 }
 export interface CompraProyectada {
   sku: string;

@@ -6,8 +6,10 @@ import { claseCampo } from '@/lib/crm/formato';
 import { numero, pesos } from '@/lib/comercializadora/formato';
 import { fechaCorta } from '@/lib/comercializadora/fechas';
 import type { FilaInventarioAperturas } from '@/lib/comercializadora/inventario';
+import { esDeMarca, TODAS, type OpcionMarca } from '@/lib/comercializadora/marca';
 import { DescargarCsv } from './descargar-csv';
 import { Ajuste3pl } from './ajuste-3pl';
+import { FiltroMarca, useMarca } from './filtro-marca';
 
 const POR_PAGINA = 25;
 const ESTATUS = ['Activo', 'Compra Recurrente', 'Prueba', 'Hasta Agotar Existencias', 'Inactivo'];
@@ -25,17 +27,26 @@ export function Inventario(p: {
   saldos3pl: Record<string, number | null>;
   /** Si no se pudieron leer los pedidos, venta/día y cobertura no se muestran y se dice por qué. */
   ventaAviso: string | null;
+  /** Filtro de marca: opciones (opcionesMarca), marca con que abre, marca de cada SKU y valor de inventario por marca. */
+  marcas?: OpcionMarca[];
+  marca?: string;
+  marcaDe?: Record<string, string | null>;
+  valorPorMarca?: Record<string, { valor: number; sinCosto: number }>;
 }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const [est, setEst] = useState('');
   const [ver, setVer] = useState(POR_PAGINA);
   const [ajuste, setAjuste] = useState(false);
+  const [marca, setMarca] = useMarca(p.marca ?? TODAS);
   const texto = q.trim().toLowerCase();
-  const categorias = [...new Set(p.filas.map((f) => f.categoria).filter(Boolean))].sort((a, b) =>
+  // La marca va antes que todo: KPIs, categorías y filas solo cuentan los artículos de la marca elegida.
+  const deMarca = p.filas.filter((f) => esDeMarca(p.marcaDe?.[f.sku], marca));
+  const valor = p.valorPorMarca?.[marca] ?? p.valor;
+  const categorias = [...new Set(deMarca.map((f) => f.categoria).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, 'es'),
   );
-  const visibles = p.filas.filter(
+  const visibles = deMarca.filter(
     (f) =>
       (!texto || f.sku.toLowerCase().includes(texto) || f.nombre.toLowerCase().includes(texto)) &&
       (!cat || f.categoria === cat) &&
@@ -50,16 +61,16 @@ export function Inventario(p: {
       <div className="grid gap-4 sm:grid-cols-2">
         <Kpi
           etiqueta="Valor total de inventario (CEDIS + 3PL)"
-          valor={pesos(p.valor.valor)}
+          valor={pesos(valor.valor)}
           nota={
-            p.valor.sinCosto ? `${p.valor.sinCosto} SKUs con stock pero sin costo no se incluyen` : undefined
+            valor.sinCosto ? `${valor.sinCosto} SKUs con stock pero sin costo no se incluyen` : undefined
           }
           icono={Boxes}
         />
         <Kpi
           etiqueta="Faltantes (inventario ≤ 0)"
           valor={
-            p.filas.filter((f) => f.inventario != null && f.inventario <= 0 && f.estatus !== 'Inactivo')
+            deMarca.filter((f) => f.inventario != null && f.inventario <= 0 && f.estatus !== 'Inactivo')
               .length
           }
           icono={PackageX}
@@ -89,6 +100,15 @@ export function Inventario(p: {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           className={`${claseCampo} max-w-xs`}
+        />
+        <FiltroMarca
+          opciones={p.marcas ?? []}
+          valor={marca}
+          onCambio={(m) => {
+            setMarca(m);
+            setCat('');
+            setVer(POR_PAGINA);
+          }}
         />
         <select
           aria-label="Categoría"

@@ -14,7 +14,9 @@ import {
   type DatosQuePedir,
   type FilaQuePedir,
 } from '@/lib/comercializadora/quepedir';
+import { esDeMarca, marcasPorSku, TODAS, type OpcionMarca } from '@/lib/comercializadora/marca';
 import { AvisosCierre, type AvisoFranja } from './avisos-cierre';
+import { FiltroMarca, useMarca } from './filtro-marca';
 import { DescargarCsv } from './descargar-csv';
 import { FilaPlegable } from './fila-plegable';
 
@@ -26,12 +28,18 @@ export function QuePedir({
   hoy,
   edadHoras,
   avisos,
+  marcas = [],
+  marca: marcaInicial = TODAS,
 }: {
   datos: DatosQuePedir;
   hoy: string;
   edadHoras: number;
   avisos: AvisoFranja[];
+  /** Opciones del filtro de marca (opcionesMarca) y la marca con que abre la página. */
+  marcas?: OpcionMarca[];
+  marca?: string;
 }) {
+  const [marca, setMarca] = useMarca(marcaInicial);
   const [dias, setDias] = useState(7);
   const [vista, setVista] = useState<'sku' | 'proveedor'>('sku');
   const [q, setQ] = useState('');
@@ -39,7 +47,10 @@ export function QuePedir({
   const [soloPedir, setSoloPedir] = useState(true);
   const [ver, setVer] = useState(POR_PAGINA);
 
-  const filas = useMemo(() => filasQuePedir(datos, dias, hoy), [datos, dias, hoy]);
+  const todas = useMemo(() => filasQuePedir(datos, dias, hoy), [datos, dias, hoy]);
+  const marcaDe = useMemo(() => marcasPorSku(datos.catalogo), [datos.catalogo]);
+  // La marca va antes que todo: KPIs, proveedores y grupos solo cuentan los artículos de la marca elegida.
+  const filas = useMemo(() => todas.filter((f) => esDeMarca(marcaDe[f.sku], marca)), [todas, marcaDe, marca]);
   const proveedores = useMemo(
     () =>
       [...new Map(filas.map((f) => [f.vendor, f.vendorNombre])).entries()].sort((a, b) =>
@@ -118,6 +129,15 @@ export function QuePedir({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           className={`${claseCampo} max-w-xs`}
+        />
+        <FiltroMarca
+          opciones={marcas}
+          valor={marca}
+          onCambio={(m) => {
+            setMarca(m);
+            setProv('');
+            setVer(POR_PAGINA);
+          }}
         />
         <select
           aria-label="Proveedor"
