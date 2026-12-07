@@ -71,8 +71,8 @@ Ambos endpoints exigen `x-api-key` igual a `SOPORTE_API_KEY` (mínimo 32 caracte
 2. `SOPORTE_API_KEY`: la genera Claude en un archivo local, sin imprimirla en el chat. Carlos la pone en:
    - **Vercel** → proyecto del portal → Settings → Environment Variables (Production) y redeploy.
    - **n8n** → Credentials → *Header Auth* llamada **«Portal Help Desk»**: Name `x-api-key`, Value = la llave.
-3. **n8n** → Credentials → *SMTP* llamada **«SMTP notificaciones»**: Gmail (`smtp.gmail.com`, puerto 465, SSL), usuario `notificaciones@mx.thecoffee.jp` y la contraseña de aplicación. La captura Carlos.
-4. Importar el flujo `n8n/soporte-thecoffee.json`. Llega **inactivo**; se activa con OK.
+3. **n8n** → Credentials → *SMTP* llamada **«SMTP notificaciones»**: Gmail (`smtp.gmail.com`, puerto 465, SSL), usuario `sucursalespropias@mx.thecoffee.jp` (la cuenta real; `notificaciones@` es su alias «Enviar como», por eso el From sale como notificaciones@) y una contraseña de aplicación de esa cuenta. La captura Carlos. Es la misma cuenta que el SMTP de Supabase Auth (`docs/crm/44-CORREO-AUTENTICACION.md`).
+4. Importar el flujo `n8n/soporte-thecoffee.json`. Llega **inactivo**; se activa con OK. En producción (n8n.thecoffeemexico.com) es el flujo `xz9S5nfW96Z3sr8Y`, creado y activado el 2026-12-07; es aparte del «Help Desk dodo-money» y no comparte cola ni credenciales con él.
    - Si se cambia, se regenera con `node scripts/n8n/generar-soporte.cjs`.
    - No guarda las ejecuciones exitosas, para no dejar copias de los correos.
 5. Alta de Carlos, Sebastián Cervera y Cacho Marín en soporte, y ajustes.
