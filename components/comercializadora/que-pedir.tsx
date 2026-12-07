@@ -6,6 +6,7 @@ import { claseCampo } from '@/lib/crm/formato';
 import { numero, pesos } from '@/lib/comercializadora/formato';
 import { fechaCorta } from '@/lib/comercializadora/fechas';
 import {
+  aLaVista,
   filasQuePedir,
   kpisQuePedir,
   ordenQuePedir,
@@ -48,14 +49,15 @@ export function QuePedir({
   );
   const texto = q.trim().toLowerCase();
   // Como el sitio viejo: KPIs y grupos salen de lo filtrado por proveedor y búsqueda; "solo lo que hay que pedir"
-  // solo oculta filas (y proveedores sin nada que pedir), no cambia los totales del proveedor.
+  // solo oculta filas (y proveedores sin nada que pedir), no cambia los totales del proveedor. Lo que no se pide porque
+  // ya viene en camino sigue a la vista con su estado, después de lo que hay que pedir (pedido del usuario 2026-12-07).
   const base = filas
     .filter((f) => !prov || f.vendor === prov)
     .filter((f) => !texto || f.sku.toLowerCase().includes(texto) || f.nombre.toLowerCase().includes(texto));
   const k = kpisQuePedir(base, dias);
-  const visibles = base.filter((f) => !soloPedir || f.pedir).sort(ordenQuePedir);
+  const visibles = base.filter((f) => !soloPedir || aLaVista(f)).sort(ordenQuePedir);
   const grupos = proveedoresQuePedir(base)
-    .filter((p) => !soloPedir || p.pedir)
+    .filter((p) => !soloPedir || aLaVista(p))
     .sort(ordenQuePedir);
 
   return (
@@ -146,6 +148,7 @@ export function QuePedir({
             ['camino', 'En camino'],
             ['dias', 'Días de inventario'],
             ['leadTime', 'Lead time (días)'],
+            ['estado', 'Estado'],
             ['cant', 'Cantidad'],
             ['monto', 'Monto'],
           ]}
@@ -202,7 +205,7 @@ export function QuePedir({
                   </td>
                   <td className="text-right tabular-nums">{diasLt(f.leadTime, f.leadTime)}</td>
                   <td className="space-x-1">
-                    {f.pedir ? <Pill estado="bajo">Pedir</Pill> : <Pill estado="ok">No</Pill>}
+                    <EstadoFila f={f} />
                     {f.adelanto ? <Pill estado="neutro">Adelanto por cierre</Pill> : null}
                     {f.tarde ? <Pill estado="pierde">Cierre: ya no llega</Pill> : null}
                     {f.adMin ? <Pill estado="neutro">Adelantado por mínimo</Pill> : null}
@@ -225,7 +228,10 @@ export function QuePedir({
                 <th className="text-right">Artículos a pedir</th>
                 <th className="text-right">Disponible (MXN)</th>
                 <th className="text-right">Días (promedio / más corto)</th>
-                <th className="text-right" title="Lead time de los artículos del proveedor (más corto–más largo).">
+                <th
+                  className="text-right"
+                  title="Lead time de los artículos del proveedor (más corto–más largo)."
+                >
                   Lead time
                 </th>
                 <th className="text-right">Monto</th>
@@ -248,6 +254,9 @@ export function QuePedir({
                     <>
                       <td className="text-right tabular-nums">
                         {p.aPedir} de {p.skus.length}
+                        {p.enCamino ? (
+                          <div className="text-xs text-muted-foreground">{numero(p.enCamino)} en camino</div>
+                        ) : null}
                       </td>
                       <td className="text-right tabular-nums">{pesos(p.valor)}</td>
                       <td className="text-right tabular-nums">
@@ -258,10 +267,7 @@ export function QuePedir({
                     </>
                   }
                   detalle={
-                    <LineasProveedor
-                      nombre={p.nombre}
-                      filas={p.skus.filter((f) => f.pedir).sort(ordenQuePedir)}
-                    />
+                    <LineasProveedor nombre={p.nombre} filas={p.skus.filter(aLaVista).sort(ordenQuePedir)} />
                   }
                 />
               ))}
@@ -300,6 +306,7 @@ function LineasProveedor({ nombre, filas }: { nombre: string; filas: FilaQuePedi
                 </th>
                 <th className="text-right">En camino</th>
                 <th className="text-right">Días de inventario</th>
+                <th>Estado</th>
                 <th className="text-right">Cantidad</th>
                 <th className="text-right">Monto</th>
               </tr>
@@ -323,8 +330,11 @@ function LineasProveedor({ nombre, filas }: { nombre: string; filas: FilaQuePedi
                     {f.dias == null ? 'Sin venta' : numero(f.dias)}
                     <KitsAperturas f={f} />
                   </td>
-                  <td className="text-right tabular-nums">{numero(f.cant)}</td>
-                  <td className="text-right tabular-nums">{pesos(f.monto)}</td>
+                  <td>
+                    <EstadoFila f={f} />
+                  </td>
+                  <td className="text-right tabular-nums">{f.pedir ? numero(f.cant) : '—'}</td>
+                  <td className="text-right tabular-nums">{f.pedir ? pesos(f.monto) : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -355,6 +365,41 @@ function KitsAperturas({ f }: { f: FilaQuePedir }) {
 function diasLt(min: number | null, max: number | null): string {
   if (min == null || max == null) return '—';
   return min === max ? `${numero(min)} días` : `${numero(min)}–${numero(max)} días`;
+}
+
+/**
+ * Estado del artículo: "Pedir", "En camino" (no se pide porque ya viene una OC: cuántas piezas y cuándo llegan) o "No".
+ * Pedido del usuario 2026-12-07: lo en camino no desaparece de Qué pedir y se distingue de lo que sí hay que pedir.
+ */
+function EstadoFila({ f }: { f: FilaQuePedir }) {
+  if (f.estado === 'pedir') return <Pill estado="bajo">Pedir</Pill>;
+  if (f.estado === 'ok') return <Pill estado="ok">No</Pill>;
+  const llegada = f.llegada
+    ? ` · ${f.llegada.atrasada ? 'atrasada desde' : 'llega'} ${fechaCorta(f.llegada.fecha)}${f.llegada.estimada ? ' (estimada)' : ''}`
+    : '';
+  // Facturadas en Zoho que no han llegado: ya suben el contable (por eso el inventario puede verse alto con físico 0).
+  const facturadas = f.porRecibir - f.camino;
+  return (
+    <span className="inline-flex flex-col items-start gap-0.5 align-top">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-2">
+        <Truck size={13} aria-hidden="true" />
+        En camino
+      </span>
+      <span
+        className={`whitespace-nowrap text-xs ${f.llegada?.atrasada ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
+      >
+        {numero(f.porRecibir)} en camino{llegada}
+      </span>
+      {facturadas > 0 ? (
+        <span
+          className="whitespace-nowrap text-xs text-muted-foreground"
+          title="La OC ya está facturada en Zoho: esas piezas cuentan en el inventario contable aunque todavía no lleguen."
+        >
+          {numero(facturadas)} ya facturadas (en el inventario)
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 /** Debajo de "En camino": cuándo llega lo más próximo (pedido del usuario 2026-11-25). */

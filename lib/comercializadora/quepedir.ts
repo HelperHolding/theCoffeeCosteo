@@ -48,6 +48,8 @@ export interface FiltroCamino {
 }
 /** Lo en camino que usa Qué pedir: sin borradores (pedido del usuario 2026-11-26) y sin facturadas, que ya están en el contable. */
 export const FILTRO_QUE_PEDIR: FiltroCamino = { sinFacturadas: true, sinBorradores: true };
+/** Lo por recibir (estado "En camino" de Qué pedir y columna "En camino" de Inventario): sin borradores, facturadas sí. */
+export const FILTRO_POR_RECIBIR: FiltroCamino = { sinBorradores: true };
 
 function entra(l: LineaOcZoho, f: FiltroCamino): boolean {
   const s = String(l.status ?? '').toLowerCase();
@@ -85,11 +87,25 @@ export interface DatosQuePedir {
   minmax: MinMax[];
   compras: CompraProyectada[];
   camino: Record<string, number>;
-  /** Llegada más próxima de lo en camino por SKU (llegadaEnCamino); opcional. */
+  /**
+   * Pendiente de recibir por SKU de OCs emitidas, facturadas incluidas (FILTRO_POR_RECIBIR, como la columna "En camino"
+   * de Inventario). Solo decide el estado "En camino": las facturadas ya cuentan en el contable y no entran en `camino`.
+   * Opcional: sin él, se usa `camino`.
+   */
+  porRecibir?: Record<string, number>;
+  /** Llegada más próxima de lo por recibir por SKU (llegadaEnCamino); opcional. */
   llegadas?: Record<string, LlegadaCamino>;
   yulius: boolean;
   resumen: ResumenProyeccion;
 }
+
+/**
+ * Estado de un artículo en Qué pedir (pedido del usuario 2026-12-07): "pedir" si la simulación proyecta compra en el
+ * horizonte; "en-camino" si no hay que pedir y hay una OC emitida o facturada pendiente de recibir (la simulación la
+ * cuenta y no recompra; una facturada ya está en el contable aunque no haya llegado: caso MP-OPE-039 Sticker Basura,
+ * contable 46 y físico 0); "ok" si no hay nada que pedir ni nada por recibir. Lo en camino sigue a la vista con "Solo lo que hay que pedir".
+ */
+export type EstadoQuePedir = 'pedir' | 'en-camino' | 'ok';
 
 export interface FilaQuePedir {
   sku: string;
@@ -101,6 +117,8 @@ export interface FilaQuePedir {
   /** Físico de Zoho, solo informativo. */
   fisico: number | null;
   camino: number;
+  /** Pendiente de recibir con facturadas incluidas (≥ camino); la diferencia ya está en el contable. */
+  porRecibir: number;
   llegada: LlegadaCamino | null;
   venta: number;
   dias: number | null;
@@ -110,6 +128,7 @@ export interface FilaQuePedir {
   kitsAperturas: number;
   costo: number | null;
   pedir: boolean;
+  estado: EstadoQuePedir;
   cant: number;
   monto: number;
   veces: number;
@@ -160,37 +179,43 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
   const sinCosto = new Set(Array.isArray(d.resumen.sinCosto) ? d.resumen.sinCosto : []);
   const sinProv = new Set(Array.isArray(d.resumen.sinProveedor) ? d.resumen.sinProveedor : []);
   // Lo inactivo en Zoho queda fuera aunque siga en el mín/máx de la última corrida (se ve sin esperar a la de mañana).
-  return d.minmax.filter((m) => !esInactivo(cat.get(m.sku))).map((m) => {
-    const c = cat.get(m.sku);
-    const inventario = contable(c) + (d.yulius ? n(c?.saldo_yulius) : 0);
-    const v = n(m.venta_diaria);
-    const a = compra.get(m.sku);
-    const costo = n(c?.costo_unitario) > 0 ? Number(c!.costo_unitario) : null;
-    return {
-      sku: m.sku,
-      nombre: c?.nombre ?? '',
-      vendor: String(c?.zoho_vendor_id || c?.zoho_vendor_name || '(sin proveedor)'),
-      vendorNombre: c?.zoho_vendor_name || '(sin proveedor)',
-      inventario,
-      fisico: fisicoZoho(c),
-      camino: n(d.camino[m.sku]),
-      llegada: d.llegadas?.[m.sku] ?? null,
-      venta: v,
-      dias: v > 0 ? inventario / v : null,
-      leadTime: n(m.lead_time) > 0 ? Number(m.lead_time) : null,
-      kitsAperturas: Math.max(0, n(m.kits_min)),
-      costo,
-      pedir: !!a,
-      cant: a?.cant ?? 0,
-      monto: a?.monto ?? 0,
-      veces: a?.veces ?? 0,
-      adelanto: !!a?.adelanto,
-      tarde: !!a?.tarde,
-      adMin: !!a?.adMin,
-      bajo: !!a?.bajo,
-      nota: sinProv.has(m.sku) ? 'sin proveedor en Zoho' : sinCosto.has(m.sku) ? 'sin costo' : null,
-    };
-  });
+  return d.minmax
+    .filter((m) => !esInactivo(cat.get(m.sku)))
+    .map((m) => {
+      const c = cat.get(m.sku);
+      const inventario = contable(c) + (d.yulius ? n(c?.saldo_yulius) : 0);
+      const v = n(m.venta_diaria);
+      const a = compra.get(m.sku);
+      const costo = n(c?.costo_unitario) > 0 ? Number(c!.costo_unitario) : null;
+      const camino = n(d.camino[m.sku]);
+      const porRecibir = Math.max(camino, n(d.porRecibir?.[m.sku]));
+      return {
+        sku: m.sku,
+        nombre: c?.nombre ?? '',
+        vendor: String(c?.zoho_vendor_id || c?.zoho_vendor_name || '(sin proveedor)'),
+        vendorNombre: c?.zoho_vendor_name || '(sin proveedor)',
+        inventario,
+        fisico: fisicoZoho(c),
+        camino,
+        porRecibir,
+        llegada: d.llegadas?.[m.sku] ?? null,
+        venta: v,
+        dias: v > 0 ? inventario / v : null,
+        leadTime: n(m.lead_time) > 0 ? Number(m.lead_time) : null,
+        kitsAperturas: Math.max(0, n(m.kits_min)),
+        costo,
+        pedir: !!a,
+        estado: a ? 'pedir' : porRecibir > 0 ? 'en-camino' : 'ok',
+        cant: a?.cant ?? 0,
+        monto: a?.monto ?? 0,
+        veces: a?.veces ?? 0,
+        adelanto: !!a?.adelanto,
+        tarde: !!a?.tarde,
+        adMin: !!a?.adMin,
+        bajo: !!a?.bajo,
+        nota: sinProv.has(m.sku) ? 'sin proveedor en Zoho' : sinCosto.has(m.sku) ? 'sin costo' : null,
+      };
+    });
 }
 
 export interface ProveedorQuePedir {
@@ -201,6 +226,8 @@ export interface ProveedorQuePedir {
   ventaValor: number;
   caminoValor: number;
   aPedir: number;
+  /** Artículos sin nada que pedir porque ya vienen en camino. */
+  enCamino: number;
   piezas: number;
   monto: number;
   bajo: boolean;
@@ -210,6 +237,7 @@ export interface ProveedorQuePedir {
   ltMin: number | null;
   ltMax: number | null;
   pedir: boolean;
+  estado: EstadoQuePedir;
 }
 
 /** _qpProveedores: disponible y días en pesos (inventario × costo, venta × costo), solo artículos con costo. */
@@ -224,6 +252,7 @@ export function proveedoresQuePedir(filas: FilaQuePedir[]): ProveedorQuePedir[] 
       ventaValor: 0,
       caminoValor: 0,
       aPedir: 0,
+      enCamino: 0,
       piezas: 0,
       monto: 0,
       bajo: false,
@@ -232,8 +261,10 @@ export function proveedoresQuePedir(filas: FilaQuePedir[]): ProveedorQuePedir[] 
       ltMin: null,
       ltMax: null,
       pedir: false,
+      estado: 'ok',
     };
     p.skus.push(f);
+    if (f.estado === 'en-camino') p.enCamino++;
     if (f.leadTime != null) {
       if (p.ltMin == null || f.leadTime < p.ltMin) p.ltMin = f.leadTime;
       if (p.ltMax == null || f.leadTime > p.ltMax) p.ltMax = f.leadTime;
@@ -255,6 +286,7 @@ export function proveedoresQuePedir(filas: FilaQuePedir[]): ProveedorQuePedir[] 
     ...p,
     dias: p.ventaValor > 0 ? p.valor / p.ventaValor : null,
     pedir: p.aPedir > 0,
+    estado: p.aPedir > 0 ? 'pedir' : p.enCamino > 0 ? 'en-camino' : 'ok',
     diasMin: p.skus.reduce<number | null>(
       (m, f) => (f.dias != null && (m == null || f.dias < m) ? f.dias : m),
       null,
@@ -262,12 +294,24 @@ export function proveedoresQuePedir(filas: FilaQuePedir[]): ProveedorQuePedir[] 
   }));
 }
 
-/** _qpOrden: lo que hay que pedir primero; luego menos días (sin venta = infinito); luego por SKU o nombre. */
-export function ordenQuePedir(
-  a: { pedir: boolean; dias: number | null; sku?: string; nombre?: string },
-  b: { pedir: boolean; dias: number | null; sku?: string; nombre?: string },
-): number {
-  if (a.pedir !== b.pedir) return a.pedir ? -1 : 1;
+/** "Solo lo que hay que pedir": lo que hay que pedir y lo que no se pide porque ya viene en camino. */
+export const aLaVista = (x: { estado: EstadoQuePedir }) => x.estado !== 'ok';
+
+type Ordenable = {
+  pedir: boolean;
+  estado?: EstadoQuePedir;
+  dias: number | null;
+  sku?: string;
+  nombre?: string;
+};
+const rango = (x: Ordenable) => (x.pedir ? 0 : x.estado === 'en-camino' ? 1 : 2);
+
+/**
+ * _qpOrden: lo que hay que pedir primero, luego lo que ya viene en camino; luego menos días (sin venta = infinito);
+ * luego por SKU o nombre.
+ */
+export function ordenQuePedir(a: Ordenable, b: Ordenable): number {
+  if (rango(a) !== rango(b)) return rango(a) - rango(b);
   const da = a.dias ?? Infinity;
   const db = b.dias ?? Infinity;
   return da - db || String(a.sku ?? a.nombre).localeCompare(String(b.sku ?? b.nombre), 'es');
