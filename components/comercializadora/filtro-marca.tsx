@@ -13,13 +13,18 @@ export function useMarca(inicial: string): [string, (m: string) => void] {
   const cambiar = (m: string) => {
     setMarca(m);
     document.cookie = `${COOKIE_MARCA}=${encodeURIComponent(m)}; path=/; max-age=31536000; samesite=lax`;
-    const q = new URLSearchParams(window.location.search);
-    if (m === TODAS) q.delete(PARAM_MARCA);
-    else q.set(PARAM_MARCA, m);
-    const s = q.toString();
-    window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}${window.location.hash}`);
+    fijarParamUrl(PARAM_MARCA, m, TODAS);
   };
   return [marca, cambiar];
+}
+
+/** Deja `?param=valor` en la URL sin recargar (se quita cuando es el valor por omisión). */
+export function fijarParamUrl(param: string, valor: string, porOmision: string) {
+  const q = new URLSearchParams(window.location.search);
+  if (valor === porOmision) q.delete(param);
+  else q.set(param, valor);
+  const s = q.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}${window.location.hash}`);
 }
 
 export function FiltroMarca({
