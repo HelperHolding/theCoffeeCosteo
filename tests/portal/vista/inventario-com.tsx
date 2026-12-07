@@ -1,6 +1,6 @@
 import { Inventario } from '../../../components/comercializadora/inventario';
 import { estatusInicial } from '../../../lib/comercializadora/filtroEstatus';
-import { marcaPedida, marcaValida, opcionesMarca } from '../../../lib/comercializadora/marca';
+import { claveMarca, marcaPedida, marcaValida, opcionesMarca } from '../../../lib/comercializadora/marca';
 
 // ?inventario-com: Inventario de la comercializadora. Por omisión oculta lo inactivo en Zoho (pedido del usuario
 // 2026-12-07); ?estatus=Inactivo abre con los inactivos y ?marca= con una marca.
@@ -35,11 +35,14 @@ const filas = [
   fila('INS-BA-011', 'Cuchara Mezcladora', 'Insumos', 'Inactivo', 0, 0),
   fila('INS-BA-012', 'Cuchara Dosificadora de Helado', 'Insumos', 'Inactivo', 0, 0),
   fila('DOD-UNI-002', 'Gorra Dodo', 'Uniformes', 'Compra Recurrente', 40, 0.5),
+  // Honest People solo tiene inactivos: no sale en el filtro de marca (pedido del usuario 2026-12-07).
+  fila('INS-HEL-010', 'Krocco milk 2 kg', 'Insumos', 'Inactivo', 0, 0),
 ];
+const modeloDe = (sku: string) => (sku.startsWith('DOD') ? 'Dodo' : sku.startsWith('INS-HEL') ? 'Honest People' : 'The Coffee');
 const marcaDe: Record<string, string | null> = Object.fromEntries(
-  filas.map((f) => [f.sku, f.sku.startsWith('DOD') ? 'dodo' : 'the-coffee']),
+  filas.map((f) => [f.sku, claveMarca(modeloDe(f.sku))]),
 );
-const MARCAS = opcionesMarca(filas.map((f) => ({ modelo_negocio: f.sku.startsWith('DOD') ? 'Dodo' : 'The Coffee' })));
+const MARCAS = opcionesMarca(filas.map((f) => ({ modelo_negocio: modeloDe(f.sku), estatus: f.estatus })));
 const sp = new URLSearchParams(window.location.search);
 
 export function VistaInventarioCom() {
