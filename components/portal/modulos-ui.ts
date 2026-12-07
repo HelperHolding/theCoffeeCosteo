@@ -2,6 +2,7 @@ import {
   Activity,
   BarChart3,
   Calculator,
+  LifeBuoy,
   ClipboardCheck,
   ShoppingCart,
   Store,
@@ -76,4 +77,14 @@ export const ESTILO_MODULO: Record<IdModulo, EstiloModulo> = {
     borde: 'border-tira/35',
     tono: 'var(--color-tira)',
   },
+};
+
+/** Help Desk («Ayuda»): no es un módulo de perfil_modulos, lo ven todos; su propio tono. */
+export const ESTILO_SOPORTE: EstiloModulo = {
+  icono: LifeBuoy,
+  texto: 'text-incidencia',
+  marca: 'bg-incidencia',
+  suave: 'bg-incidencia-soft',
+  borde: 'border-incidencia/35',
+  tono: 'var(--color-incidencia)',
 };

@@ -243,3 +243,14 @@ export async function sesionFranquiciatarios(redirigir = true) {
   }
   return a;
 }
+
+/**
+ * Sesión del Help Desk: cualquier usuario autenticado y activo, interno o externo (sin perfil_modulos). `soporte` dice
+ * si además atiende (fila 'soporte' con edición); solo decide qué pantalla ver: la base vuelve a exigirlo.
+ */
+export async function sesionSoporte(redirigir = true) {
+  const s = await sesion(undefined, redirigir, { sinCosteo: true });
+  const a = await accesos(s.db, s.perfil.user_id);
+  const soporte = a.soporte === 'edicion' || a.soporte === 'desarrollador';
+  return { ...s, accesos: a, soporte };
+}

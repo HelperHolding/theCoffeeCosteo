@@ -13,6 +13,7 @@ import { VistaSucursales } from './sucursales';
 import { VistaTableroGuadalajara, VistaTableroMexico } from './tablero-mexico';
 import { VistaBi } from './bi';
 import { VistaFranquiciatarios } from './franquiciatarios';
+import { VistaSoporte_ } from './soporte';
 import { CalculadoraPromociones } from '../../../components/recetas/calculadora-promociones';
 // Americano Grande con los números del Excel de márgenes (comisión sobre precio con IVA).
 const americano = (canal: string, orden: number, precio: number, comision: number, envase: number) => {
@@ -49,6 +50,8 @@ const vistaCrm = VISTAS_CRM[new URLSearchParams(window.location.search).get('vis
 createRoot(document.getElementById('root')!).render(
   vistaCrm ? (
     vistaCrm()
+  ) : new URLSearchParams(window.location.search).has('soporte') ? (
+    <VistaSoporte_ />
   ) : new URLSearchParams(window.location.search).has('franquiciatarios') ? (
     <VistaFranquiciatarios />
   ) : window.location.search.includes('pipeline') ? (
