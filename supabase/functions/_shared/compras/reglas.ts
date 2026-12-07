@@ -85,6 +85,27 @@ export const facturaDesdeDetalle = (inv: J): FilaFactura => ({
 });
 
 /**
+ * Zoho puede tardar en listar un documento recién modificado: cuando aparece, su last_modified_time ya quedó detrás de la marca
+ * y la lectura incremental no lo vería nunca. Por eso cada corrida vuelve a listar desde un margen antes de la marca.
+ */
+export const MARGEN_MARCA_MS = 2 * 60 * 60_000;
+export function marcaConMargen(m: { t: string | null; ids: string[] }): { t: string | null; ids: string[] } {
+  return m.t ? { t: new Date(Date.parse(m.t) - MARGEN_MARCA_MS).toISOString(), ids: [] } : m;
+}
+
+/** De lo que lista Zoho, solo lo que no está guardado o cambió desde que se guardó; del más viejo al más nuevo (la marca avanza en orden). */
+// deno-lint-ignore no-explicit-any
+export function porLeer<T extends Record<string, any>>(lista: T[], guardadas: Map<string, string | null>, idKey = "invoice_id"): T[] {
+  const t = (x: unknown) => Date.parse(String(x ?? "")) || 0;
+  return lista
+    .filter((x) => { const g = guardadas.get(String(x[idKey])); return g == null || t(g) !== t(x.last_modified_time); })
+    .sort((a, b) => t(a.last_modified_time) - t(b.last_modified_time));
+}
+
+/** La marca no retrocede: lo releído por el margen o por la conciliación puede ser anterior a la marca guardada. */
+export const marcaAvanza = (actual: string | null, nueva: string | null) => !!nueva && (!actual || Date.parse(nueva) >= Date.parse(actual));
+
+/**
  * Facturas guardadas desde `desde` que ya no están en Zoho (borradas): la lectura incremental nunca las ve.
  * Por seguridad no borra nada si Zoho no regresó facturas o si faltaría más de la quinta parte de lo guardado.
  */

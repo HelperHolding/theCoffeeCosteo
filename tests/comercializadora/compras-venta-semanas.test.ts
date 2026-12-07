@@ -1,7 +1,34 @@
 // tests/comercializadora/compras-venta-semanas.test.ts
 // Reglas que mantienen al día la venta por semana del tablero de compras (com_compras_venta_semana).
 import { describe, expect, it } from 'vitest';
-import { facturasBorradas, semanasConConfigVieja, tocaConciliar } from '../../supabase/functions/_shared/compras/reglas.ts';
+import {
+  facturasBorradas, marcaAvanza, marcaConMargen, porLeer, semanasConConfigVieja, tocaConciliar,
+} from '../../supabase/functions/_shared/compras/reglas.ts';
+
+describe('marcaConMargen', () => {
+  it('relee desde 2 horas antes de la marca, sin empates pendientes', () => {
+    expect(marcaConMargen({ t: '2026-12-07T15:11:47Z', ids: ['A'] })).toEqual({ t: '2026-12-07T13:11:47.000Z', ids: [] });
+    expect(marcaConMargen({ t: null, ids: [] })).toEqual({ t: null, ids: [] });
+  });
+});
+
+describe('porLeer', () => {
+  const x = (id: string, mod: string) => ({ invoice_id: id, last_modified_time: mod });
+  it('solo lo que falta o cambió, del más viejo al más nuevo; compara la hora aunque venga en otra zona', () => {
+    const guardadas = new Map<string, string | null>([['S1', '2026-12-07T15:11:47+00:00'], ['S3', '2026-12-01T00:00:00+00:00']]);
+    const lista = [x('S3', '2026-12-07T09:30:00-0600'), x('S1', '2026-12-07T09:11:47-0600'), x('S2', '2026-12-07T09:11:40-0600')];
+    expect(porLeer(lista, guardadas).map((y) => y.invoice_id)).toEqual(['S2', 'S3']);
+  });
+});
+
+describe('marcaAvanza', () => {
+  it('la marca guardada no retrocede', () => {
+    expect(marcaAvanza('2026-12-07T15:11:47Z', '2026-12-07T09:11:40-0600')).toBe(false);
+    expect(marcaAvanza('2026-12-07T15:11:47Z', '2026-12-07T09:30:00-0600')).toBe(true);
+    expect(marcaAvanza(null, '2026-12-07T09:30:00-0600')).toBe(true);
+    expect(marcaAvanza('2026-12-07T15:11:47Z', null)).toBe(false);
+  });
+});
 
 const f = (id: string, fecha: string) => ({ zoho_invoice_id: id, fecha });
 

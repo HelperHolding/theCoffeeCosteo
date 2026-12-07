@@ -175,3 +175,21 @@ Deno.test("sincronizar: sin forzar y fuera de las 3 a. m. no concilia ni borra n
   assertEquals(r.borradas, 0);
   assertEquals(t.com_compras_factura.length, 1);
 });
+
+Deno.test("sincronizar: una factura que Zoho listó tarde (modificada antes de la marca) se trae; las guardadas iguales no se releen", async () => {
+  const marca = "2026-12-07T15:11:47Z";
+  const t = tablasBase(
+    [{ ...factura("S1", "2026-12-04", 23696, "SUCURSALES THE COFFEE - GRAN PLAZA"), zoho_modificado: "2026-12-07T15:11:47+00:00" }],
+    [semanaGuardada("2026-11-30", 23696, "2026-12-07T15:22:30Z")],
+  );
+  t.com_compras_sync_estado[0].factura_modificado_hasta = marca;
+  const z = zohoFalso([
+    { id: "S1", fecha: "2026-12-04", total: 23696, mod: "2026-12-07T09:11:47-0600" },
+    { id: "S2", fecha: "2026-12-03", total: 57987, cliente: "SUCURSALES THE COFFEE-OTTAWA", mod: "2026-12-07T09:11:40-0600" },
+  ]);
+  const r = await sincronizar(baseFalsa(t), z, MEDIODIA, false, sinPausa);
+  assertEquals(r.facturas, 1);
+  assertEquals(venta(t, "2026-11-30"), 23696 + 57987);
+  // La marca no retrocede por lo releído.
+  assertEquals(t.com_compras_sync_estado[0].factura_modificado_hasta, marca);
+});
