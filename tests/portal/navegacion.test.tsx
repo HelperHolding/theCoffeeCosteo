@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { Navegacion } from '../../components/portal/navegacion';
 
@@ -24,6 +24,8 @@ it('en Inicio el panel lleva a Inicio y a los módulos visibles, en su orden', (
     'Inicio',
     'Costeo',
     'CRM Franquicias',
+    'Help Desk',
+    'Reportar',
   ]);
   expect(screen.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page');
   ruta.actual = '/costeo';
@@ -62,4 +64,22 @@ it('en el CRM muestra su panel y el acceso a Costeo, sin las pantallas de Costeo
   expect(screen.getByRole('link', { name: 'Panel' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: 'Costeo' })).toHaveAttribute('href', '/costeo');
   expect(screen.queryByRole('link', { name: 'Insumos' })).toBeNull();
+});
+
+it('«Ayuda» (Help Desk) está en todas las secciones, también con solo Franquiciatarios', () => {
+  ruta.actual = '/soporte/14';
+  render(<Navegacion seccion="soporte" visibles={[]} />);
+  expect(screen.getByRole('link', { name: 'Help Desk' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: 'Reportar' })).not.toHaveAttribute('aria-current');
+  cleanup();
+  ruta.actual = '/franquiciatarios/514';
+  render(
+    <Navegacion
+      seccion="franquiciatarios"
+      visibles={['franquiciatarios']}
+      franquicia={{ companyId: 514, nombre: 'Essentia', gestor: false, varias: false }}
+    />,
+  );
+  expect(screen.getByRole('link', { name: 'Help Desk' })).toHaveAttribute('href', '/soporte');
+  ruta.actual = '/costeo';
 });
