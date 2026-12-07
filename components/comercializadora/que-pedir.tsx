@@ -13,6 +13,7 @@ import {
   proveedoresQuePedir,
   type DatosQuePedir,
   type FilaQuePedir,
+  type OcPorCerrar,
 } from '@/lib/comercializadora/quepedir';
 import { esDeMarca, marcasPorSku, TODAS, type OpcionMarca } from '@/lib/comercializadora/marca';
 import { AvisosCierre, type AvisoFranja } from './avisos-cierre';
@@ -49,6 +50,10 @@ export function QuePedir({
 
   const todas = useMemo(() => filasQuePedir(datos, dias, hoy), [datos, dias, hoy]);
   const marcaDe = useMemo(() => marcasPorSku(datos.catalogo), [datos.catalogo]);
+  const nombres = useMemo(
+    () => new Map(datos.catalogo.map((c) => [c.sku, c.nombre ?? ''])),
+    [datos.catalogo],
+  );
   // La marca va antes que todo: KPIs, proveedores y grupos solo cuentan los artículos de la marca elegida.
   const filas = useMemo(() => todas.filter((f) => esDeMarca(marcaDe[f.sku], marca)), [todas, marcaDe, marca]);
   const proveedores = useMemo(
@@ -83,6 +88,10 @@ export function QuePedir({
         </p>
       ) : null}
       <AvisosCierre avisos={avisos} hoy={hoy} />
+      <OrdenesPorCerrar
+        ordenes={(datos.porCerrar ?? []).filter((o) => esDeMarca(marcaDe[o.sku], marca))}
+        nombres={nombres}
+      />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi etiqueta="Artículos a pedir" valor={k.articulos} icono={Package} />
         <Kpi etiqueta="Monto a comprar (sin IVA)" valor={pesos(k.monto)} icono={Wallet} />
@@ -397,8 +406,6 @@ function EstadoFila({ f }: { f: FilaQuePedir }) {
   const llegada = f.llegada
     ? ` · ${f.llegada.atrasada ? 'atrasada desde' : 'llega'} ${fechaCorta(f.llegada.fecha)}${f.llegada.estimada ? ' (estimada)' : ''}`
     : '';
-  // Facturadas en Zoho que no han llegado: ya suben el contable (por eso el inventario puede verse alto con físico 0).
-  const facturadas = f.porRecibir - f.camino;
   return (
     <span className="inline-flex flex-col items-start gap-0.5 align-top">
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-2">
@@ -408,17 +415,57 @@ function EstadoFila({ f }: { f: FilaQuePedir }) {
       <span
         className={`whitespace-nowrap text-xs ${f.llegada?.atrasada ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
       >
-        {numero(f.porRecibir)} en camino{llegada}
+        {numero(f.camino)} en camino{llegada}
       </span>
-      {facturadas > 0 ? (
-        <span
-          className="whitespace-nowrap text-xs text-muted-foreground"
-          title="La OC ya está facturada en Zoho: esas piezas cuentan en el inventario contable aunque todavía no lleguen."
-        >
-          {numero(facturadas)} ya facturadas (en el inventario)
-        </span>
-      ) : null}
     </span>
+  );
+}
+
+/**
+ * Aviso aparte (pedido del usuario 2026-12-07): OCs facturadas por completo en Zoho que nunca se cerraron y siguen con
+ * recepción pendiente. No cuentan como en camino (sus piezas ya están en el contable), pero hay que cerrarlas en Zoho
+ * para que dejen de verse como pendientes en Inventario.
+ */
+function OrdenesPorCerrar({ ordenes, nombres }: { ordenes: OcPorCerrar[]; nombres: Map<string, string> }) {
+  if (!ordenes.length) return null;
+  const folios = new Set(ordenes.map((o) => o.po_number)).size;
+  const titulo = `${folios} ${folios === 1 ? 'orden facturada sigue abierta' : 'órdenes facturadas siguen abiertas'} en Zoho`;
+  return (
+    <div role="status" aria-label="Órdenes por cerrar en Zoho" className="placa px-4 py-3 text-sm">
+      <p className="flex items-center gap-2">
+        <AlertTriangle size={16} aria-hidden="true" className="text-warn" />
+        <span>
+          <span className="font-semibold">{titulo}</span> con recepción sin registrar. Ya están en el
+          inventario, así que no cuentan como en camino: hay que cerrarlas en Zoho.
+        </span>
+      </p>
+      <details className="mt-2">
+        <summary className="cursor-pointer text-muted-foreground">Ver órdenes</summary>
+        <table className="tabla mt-2">
+          <thead>
+            <tr>
+              <th>OC</th>
+              <th>Fecha</th>
+              <th>Artículo</th>
+              <th className="text-right">Sin registrar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ordenes.map((o) => (
+              <tr key={`${o.po_number}|${o.sku}`}>
+                <td>{o.po_number}</td>
+                <td>{o.fecha_oc ? fechaCorta(o.fecha_oc) : '—'}</td>
+                <td>
+                  <div>{nombres.get(o.sku) || o.sku}</div>
+                  <div className="text-xs text-muted-foreground">{o.sku}</div>
+                </td>
+                <td className="text-right tabular-nums">{numero(o.pendiente)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </div>
   );
 }
 

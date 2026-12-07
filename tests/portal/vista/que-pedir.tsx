@@ -4,7 +4,15 @@ import { marcaPedida, marcaValida, opcionesMarca } from '../../../lib/comerciali
 
 // ?que-pedir: Qué pedir de la comercializadora con lo que ya viene en camino (pedido del usuario 2026-12-07).
 // Los stickers de basura no se piden porque ya viene una OC; antes desaparecían con "Solo lo que hay que pedir".
-const art = (sku: string, nombre: string, stock: number, costo: number, vendor: string, prov: string, marca = 'The Coffee') => ({
+const art = (
+  sku: string,
+  nombre: string,
+  stock: number,
+  costo: number,
+  vendor: string,
+  prov: string,
+  marca = 'The Coffee',
+) => ({
   sku,
   nombre,
   zoho_stock: stock,
@@ -25,7 +33,7 @@ const datos = {
     art('ETQ-VAS-12', 'Etiquetas para vaso 12 oz', 2400, 0.3, 'v2', 'Impresos Rápidos'),
     art('JAR-VAI-750', 'Jarabe de vainilla 750 ml', 4, 110, 'v3', 'Sabores MX'),
     art('VAS-16', 'Vaso 16 oz', 9000, 1.2, 'v4', 'Empaques Norte'),
-    // Caso real: OC COM-OC-01486 facturada en Zoho sin llegar; contable 46, físico 0.
+    // Caso real: OC COM-OC-01486 facturada por completo y sin cerrar en Zoho: sale en el aviso, no "En camino".
     { ...art('MP-OPE-039', 'Sticker Basura', 46, 2, 'v2', 'Impresos Rápidos'), zoho_stock_fisico: 0 },
     // Filtro de marca (2026-12-07): insumos de Dodo Pizza y uno de Hush en el mismo catálogo.
     art('DOD-DES-008', 'Papel aluminio pza Dodo', 3, 85, 'v5', 'Distribuidora Pizza', 'Dodo'),
@@ -49,9 +57,11 @@ const datos = {
     { sku: 'DOD-DES-008', fecha_oc: HOY, cantidad: 20, monto: 1700 },
   ],
   camino: { 'STK-BAS-01': 2000, 'JAR-VAI-750': 24, 'ETQ-VAS-12': 1000 },
-  porRecibir: { 'STK-BAS-01': 2000, 'JAR-VAI-750': 24, 'ETQ-VAS-12': 1000, 'MP-OPE-039': 50 },
+  porCerrar: [
+    { po_number: 'DOD-OC-00031', sku: 'MP-OPE-039', pendiente: 6, fecha_oc: '2026-10-01' },
+    { po_number: 'COM-OC-01486', sku: 'MP-OPE-039', pendiente: 50, fecha_oc: '2026-11-20' },
+  ],
   llegadas: {
-    'MP-OPE-039': { fecha: '2026-12-15', estimada: true, atrasada: false, mas: 0 },
     'STK-BAS-01': { fecha: '2026-12-12', estimada: false, atrasada: false, mas: 0 },
     'JAR-VAI-750': { fecha: '2026-12-04', estimada: true, atrasada: true, mas: 0 },
     'ETQ-VAS-12': { fecha: '2026-12-10', estimada: false, atrasada: false, mas: 0 },
@@ -73,7 +83,10 @@ export function VistaQuePedir() {
         edadHoras={3}
         avisos={[]}
         marcas={MARCAS}
-        marca={marcaValida(marcaPedida(new URLSearchParams(window.location.search).get('marca') ?? undefined, undefined), MARCAS)}
+        marca={marcaValida(
+          marcaPedida(new URLSearchParams(window.location.search).get('marca') ?? undefined, undefined),
+          MARCAS,
+        )}
       />
     </main>
   );
