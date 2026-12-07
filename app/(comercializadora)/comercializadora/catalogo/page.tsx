@@ -5,6 +5,8 @@ import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { puedeEditarCom } from '@/lib/portal/modulos';
 import { leerTodoCom } from '@/lib/comercializadora/consultas';
 import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
+import { marcaValida, opcionesMarca } from '@/lib/comercializadora/marca';
+import { leerMarcaPedida } from '@/lib/comercializadora/marcaServidor';
 
 export interface ArticuloCatalogoFila {
   sku: string;
@@ -16,15 +18,21 @@ export interface ArticuloCatalogoFila {
   minimo_compra_pzas: number | null;
   multiplo_compra: number | null;
   dias_seguridad: number | null;
+  /** Marca («Modelo de negocio» de Zoho). */
+  modelo_negocio?: string | null;
 }
 
-export default async function CatalogoPagina() {
+export default async function CatalogoPagina({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { db, accesos } = await sesionComercializadora();
-  const [catalogo, lts, minmax] = await Promise.all([
+  const [catalogo, lts, minmax, pedida] = await Promise.all([
     // Estatus vigente de Zoho (zoho_estatus || estatus): fuera lo inactivo en Zoho aunque el catálogo no lo haya aplicado.
     leerCatalogoVigente<ArticuloCatalogoFila>(
       db,
-      'sku,nombre,estatus,zoho_vendor_name,zoho_lead_time,cantidad_por_apertura,minimo_compra_pzas,multiplo_compra,dias_seguridad',
+      'sku,nombre,estatus,zoho_vendor_name,zoho_lead_time,cantidad_por_apertura,minimo_compra_pzas,multiplo_compra,dias_seguridad,modelo_negocio',
       { sinInactivos: true },
     ),
     leerTodoCom<{ sku: string; dias: number | null }>(db, 'com_lead_times', 'sku,dias', 'sku'),
@@ -35,7 +43,9 @@ export default async function CatalogoPagina() {
       minimo_manual: number | null;
       maximo_manual: number | null;
     }>(db, 'com_minmax', 'sku,minimo_calc,maximo_calc,minimo_manual,maximo_manual', 'sku'),
+    leerMarcaPedida(searchParams),
   ]);
+  const marcas = opcionesMarca(catalogo);
   return (
     <>
       <Encabezado
@@ -52,6 +62,8 @@ export default async function CatalogoPagina() {
         leadTimes={Object.fromEntries(lts.map((l) => [l.sku, l.dias]))}
         minmax={Object.fromEntries(minmax.map((m) => [m.sku, m]))}
         editable={puedeEditarCom(accesos)}
+        marcas={marcas}
+        marca={marcaValida(pedida, marcas)}
       />
     </>
   );

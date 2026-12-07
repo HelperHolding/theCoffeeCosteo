@@ -18,16 +18,22 @@ import { memoMotor, motorPlan } from '@/lib/comercializadora/motor';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 import { leadTimePorSku, llegadaEnCamino } from '@/lib/comercializadora/quepedir';
 import type { LineaOcZoho } from '@/lib/comercializadora/tipos';
+import { claveMarca, esDeMarca, marcasPorSku, marcaValida, opcionesMarca } from '@/lib/comercializadora/marca';
+import { leerMarcaPedida } from '@/lib/comercializadora/marcaServidor';
 
-export default async function InventarioPagina() {
+export default async function InventarioPagina({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { db, accesos } = await sesionComercializadora();
   const hoy = hoyCdmx();
   // Venta/día = lo vendido en 30 días ÷ 30, sin aperturas, con los pedidos que el motor ya tiene en caché (plan 3d).
   const motor = motorPlan(db);
-  const [catalogo, minmax, ventas, lineas, sync, config, aut, kits, leadTimes] = await Promise.all([
+  const [catalogo, minmax, ventas, lineas, sync, config, aut, kits, leadTimes, pedida] = await Promise.all([
     leerCatalogoVigente<ArticuloInventario>(
       db,
-      'sku,nombre,categoria,estatus,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,yulius_actualizado_at,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time',
+      'sku,nombre,categoria,estatus,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,yulius_actualizado_at,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time,modelo_negocio',
     ),
     leerTodoCom<MinMaxInventario>(
       db,
@@ -62,7 +68,16 @@ export default async function InventarioPagina() {
     leerTodoCom<{ sku: string; kit: number | null }>(db, 'com_kit_apertura', 'sku,kit', 'sku'),
     // Lead times para estimar la llegada de lo en camino cuando la OC no trae fecha de entrega.
     leerTodoCom<{ sku: string; dias: number | null }>(db, 'com_lead_times', 'sku,dias', 'sku'),
+    leerMarcaPedida(searchParams),
   ]);
+  const marcas = opcionesMarca(catalogo);
+  // Valor de inventario por marca (y «todas»), para que el KPI siga al filtro sin recargar la página.
+  const valorPorMarca = Object.fromEntries(
+    marcas.map((o) => [
+      o.clave,
+      valorInventario(catalogo.filter((c) => esDeMarca(claveMarca(c.modelo_negocio), o.clave))),
+    ]),
+  );
   const llegadas = llegadaEnCamino(
     lineas,
     leadTimePorSku(catalogo, leadTimes, Number(config.data?.config?.compra?.lt_default) || 7),
@@ -112,6 +127,10 @@ export default async function InventarioPagina() {
         aperturasMes={aperturasMes}
         ventaAviso={m.ok ? null : m.error}
         valor={valorInventario(catalogo)}
+        valorPorMarca={valorPorMarca}
+        marcas={marcas}
+        marca={marcaValida(pedida, marcas)}
+        marcaDe={marcasPorSku(catalogo)}
         viejos={catalogo.filter((c) => tresPlViejo(c, hoy)).map((c) => c.sku)}
         ultimoSync={sync.data?.[0]?.fin ?? null}
         hoy={hoy}

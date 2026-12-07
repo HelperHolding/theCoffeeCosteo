@@ -11,12 +11,18 @@ import {
 import { enCamino, FILTRO_POR_RECIBIR, FILTRO_QUE_PEDIR, leadTimePorSku, llegadaEnCamino } from '@/lib/comercializadora/quepedir';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
+import { marcaValida, opcionesMarca } from '@/lib/comercializadora/marca';
+import { leerMarcaPedida } from '@/lib/comercializadora/marcaServidor';
 import type { ArticuloCatalogo, CompraProyectada, LineaOcZoho, MinMax } from '@/lib/comercializadora/tipos';
 
 const COLUMNAS_CATALOGO =
-  'sku,nombre,estatus,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time';
+  'sku,nombre,estatus,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time,modelo_negocio';
 
-export default async function QuePedirPagina() {
+export default async function QuePedirPagina({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { db } = await sesionComercializadora();
   const hoy = hoyCdmx();
   const proy = await ultimaProyeccion(db);
@@ -37,7 +43,7 @@ export default async function QuePedirPagina() {
       </>
     );
   const calc = proy.resumen.calculado_at!;
-  const [compras, minmax, catalogo, config, lineas, avisos, leadTimes] = await Promise.all([
+  const [compras, minmax, catalogo, config, lineas, avisos, leadTimes, pedida] = await Promise.all([
     leerTodoCom<CompraProyectada>(
       db,
       'com_pago_proyectado',
@@ -58,7 +64,9 @@ export default async function QuePedirPagina() {
     ),
     cierresVigentes(db, hoy, proy.resumen),
     leerTodoCom<{ sku: string; dias: number | null }>(db, 'com_lead_times', 'sku,dias', 'sku'),
+    leerMarcaPedida(searchParams),
   ]);
+  const marcas = opcionesMarca(catalogo);
   return (
     <>
       {encabezado}
@@ -82,6 +90,8 @@ export default async function QuePedirPagina() {
         hoy={hoy}
         edadHoras={edadHoras(calc)}
         avisos={avisos}
+        marcas={marcas}
+        marca={marcaValida(pedida, marcas)}
       />
     </>
   );
