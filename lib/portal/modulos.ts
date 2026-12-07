@@ -5,11 +5,12 @@ import { tieneCosteo } from './roles';
 export type IdModulo = 'costeo' | 'crm' | 'sucursales' | 'bi' | 'comercializadora' | 'franquiciatarios';
 /**
  * Accesos explícitos por módulo (tabla perfil_modulos). Costeo no la necesita (sale de perfiles.rol).
+ * 'soporte': atiende el Help Desk (no es un módulo visible; «Ayuda» la ven todos).
  * 'sucursales_costeo': ver el Costeo de sus sucursales dentro de Sucursales, sin entrar al módulo Costeo.
  */
 export type Accesos = Partial<
   Record<
-    'crm' | 'sucursales' | 'sucursales_costeo' | 'bi' | 'comercializadora' | 'franquiciatarios',
+    'crm' | 'sucursales' | 'sucursales_costeo' | 'bi' | 'comercializadora' | 'franquiciatarios' | 'soporte',
     NivelModulo
   >
 >;

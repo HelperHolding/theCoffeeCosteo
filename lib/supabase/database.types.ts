@@ -1,6 +1,7 @@
 // Contrato basado en las migraciones locales. numeric llega como número vía PostgREST.
 import type * as Crm from '../crm/tipos';
 import type * as Franq from '../franquiciatarios/tipos';
+import type * as Soporte from '../soporte/tipos';
 export type Rol =
   | 'compras'
   | 'operaciones'
@@ -27,7 +28,8 @@ export interface Perfil {
 export type NivelModulo = 'desarrollador' | 'edicion' | 'lectura';
 export interface PerfilModulo {
   user_id: string;
-  modulo: 'crm' | 'sucursales' | 'sucursales_costeo' | 'bi' | 'comercializadora' | 'franquiciatarios';
+  modulo:
+    'crm' | 'sucursales' | 'sucursales_costeo' | 'bi' | 'comercializadora' | 'franquiciatarios' | 'soporte';
   nivel: NivelModulo;
   creado_en: string;
 }
@@ -188,6 +190,9 @@ export interface Database {
       perfil_modulos: Tabla<PerfilModulo>;
       perfil_sucursales: Tabla<PerfilSucursal>;
       franq_miembros: Tabla<Franq.FranqMiembro>;
+      soporte_ajustes: Tabla<Soporte.SoporteAjustes>;
+      soporte_avisos: Tabla<Soporte.SoporteAviso>;
+      soporte_tickets: Tabla<Soporte.SoporteTicketFila>;
       franq_baristas: Tabla<Franq.FranqBarista>;
       franq_plantillas: Tabla<Franq.FranqPlantilla>;
       franq_plantilla_secciones: Tabla<Franq.FranqSeccion>;
@@ -262,6 +267,19 @@ export interface Database {
       crm_v_vencimientos: { Row: Registro<Crm.VencimientoCard>; Relationships: [] };
     };
     Functions: {
+      crear_ticket: Soporte.FuncionesSoporte['crear_ticket'];
+      tickets_visibles: Soporte.FuncionesSoporte['tickets_visibles'];
+      hilo_ticket: Soporte.FuncionesSoporte['hilo_ticket'];
+      comentar_ticket: Soporte.FuncionesSoporte['comentar_ticket'];
+      cambiar_ticket: Soporte.FuncionesSoporte['cambiar_ticket'];
+      marcar_ticket_leido: Soporte.FuncionesSoporte['marcar_ticket_leido'];
+      contar_soporte: Soporte.FuncionesSoporte['contar_soporte'];
+      personas_soporte: Soporte.FuncionesSoporte['personas_soporte'];
+      soporte_es_soporte: Soporte.FuncionesSoporte['soporte_es_soporte'];
+      guardar_ajustes_soporte: Soporte.FuncionesSoporte['guardar_ajustes_soporte'];
+      reintentar_aviso_soporte: Soporte.FuncionesSoporte['reintentar_aviso_soporte'];
+      soporte_tomar_avisos: Soporte.FuncionesSoporte['soporte_tomar_avisos'];
+      soporte_resultado_aviso: Soporte.FuncionesSoporte['soporte_resultado_aviso'];
       franq_rol: Franq.FuncionesFranq['franq_rol'];
       franq_dia_operacion: Franq.FuncionesFranq['franq_dia_operacion'];
       franq_responder: Franq.FuncionesFranq['franq_responder'];
