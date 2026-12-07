@@ -22,7 +22,7 @@ function mensajeDe(e: { code?: string; message?: string } | null | undefined): s
 }
 
 function volver(ruta: string, tipo: 'ok' | 'error', msg: string): never {
-  const [base, query = ''] = ruta.split('?');
+  const [base, query = ''] = ruta.split('#')[0]!.split('?');
   const q = new URLSearchParams(query);
   q.delete('ok');
   q.delete('error');

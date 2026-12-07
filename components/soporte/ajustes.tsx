@@ -39,6 +39,12 @@ export function AjustesSoporte({
             Responsable de los tickets nuevos
             <select name="responsable" defaultValue={ajustes?.responsable_default ?? ''}>
               <option value="">Sin asignar</option>
+              {ajustes?.responsable_default &&
+                !responsables.some((p) => p.id === ajustes.responsable_default) && (
+                  <option value={ajustes.responsable_default}>
+                    Responsable actual (ya no está en soporte)
+                  </option>
+                )}
               {responsables.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nombre}

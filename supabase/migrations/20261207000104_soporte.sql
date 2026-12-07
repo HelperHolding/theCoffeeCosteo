@@ -96,6 +96,7 @@ create table public.soporte_comentarios (
   check (es_soporte or not interna)
 );
 create index soporte_comentarios_ticket on public.soporte_comentarios (ticket_id, fecha);
+create index soporte_comentarios_autor on public.soporte_comentarios (autor_id, fecha);
 
 create table public.soporte_historial (
   id bigint generated always as identity primary key,
@@ -190,6 +191,10 @@ declare
   v_tipo text; v_bloquea boolean; v_cap text; v_ruta text; v_resp uuid; v_tid uuid; v_n bigint; v_comp integer;
 begin
   if r is null then raise exception 'Tu usuario no está activo.'; end if;
+  if (select count(*) from public.soporte_tickets
+      where creado_por = auth.uid() and creado_en > now() - interval '1 hour') >= 20 then
+    raise exception 'Levantaste muchos tickets en la última hora. Intenta más tarde.';
+  end if;
   if jsonb_typeof(p_datos) is distinct from 'object'
     or exists (select 1 from jsonb_object_keys(p_datos) k
                where k <> all (array['tipo', 'titulo', 'descripcion', 'seccion', 'ruta_origen', 'bloquea', 'captura',
@@ -244,7 +249,8 @@ returns table (id uuid, numero bigint, tipo text, estado text, prioridad text, t
                revision integer, creado_en timestamptz, actualizado_en timestamptz, cerrado_en timestamptz,
                sin_leer boolean)
 language sql stable security definer set search_path = public, pg_temp as $$
-  select t.id, t.numero, t.tipo::text, t.estado::text, t.prioridad::text, t.titulo, t.descripcion, t.seccion,
+  select t.id, t.numero, t.tipo::text, t.estado::text,
+         case when public.soporte_es_soporte() then t.prioridad::text end, t.titulo, t.descripcion, t.seccion,
          t.ruta_origen, t.bloquea, t.captura, t.creado_por, c.nombre, t.rol_creador, t.marca, t.company_id,
          t.responsable, r.nombre, t.revision, t.creado_en, t.actualizado_en, t.cerrado_en,
          case when public.soporte_es_soporte()
@@ -272,15 +278,19 @@ create policy lectura on public.soporte_tickets for select to authenticated
 create policy lectura on public.soporte_comentarios for select to authenticated
   using (public.soporte_puede_ver_ticket(ticket_id) and (not interna or (select public.soporte_es_soporte())));
 create policy lectura on public.soporte_historial for select to authenticated
-  using (public.soporte_puede_ver_ticket(ticket_id));
+  using (public.soporte_puede_ver_ticket(ticket_id) and (campo <> 'prioridad' or (select public.soporte_es_soporte())));
 create policy lectura on public.soporte_lecturas for select to authenticated
   using (user_id = (select auth.uid()));
 create policy lectura on public.soporte_avisos for select to authenticated
   using ((select public.soporte_es_soporte()));
 revoke all on public.soporte_ajustes, public.soporte_tickets, public.soporte_comentarios, public.soporte_historial,
   public.soporte_lecturas, public.soporte_avisos from anon, authenticated;
-grant select on public.soporte_ajustes, public.soporte_tickets, public.soporte_comentarios, public.soporte_historial,
+grant select on public.soporte_ajustes, public.soporte_comentarios, public.soporte_historial,
   public.soporte_lecturas, public.soporte_avisos to authenticated;
+-- Tickets: todas las columnas menos prioridad (solo soporte la ve, por tickets_visibles).
+grant select (id, numero, tipo, estado, titulo, descripcion, seccion, ruta_origen, bloquea, captura, creado_por,
+              rol_creador, marca, company_id, responsable, revision, novedad_soporte, novedad_reporta, creado_en,
+              actualizado_en, cerrado_en) on public.soporte_tickets to authenticated;
 revoke all on sequence public.soporte_tickets_numero from public, anon, authenticated;
 
 -- 9. Escritura de un ticket existente: usuario activo, ticket visible y en la revisión que vio la pantalla.
@@ -318,6 +328,10 @@ begin
   if txt = '' then raise exception 'Escribe un comentario.'; end if;
   if length(txt) > 4000 then raise exception 'El comentario es demasiado largo (máximo 4000 caracteres).'; end if;
   if v_interna and not s then raise exception 'Solo soporte puede dejar notas internas.'; end if;
+  if not s and (select count(*) from public.soporte_comentarios
+                where autor_id = auth.uid() and fecha > now() - interval '1 hour') >= 60 then
+    raise exception 'Escribiste muchos comentarios en la última hora. Intenta más tarde.';
+  end if;
   if t.estado = 'descartado' and not s then
     raise exception 'El ticket está descartado. Si sigue pasando, levanta uno nuevo.';
   end if;
@@ -369,6 +383,8 @@ begin
   if p_datos ? 'responsable' then
     if nullif(p_datos->>'responsable', '') is null then
       resp := null;
+    elsif p_datos->>'responsable' = t.responsable::text then
+      resp := t.responsable;
     elsif p_datos->>'responsable' !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       or not public.soporte_es_persona((p_datos->>'responsable')::uuid) then
       raise exception 'Esa persona no puede ser responsable.';
@@ -469,7 +485,8 @@ begin
   if (coalesce(p_avisar_nuevos, false) or coalesce(p_avisar_comentarios, false)) and cardinality(limpios) = 0 then
     raise exception 'Escribe al menos un correo para recibir avisos.';
   end if;
-  if p_responsable is not null and not public.soporte_es_persona(p_responsable) then
+  if p_responsable is not null and not public.soporte_es_persona(p_responsable)
+     and p_responsable is distinct from (select a.responsable_default from public.soporte_ajustes a where a.id) then
     raise exception 'Esa persona no puede ser responsable.';
   end if;
   update public.soporte_ajustes set
@@ -529,7 +546,9 @@ declare a public.soporte_avisos;
 begin
   select * into a from public.soporte_avisos where id = p_aviso for update;
   if not found then raise exception 'Aviso no encontrado.'; end if;
-  if a.estado <> 'enviando' then raise exception 'El aviso no está en envío.'; end if;
+  -- Idempotente: un «ok» tardío (el aviso ya volvió a la cola por tiempo) lo da por enviado y no se reenvía;
+  -- un resultado repetido o un error tardío no cambian nada.
+  if a.estado = 'enviado' or (a.estado <> 'enviando' and not coalesce(p_ok, false)) then return; end if;
   if coalesce(p_ok, false) then
     update public.soporte_avisos set estado = 'enviado', enviado_en = now(), ultimo_error = null where id = p_aviso;
   else

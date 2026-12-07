@@ -45,7 +45,7 @@ export function TarjetaTicket({
           </Link>
           {t.sin_leer && <InsigniaNovedad soporte={soporte} />}
           {!enTablero && <InsigniaEstado estado={t.estado} />}
-          {soporte && <InsigniaPrioridad prioridad={t.prioridad} />}
+          {soporte && t.prioridad && <InsigniaPrioridad prioridad={t.prioridad} />}
           {soporte && t.marca === 'thecoffee' && <InsigniaMarca marca={t.marca} />}
         </div>
         <h3 className="text-[14px] font-semibold leading-snug text-ink">

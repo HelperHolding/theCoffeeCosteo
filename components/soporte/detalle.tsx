@@ -42,7 +42,7 @@ export function DetalleTicket({
             <IconoTipo tipo={t.tipo} />
             <span className="font-medium text-ink-2">{TIPOS[t.tipo]}</span>
             <InsigniaEstado estado={t.estado} />
-            {soporte && <InsigniaPrioridad prioridad={t.prioridad} />}
+            {soporte && t.prioridad && <InsigniaPrioridad prioridad={t.prioridad} />}
           </div>
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             <Dato nombre="Levantó">
@@ -188,7 +188,7 @@ export function DetalleTicket({
               </label>
               <label>
                 Prioridad
-                <select name="prioridad" defaultValue={t.prioridad}>
+                <select name="prioridad" defaultValue={t.prioridad ?? 'media'}>
                   {Object.entries(PRIORIDADES).map(([v, n]) => (
                     <option key={v} value={v}>
                       {n}
@@ -200,6 +200,11 @@ export function DetalleTicket({
                 Responsable
                 <select name="responsable" defaultValue={t.responsable ?? ''}>
                   <option value="">Sin asignar</option>
+                  {t.responsable && !responsables.some((p) => p.id === t.responsable) && (
+                    <option value={t.responsable}>
+                      {t.responsable_nombre ?? 'Responsable actual'} (ya no está en soporte)
+                    </option>
+                  )}
                   {responsables.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.nombre}

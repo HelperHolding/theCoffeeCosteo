@@ -36,6 +36,7 @@ import { TarjetaTicket } from './tarjeta-ticket';
 import { LINEA_ESTADO } from './piezas';
 
 type Movimiento = { numero: number; estado: EstadoTicket };
+type Visto = Ticket & { moviendo?: boolean };
 
 /** Teclado: ← y → saltan a la columna vecina (en lugar de avanzar 25 px); ↑ y ↓ no mueven. */
 const deColumnaEnColumna: KeyboardCoordinateGetter = (e, { context: { droppableRects, collisionRect } }) => {
@@ -60,8 +61,9 @@ const deColumnaEnColumna: KeyboardCoordinateGetter = (e, { context: { droppableR
  */
 export function TableroSoporte({ tickets, volverA }: { tickets: Ticket[]; volverA: string }) {
   const [, iniciar] = useTransition();
-  const [vistos, mover] = useOptimistic(tickets, (ts: Ticket[], m: Movimiento) =>
-    ts.map((t) => (t.numero === m.numero ? { ...t, estado: m.estado } : t)),
+  // Mientras su cambio va al servidor la tarjeta queda «moviendo»: no se puede volver a mover con la revisión vieja.
+  const [vistos, mover] = useOptimistic<Visto[], Movimiento>(tickets, (ts, m) =>
+    ts.map((t) => (t.numero === m.numero ? { ...t, estado: m.estado, moviendo: true } : t)),
   );
   const [cerrar, setCerrar] = useState<{ t: Ticket; estado: EstadoTicket } | null>(null);
   const [respuesta, setRespuesta] = useState('');
@@ -83,8 +85,8 @@ export function TableroSoporte({ tickets, volverA }: { tickets: Ticket[]; volver
       await cambiarTicket(fd);
     });
   };
-  const pedir = (t: Ticket, estado: EstadoTicket) => {
-    if (estado === t.estado || !siguientes(t.estado).includes(estado)) return;
+  const pedir = (t: Visto, estado: EstadoTicket) => {
+    if (t.moviendo || estado === t.estado || !siguientes(t.estado).includes(estado)) return;
     if (pideComentario(estado)) {
       setRespuesta('');
       setCerrar({ t, estado });
@@ -203,8 +205,8 @@ function Columna({
 }: {
   estado: EstadoTicket;
   visible: boolean;
-  tickets: Ticket[];
-  alMover: (t: Ticket, e: EstadoTicket) => void;
+  tickets: Visto[];
+  alMover: (t: Visto, e: EstadoTicket) => void;
 }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: estado });
   const origen = active?.data.current as { estado: EstadoTicket } | undefined;
@@ -240,10 +242,11 @@ function Columna({
   );
 }
 
-function Arrastrable({ t, alMover }: { t: Ticket; alMover: (t: Ticket, e: EstadoTicket) => void }) {
+function Arrastrable({ t, alMover }: { t: Visto; alMover: (t: Visto, e: EstadoTicket) => void }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: String(t.numero),
     data: { estado: t.estado },
+    disabled: t.moviendo,
   });
   const estilo = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined;
   return (
@@ -254,7 +257,9 @@ function Arrastrable({ t, alMover }: { t: Ticket; alMover: (t: Ticket, e: Estado
       {...listeners}
       aria-roledescription="ticket arrastrable"
       aria-label={`${clave(t.numero)}: ${t.titulo}`}
+      aria-busy={t.moviendo || undefined}
       className={cn(
+        t.moviendo && 'pointer-events-none opacity-60',
         'cursor-grab touch-manipulation rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45 active:cursor-grabbing',
         isDragging && 'z-10 opacity-90 shadow-2xl motion-safe:rotate-1',
       )}
@@ -264,6 +269,7 @@ function Arrastrable({ t, alMover }: { t: Ticket; alMover: (t: Ticket, e: Estado
           <span className="shrink-0">Mover a</span>
           <select
             value=""
+            disabled={t.moviendo}
             aria-label={`Mover ${clave(t.numero)} a`}
             onChange={(e) => e.target.value && alMover(t, e.target.value as EstadoTicket)}
             onPointerDown={(e) => e.stopPropagation()}

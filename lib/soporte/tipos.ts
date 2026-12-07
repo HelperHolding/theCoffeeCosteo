@@ -11,7 +11,8 @@ export interface Ticket {
   numero: number;
   tipo: TipoTicket;
   estado: EstadoTicket;
-  prioridad: Prioridad;
+  /** null para quien no es soporte: la base no se la devuelve. */
+  prioridad: Prioridad | null;
   titulo: string;
   descripcion: string;
   seccion: string;

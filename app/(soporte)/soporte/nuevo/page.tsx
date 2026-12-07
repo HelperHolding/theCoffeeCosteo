@@ -1,6 +1,6 @@
 import { sesionSoporte } from '@/lib/supabase/sesion';
 import { rutaInterna, seccionDeRuta } from '@/lib/soporte';
-import { EncabezadoSoporte } from '@/components/soporte/piezas';
+import { EncabezadoSoporte, Mensaje } from '@/components/soporte/piezas';
 import { FormTicket } from '@/components/soporte/form-ticket';
 
 type Params = Promise<Record<string, string | string[] | undefined>>;
@@ -18,12 +18,9 @@ export default async function Nuevo({ searchParams }: { searchParams: Params }) 
         reportar={false}
         descripcion="Toma menos de un minuto. Soporte lo recibe al momento y te responde en el ticket."
       />
-      <FormTicket
-        userId={perfil.user_id}
-        seccion={seccionDeRuta(desde)}
-        desde={desde}
-        error={uno(sp.error)}
-      />
+      {/* El error del servidor llega por ?error= sin volver a montar el formulario: lo escrito se conserva. */}
+      <Mensaje error={uno(sp.error)} />
+      <FormTicket userId={perfil.user_id} seccion={seccionDeRuta(desde)} desde={desde} />
     </div>
   );
 }

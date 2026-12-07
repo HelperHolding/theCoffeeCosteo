@@ -273,6 +273,67 @@ describe('hilo, comentarios y contador', () => {
     expect(await filas(adminCosteo, 'select * from public.hilo_ticket($1)', [n])).toEqual([]);
   });
 
+  it('la prioridad no se ve fuera de soporte: ni en tickets_visibles, ni en la tabla, ni en el historial', async () => {
+    const n = await crear(operaciones);
+    await cambiar(soporte, n, 1, { prioridad: 'baja' });
+    expect(
+      (await uno(operaciones, 'select prioridad from public.tickets_visibles($1)', [n])).prioridad,
+    ).toBeNull();
+    expect((await uno(soporte, 'select prioridad from public.tickets_visibles($1)', [n])).prioridad).toBe(
+      'baja',
+    );
+    expect(await falla(operaciones, 'select prioridad from soporte_tickets')).toMatch(/permission denied/);
+    expect(await falla(soporte, 'select * from soporte_tickets')).toMatch(/permission denied/);
+    expect((await uno(operaciones, 'select numero from soporte_tickets')).numero).toBe(n);
+    const campos = await filas(operaciones, 'select campo from soporte_historial');
+    expect(campos.map((r) => r.campo)).not.toContain('prioridad');
+    expect((await filas(soporte, 'select campo from soporte_historial')).map((r) => r.campo)).toContain(
+      'prioridad',
+    );
+  });
+
+  it('tope por hora: 20 tickets y 60 comentarios por persona (soporte no tiene tope al comentar)', async () => {
+    await db.query(
+      `insert into soporte_tickets (tipo, prioridad, titulo, descripcion, seccion, creado_por, rol_creador, marca)
+       select 'mejora', 'baja', 'Relleno ' || g, 'Relleno del tope por hora', 'Caja', $1, 'tienda', 'thecoffee'
+       from generate_series(1, 20) g`,
+      [tienda],
+    );
+    expect(await falla(tienda, 'select public.crear_ticket($1::jsonb)', [JSON.stringify({})])).toMatch(
+      /muchos tickets/,
+    );
+    const n = await crear(operaciones);
+    const t = await ticket(n);
+    await db.query(
+      `insert into soporte_comentarios (ticket_id, autor_id, es_soporte, texto)
+       select $1, $2, false, 'relleno' from generate_series(1, 60)`,
+      [t.id, operaciones],
+    );
+    expect(await falla(operaciones, 'select public.comentar_ticket($1, $2)', [n, 'uno más'])).toMatch(
+      /muchos comentarios/,
+    );
+    await uno(soporte, 'select public.comentar_ticket($1, $2)', [n, 'respuesta']);
+  });
+
+  it('un responsable que dejó soporte se conserva al guardar otros cambios, pero no se puede asignar de nuevo', async () => {
+    const ex = await crearUsuario(db, 'operaciones');
+    await db.query(`insert into perfil_modulos (user_id, modulo, nivel) values ($1,'soporte','edicion')`, [
+      ex,
+    ]);
+    const n = await crear(operaciones);
+    await cambiar(soporte, n, 1, { responsable: ex });
+    await db.query(`delete from perfil_modulos where user_id=$1`, [ex]);
+    await cambiar(soporte, n, 2, { estado: 'en_revision', responsable: ex });
+    expect((await ticket(n)).responsable).toBe(ex);
+    await cambiar(soporte, n, 3, { responsable: '' });
+    expect(
+      await falla(soporte, 'select public.cambiar_ticket($1,4,$2::jsonb)', [
+        n,
+        JSON.stringify({ responsable: ex }),
+      ]),
+    ).toMatch(/no puede ser responsable/);
+  });
+
   it('personas_soporte: solo para soporte y solo personas con la fila', async () => {
     expect(
       (await filas(soporte, 'select id from public.personas_soporte()')).map((r) => r.id).sort(),
@@ -388,8 +449,11 @@ describe('outbox de avisos (service_role)', () => {
     expect(await servicio('select * from public.soporte_tomar_avisos(10)')).toEqual([]);
     const id = lote[0].aviso_id;
     await servicio('select public.soporte_resultado_aviso($1, true, null)', [id]);
-    expect(await falla(null, 'select public.soporte_resultado_aviso($1, true, null)', [id])).toMatch(
-      /no está en envío/,
+    // Repetido o tardío: no cambia nada ni truena (n8n puede reintentar el POST).
+    await servicio('select public.soporte_resultado_aviso($1, true, null)', [id]);
+    await servicio(`select public.soporte_resultado_aviso($1, false, 'tarde')`, [id]);
+    expect((await db.query<F>('select estado from soporte_avisos where id=$1', [id])).rows[0].estado).toBe(
+      'enviado',
     );
     // Uno que falla siempre: pendiente hasta el quinto intento.
     const malo = lote[1].aviso_id;

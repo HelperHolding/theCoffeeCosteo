@@ -42,16 +42,14 @@ export function FormTicket({
   userId,
   seccion,
   desde,
-  error,
 }: {
   userId: string;
   seccion: string;
   desde: string | null;
-  error?: string;
 }) {
   const [tipo, setTipo] = useState<TipoTicket | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
-  const [aviso, setAviso] = useState<string | null>(error ?? null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, iniciar] = useTransition();
   const entrada = useRef<HTMLInputElement>(null);
 
