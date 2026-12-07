@@ -169,3 +169,20 @@ contenedor de indicadores, `Tarjeta`, tablas con `relative` en el scroll, color 
 | Acceso | La RPC devuelve null sin `sucursales_acceso`; la nacional filtra compañías |
 | «No se puede pedir» | Prueba con The Perfect Match (Turbo Essentia) |
 | UI | Arnés con muestras reales; escritorio y 375 px; modo noche; sin desborde |
+
+## Por canal: apagados en Rappi y en Rappi Turbo (2026-12-07)
+
+Pedido de Carlos: en el Tablero de México → Nivel de servicio → Menú, «Apagados en varias sucursales» mezclaba los dos
+canales. El lector lee el menú de cada tienda por separado, y la tienda normal y la Turbo de una sucursal son catálogos
+distintos (otros ids, a veces otros productos), con su canal en `rappi_tiendas.canal`. Así que juntar por nombre los dos
+canales contaba como un solo producto dos artículos distintos («107 de 116 tiendas»).
+
+- **Migración 105:** la base de la lectura nacional (`sucursales_menu_nacional_base`, de la 99) agrega
+  `presencia_canal`, que dice en cuántas tiendas de cada canal existe cada producto. Lo demás queda igual, y `presencia`
+  se conserva. La aplica a mano `scripts/sucursales/aplicar-105.ts`, con ensayo y revisión previa de que la función de
+  prod sea la del repo.
+- **Armado (`construirMenuNacional`):** `enVarias` va por canal (`{ normal, turbo }`). Cada producto se agrupa por canal
+  y nombre, y su abasto se mide contra las tiendas de su canal. Sin la 105 (respuesta vieja) usa la presencia de los dos
+  canales juntos.
+- **Pantalla:** en lugar de una lista hay dos, «Apagados en Rappi» y «Apagados en Rappi Turbo», cada una con su scroll.
+  El Tablero Guadalajara usa la misma vista.

@@ -76,6 +76,7 @@ export function menuNacionalSintetico(sucursales: ConfigSucursal[], ahora = Date
   const apagados: RpcMenuNacional['apagados'] = [];
   const sin_opcion: RpcMenuNacional['sin_opcion'] = [];
   const presencia = new Map<string, number>();
+  const presenciaCanal = new Map<string, { canal: 'normal' | 'turbo'; nombre_norm: string; tiendas: number }>();
   const normales = productos.filter((p) => p.tienda === muestra.tiendas[0].id);
   const tops = toppings.filter((t) => t.tienda === muestra.tiendas[0].id);
   sucursales
@@ -96,7 +97,13 @@ export function menuNacionalSintetico(sucursales: ConfigSucursal[], ahora = Date
           (p, i) => (i * 13 + s.companyId) % cada === 0 || (!p.disponible && k % 4 === 0),
         );
         const topsOff = tops.filter((_, i) => (i + s.companyId) % 37 === 0);
-        for (const p of normales) presencia.set(p.nombre_norm, (presencia.get(p.nombre_norm) ?? 0) + 1);
+        for (const p of normales) {
+          presencia.set(p.nombre_norm, (presencia.get(p.nombre_norm) ?? 0) + 1);
+          const k2 = `${canal}|${p.nombre_norm}`;
+          const x = presenciaCanal.get(k2) ?? { canal, nombre_norm: p.nombre_norm, tiendas: 0 };
+          x.tiendas++;
+          presenciaCanal.set(k2, x);
+        }
         por_tienda.push({
           tienda: id,
           productos: normales.length,
@@ -144,6 +151,7 @@ export function menuNacionalSintetico(sucursales: ConfigSucursal[], ahora = Date
     apagados,
     sin_opcion,
     presencia: [...presencia].map(([nombre_norm, n]) => ({ nombre_norm, tiendas: n })),
+    presencia_canal: [...presenciaCanal.values()],
     primera_lectura: iso(ahora - 72 * H),
     corrida: {
       inicio: iso(ahora - 9 * 60_000),

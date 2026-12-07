@@ -7,6 +7,7 @@ import {
   HORAS_REVISAR,
   MINUTOS_RETRASO,
   type ConteoMenu,
+  type FilaEnVarias,
   type ItemRevisar,
   type LecturaMenu,
   type Nivel,
@@ -510,9 +511,12 @@ function CambiosRecientes({ d }: { d: RespuestaMenu }) {
 // ── Tablero de México ────────────────────────────────────────────────────────────────────────────────────────────
 export function MenuRappiNacional() {
   const ciudad = useCiudadTablero();
-  const { datos, error, recargar } = useLectura<RespuestaMenuNacional>(conCiudad('/api/sucursales/menu-nacional', ciudad), {
-    intervaloMs: RELEER_MS,
-  });
+  const { datos, error, recargar } = useLectura<RespuestaMenuNacional>(
+    conCiudad('/api/sucursales/menu-nacional', ciudad),
+    {
+      intervaloMs: RELEER_MS,
+    },
+  );
   if (!datos) return error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto filas={3} />;
   const d = datos;
   const conApagados = d.sucursales.filter((s) => s.conteo.apagados > 0).length;
@@ -534,16 +538,23 @@ export function MenuRappiNacional() {
           <IndicadoresMenu
             titulo={`Menú en Rappi, ahora: ${numero(d.sucursales.length)} sucursales`}
             t={d.totales}
-            hallazgo={`${numero(conApagados)} de ${numero(d.sucursales.length)} sucursales tienen productos apagados${d.enVarias.length ? `; ${numero(d.enVarias.length)} productos están apagados en dos o más` : ''}.`}
+            hallazgo={`${numero(conApagados)} de ${numero(d.sucursales.length)} sucursales tienen productos apagados${
+              d.enVarias.normal.length || d.enVarias.turbo.length
+                ? `; en dos o más sucursales hay ${numero(d.enVarias.normal.length)} apagados en Rappi y ${numero(d.enVarias.turbo.length)} en Rappi Turbo`
+                : ''
+            }.`}
           />
-          <div className="grid gap-6 xl:grid-cols-12">
-            <div className="xl:col-span-7">
-              <TopSucursales d={d} />
+          {/* Un renglón por canal: Rappi y Rappi Turbo son tiendas y catálogos distintos, nunca se suman. */}
+          {(['normal', 'turbo'] as const).map((canal) => (
+            <div key={canal} className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
+              <div className="xl:col-span-7">
+                <TopSucursales filas={d.porCanal[canal]} canal={canal} primera={d.lectura.primera} />
+              </div>
+              <div className="xl:col-span-5">
+                <EnVarias filas={d.enVarias[canal]} canal={canal} />
+              </div>
             </div>
-            <div className="xl:col-span-5">
-              <EnVarias d={d} />
-            </div>
-          </div>
+          ))}
           <ListaRevisar
             items={d.revisar}
             primera={d.lectura.primera}
@@ -564,18 +575,28 @@ export function MenuRappiNacional() {
 }
 
 /** Las sucursales con más productos apagados: barra por la parte del menú apagada, a la misma escala. */
-function TopSucursales({ d }: { d: RespuestaMenuNacional }) {
+/** Las sucursales con más apagados en UN canal: solo su tienda de ese canal, sin sumar la otra. */
+function TopSucursales({
+  filas: todasLasFilas,
+  canal,
+  primera,
+}: {
+  filas: RespuestaMenuNacional['porCanal'][CanalServicio];
+  canal: CanalServicio;
+  primera: string | null;
+}) {
   const [todas, setTodas] = useState(false);
-  const filas = d.sucursales.filter((s) => s.conteo.apagados > 0 || s.conteo.toppingsApagados > 0);
+  const nombreCanal = canal === 'turbo' ? 'Rappi Turbo' : 'Rappi';
+  const filas = todasLasFilas.filter((s) => s.conteo.apagados > 0 || s.conteo.toppingsApagados > 0);
   const vista = todas ? filas : filas.slice(0, 10);
   const max = Math.max(0.01, ...filas.map((s) => s.parte ?? 0));
   return (
     <Tarjeta
-      titulo="Sucursales con más productos apagados"
-      descripcion="La barra es la parte de su menú apagada; cada sucursal abre su menú."
+      titulo={`Sucursales con más productos apagados en ${nombreCanal}`}
+      descripcion={`Solo su tienda de ${nombreCanal}. La barra es la parte de ese menú apagada; cada sucursal abre su menú.`}
     >
       {filas.length === 0 ? (
-        <Vacio titulo="Ninguna sucursal tiene productos apagados" />
+        <Vacio titulo={`Ninguna tienda de ${nombreCanal} tiene productos apagados`} />
       ) : (
         <>
           <ol className="divide-y divide-line">
@@ -597,7 +618,7 @@ function TopSucursales({ d }: { d: RespuestaMenuNacional }) {
                     {s.ciudad}
                     {s.conteo.toppingsApagados ? ` · ${numero(s.conteo.toppingsApagados)} toppings` : ''}
                     {s.masAntiguo?.horas != null
-                      ? ` · el más antiguo ${tiempoTexto(s.masAntiguo, d.lectura.primera)}`
+                      ? ` · el más antiguo ${tiempoTexto(s.masAntiguo, primera)}`
                       : ''}
                   </span>
                 </span>
@@ -644,20 +665,25 @@ function TopSucursales({ d }: { d: RespuestaMenuNacional }) {
 }
 
 /** Productos apagados en dos o más sucursales: si es una parte grande de donde existe, puede ser falta de abasto. */
-function EnVarias({ d }: { d: RespuestaMenuNacional }) {
+/**
+ * Apagados en dos o más sucursales, de UN canal: Rappi (normal) y Rappi Turbo son catálogos distintos de tiendas
+ * distintas, así que cada uno lleva su lista y su abasto se mide contra las tiendas de ese canal.
+ */
+function EnVarias({ filas, canal }: { filas: FilaEnVarias[]; canal: CanalServicio }) {
+  const nombre = canal === 'turbo' ? 'Rappi Turbo' : 'Rappi';
   return (
     <Tarjeta
-      titulo="Apagados en varias sucursales"
-      descripcion="Por nombre del producto. «Abasto» marca los apagados en 30 % o más de las tiendas que lo tienen."
+      titulo={`Apagados en ${nombre}`}
+      descripcion={`En dos o más sucursales, por nombre del producto. «Abasto» marca los apagados en 30 % o más de las tiendas de ${nombre} que lo tienen.`}
       cuerpo={false}
     >
-      {d.enVarias.length === 0 ? (
+      {filas.length === 0 ? (
         <div className="px-5 pb-5">
-          <Vacio titulo="Ningún producto está apagado en dos o más sucursales" />
+          <Vacio titulo={`Ningún producto de ${nombre} está apagado en dos o más sucursales`} />
         </div>
       ) : (
-        <ul className="relative mt-3 max-h-[30rem] divide-y divide-line overflow-auto border-t border-line">
-          {d.enVarias.map((x) => (
+        <ul className="relative mt-3 max-h-[36rem] divide-y divide-line overflow-auto border-t border-line">
+          {filas.map((x) => (
             <li key={x.nombre_norm} className="px-5 py-2.5">
               <details>
                 <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3">

@@ -16,6 +16,11 @@ let gdl: string;
 let ajeno: string;
 
 const NORMAL = 'MX1930270777'; // Namóra (513)
+// Relativas a hoy: la RPC trae los cambios de los últimos 7 días contados desde now().
+const minuto = (ms: number) => new Date(Math.floor(ms / 60_000) * 60_000);
+const LECTURA_1 = minuto(Date.now() - 3 * 3_600_000);
+const LECTURA_2 = new Date(LECTURA_1.getTime() + 30 * 60_000);
+const AHORA = new Date(LECTURA_2.getTime() + 13 * 60_000);
 const TURBO = 'MX1930301156';
 
 const producto = (id: number, o: Record<string, unknown> = {}) => ({
@@ -76,9 +81,9 @@ beforeAll(async () => {
     gdl,
     ajeno,
   ]);
-  // Primera lectura (18:17): Producto 2 y Leche 6 apagados; en Turbo, Producto 3 encendido pero sin opción obligatoria.
+  // Primera lectura: Producto 2 y Leche 6 apagados; en Turbo, Producto 3 encendido pero sin opción obligatoria.
   await importar({
-    momento: '2026-11-23T18:17:00Z',
+    momento: LECTURA_1.toISOString(),
     tiendas: [
       {
         tienda: NORMAL,
@@ -93,9 +98,9 @@ beforeAll(async () => {
     ],
     fallidas: [],
   });
-  // Segunda (18:47): se apaga Producto 1 en Rappi y se prende Leche 6.
+  // Segunda, 30 min después: se apaga Producto 1 en Rappi y se prende Leche 6.
   await importar({
-    momento: '2026-11-23T18:47:00Z',
+    momento: LECTURA_2.toISOString(),
     tiendas: [
       {
         tienda: NORMAL,
@@ -120,15 +125,15 @@ describe('sucursales_menu_rappi', () => {
     expect(r.tiendas.map((t) => t.canal)).toEqual(['normal', 'turbo']);
     const p = (tienda: string, id: string) => r.productos.find((x) => x.tienda === tienda && x.id === id)!;
     expect(p(NORMAL, '1')).toMatchObject({ disponible: false });
-    expect(new Date(p(NORMAL, '1').desde!).toISOString()).toBe('2026-11-23T18:47:00.000Z');
-    expect(new Date(p(NORMAL, '2').desde!).toISOString()).toBe('2026-11-23T18:17:00.000Z');
-    expect(new Date(r.primera_lectura!).toISOString()).toBe('2026-11-23T18:17:00.000Z');
+    expect(new Date(p(NORMAL, '1').desde!).toISOString()).toBe(LECTURA_2.toISOString());
+    expect(new Date(p(NORMAL, '2').desde!).toISOString()).toBe(LECTURA_1.toISOString());
+    expect(new Date(r.primera_lectura!).toISOString()).toBe(LECTURA_1.toISOString());
     expect(r.corrida).toMatchObject({ completa: true, leidas: 2 });
   });
 
   it('armado de punta a punta: apagados, lo que no se puede pedir y los cambios entre lecturas', async () => {
     const r = await leer<RpcMenuRappi>(gdl, 'select public.sucursales_menu_rappi(513) r', []);
-    const m = construirMenu(r, new Date('2026-11-23T19:00:00Z'));
+    const m = construirMenu(r, AHORA);
     expect(m.totales).toMatchObject({
       productos: 4,
       apagados: 2,
@@ -158,10 +163,20 @@ describe('sucursales_menu_nacional', () => {
       { tienda: TURBO, nombre: 'Producto 3', categoria: 'Frappés', grupos: ['Elige tu Match'] },
     ]);
     expect(r.presencia.find((x) => x.nombre_norm === 'producto 1')?.tiendas).toBe(2);
+    // Migración 105: la misma presencia, por canal (Producto 1 está en la tienda normal y en la Turbo).
+    expect(
+      (r.presencia_canal ?? [])
+        .filter((x) => x.nombre_norm === 'producto 1')
+        .map((x) => [x.canal, x.tiendas])
+        .sort(),
+    ).toEqual([
+      ['normal', 1],
+      ['turbo', 1],
+    ]);
     const m = construirMenuNacional(
       r,
       [{ companyId: 513, nombre: 'Namóra', ciudad: 'Zapopan', rappiPortal: true }],
-      new Date('2026-11-23T19:00:00Z'),
+      AHORA,
     );
     expect(m.totales).toMatchObject({ productos: 4, apagados: 2, noSePuedenPedir: 1 });
     expect(m.revisar.map((x) => x.nivel)).toEqual(['grave']);
