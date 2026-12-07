@@ -377,6 +377,8 @@ function EstadoFila({ f }: { f: FilaQuePedir }) {
   const llegada = f.llegada
     ? ` · ${f.llegada.atrasada ? 'atrasada desde' : 'llega'} ${fechaCorta(f.llegada.fecha)}${f.llegada.estimada ? ' (estimada)' : ''}`
     : '';
+  // Facturadas en Zoho que no han llegado: ya suben el contable (por eso el inventario puede verse alto con físico 0).
+  const facturadas = f.porRecibir - f.camino;
   return (
     <span className="inline-flex flex-col items-start gap-0.5 align-top">
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-2">
@@ -386,8 +388,16 @@ function EstadoFila({ f }: { f: FilaQuePedir }) {
       <span
         className={`whitespace-nowrap text-xs ${f.llegada?.atrasada ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
       >
-        {numero(f.camino)} en camino{llegada}
+        {numero(f.porRecibir)} en camino{llegada}
       </span>
+      {facturadas > 0 ? (
+        <span
+          className="whitespace-nowrap text-xs text-muted-foreground"
+          title="La OC ya está facturada en Zoho: esas piezas cuentan en el inventario contable aunque todavía no lleguen."
+        >
+          {numero(facturadas)} ya facturadas (en el inventario)
+        </span>
+      ) : null}
     </span>
   );
 }

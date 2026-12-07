@@ -97,4 +97,42 @@ describe('Qué pedir: lo que ya viene en camino', () => {
     expect(within(detalle).getByText('En camino', { selector: 'span' })).toBeInTheDocument();
     expect(within(detalle).queryByText('Vasos')).not.toBeInTheDocument();
   });
+
+  // Caso real en producción (2026-12-07): MP-OPE-039 Sticker Basura. Contable 46 y físico 0 porque la OC COM-OC-01486
+  // (50 pzas) ya está facturada ("billed") pero no ha llegado. Qué pedir deja las facturadas fuera de lo en camino
+  // (ya cuentan en el contable), la compra proyectada cae a ~2 meses y la fila quedaba oculta.
+  const real = {
+    ...datos,
+    catalogo: [
+      { ...art('MP-OPE-039', 'Sticker Basura', 46, 'v2'), zoho_stock_fisico: 0 },
+      art('CAFE', 'Café molido', 10, 'v1'),
+    ],
+    minmax: [
+      { sku: 'MP-OPE-039', venta_diaria: 0.27, lead_time: 14 },
+      { sku: 'CAFE', venta_diaria: 2 },
+    ],
+    compras: [
+      { sku: 'CAFE', fecha_oc: HOY, cantidad: 20, monto: 1000 },
+      { sku: 'MP-OPE-039', fecha_oc: '2027-02-05', cantidad: 50, monto: 100 },
+    ],
+    camino: {},
+    porRecibir: { 'MP-OPE-039': 50 },
+    llegadas: { 'MP-OPE-039': { fecha: '2026-12-15', estimada: true, atrasada: false, mas: 0 } },
+  } as unknown as DatosQuePedir;
+
+  it('una OC facturada que no ha llegado también deja el insumo En camino (sin sumarlo a lo en camino)', () => {
+    const f = filasQuePedir(real, 7, HOY).find((x) => x.sku === 'MP-OPE-039')!;
+    expect(f.estado).toBe('en-camino');
+    expect(f.camino).toBe(0);
+    expect(f.porRecibir).toBe(50);
+  });
+
+  it('Sticker Basura sale en Qué pedir con "50 en camino" y aclara que ya están facturadas', () => {
+    render(<QuePedir datos={real} hoy={HOY} edadHoras={2} avisos={[]} />);
+    const fila = screen.getByText('Sticker Basura').closest('tr')!;
+    expect(within(fila).getByText('En camino', { selector: 'span' })).toBeInTheDocument();
+    expect(fila).toHaveTextContent('50 en camino');
+    expect(fila).toHaveTextContent('ya facturadas');
+    expect(fila).toHaveTextContent('llega 15 dic (estimada)');
+  });
 });
