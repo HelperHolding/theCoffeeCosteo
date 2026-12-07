@@ -53,9 +53,11 @@ import {
   BellRing,
   ArrowDownToLine,
   FileBarChart,
+  MessageSquarePlus,
 } from 'lucide-react';
 import { modulos, type IdModulo } from '@/lib/portal/modulos';
-import { ESTILO_MODULO } from './modulos-ui';
+import { ESTILO_MODULO, ESTILO_SOPORTE } from './modulos-ui';
+import { ContadorAyuda } from '@/components/soporte/contador-ayuda';
 
 type Enlace = {
   href: string;
@@ -64,9 +66,11 @@ type Enlace = {
   exacto?: boolean;
   /** Entrada de un módulo: se marca activa por la sección (Costeo vive en /resumen, /productos…), no por la ruta. */
   modulo?: IdModulo;
+  /** Lleva el contador del Help Desk (contar_soporte). */
+  contador?: boolean;
 };
 type Grupo = { titulo: string; enlaces: Enlace[] };
-export type Seccion = 'inicio' | IdModulo;
+export type Seccion = 'inicio' | IdModulo | 'soporte';
 /** Sucursal abierta en Franquiciatarios. gestor = gerente, franquiciatario o admin del módulo. */
 export type Franquicia = { companyId: number; nombre: string; gestor: boolean; varias: boolean };
 
@@ -241,6 +245,16 @@ const gruposPorSeccion: Record<Seccion, Grupo[]> = {
   bi: gruposBi,
   comercializadora: gruposComercializadora,
   franquiciatarios: [],
+  soporte: [],
+};
+
+/** «Ayuda» (Help Desk): para todo usuario activo, en todas las secciones y en Inicio, sin perfil_modulos. */
+export const grupoAyuda: Grupo = {
+  titulo: 'Ayuda',
+  enlaces: [
+    { href: '/soporte', nombre: 'Help Desk', icono: ESTILO_SOPORTE.icono, exacto: true, contador: true },
+    { href: '/soporte/nuevo', nombre: 'Reportar', icono: MessageSquarePlus },
+  ],
 };
 
 /**
@@ -249,12 +263,13 @@ const gruposPorSeccion: Record<Seccion, Grupo[]> = {
  */
 export function gruposDe(seccion: Seccion, visibles: IdModulo[], franquicia?: Franquicia): Grupo[] {
   const propios = seccion === 'franquiciatarios' ? (franquicia ? gruposFranquicia(franquicia) : []) : gruposPorSeccion[seccion];
-  if (visibles.every((m) => m === 'franquiciatarios') && seccion === 'franquiciatarios') return propios;
+  if (visibles.every((m) => m === 'franquiciatarios') && seccion === 'franquiciatarios')
+    return [...propios, grupoAyuda];
   const modulosGrupo: Grupo = {
     titulo: 'Módulos',
     enlaces: [{ href: '/', nombre: 'Inicio', icono: LayoutGrid, exacto: true }, ...visibles.map(entradaModulo)],
   };
-  return [modulosGrupo, ...propios];
+  return [modulosGrupo, ...propios, grupoAyuda];
 }
 
 function esActivo(href: string, exacto: boolean | undefined, pathname: string, tab: string | null) {
@@ -290,9 +305,13 @@ export function Navegacion({
             {g.titulo}
           </p>
           <ul className="flex flex-col gap-0.5">
-            {g.enlaces.map(({ href, nombre, icono: Icono, exacto, modulo }) => {
-              const activo = modulo ? modulo === seccion : esActivo(href, exacto, pathname, tab);
-              const color = modulo ? ESTILO_MODULO[modulo].texto : null;
+            {g.enlaces.map(({ href, nombre, icono: Icono, exacto, modulo, contador }) => {
+              const activo = modulo
+                ? modulo === seccion
+                : href === '/soporte'
+                  ? pathname === '/soporte' || /^\/soporte\/(\d+|ajustes)/.test(pathname)
+                  : esActivo(href, exacto, pathname, tab);
+              const color = modulo ? ESTILO_MODULO[modulo].texto : contador ? ESTILO_SOPORTE.texto : null;
               return (
                 <li key={`${g.titulo}-${href}`}>
                   <Link
@@ -314,6 +333,7 @@ export function Navegacion({
                       }
                     />
                     {nombre}
+                    {contador && <ContadorAyuda />}
                   </Link>
                 </li>
               );

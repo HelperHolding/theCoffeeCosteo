@@ -13,6 +13,8 @@ const PREDICADOS = [
   /bi_[a-z_]+\(/,
   // Franquiciatarios (migración 75): módulo + membresía por sucursal o admin del módulo.
   /franq_[a-z_]+\(/,
+  // Help Desk (migración 104): el ticket propio o la fila 'soporte' de perfil_modulos.
+  /soporte_[a-z_]+\(/,
   /user_id = (\( SELECT )?auth\.uid\(\)/,
 ];
 const TIENE_ROL_EXTERNO = /tiene_rol\([^)]*'(interno|franquiciado|proveedor)'/;

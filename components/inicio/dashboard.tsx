@@ -1,9 +1,13 @@
 import { Suspense } from 'react';
+import Link from 'next/link';
+import { LifeBuoy } from 'lucide-react';
 import type { IdModulo } from '@/lib/portal/modulos';
 import { Encabezado, Vacio } from '@/components/portal/piezas';
 import { EsqueletoBloque } from './bloque';
 import { BloqueBi, BloqueComercializadora, BloqueCosteo, BloqueCrm, BloqueFranquiciatarios } from './bloques';
 import { MexicoResumen } from './mexico';
+import { Button } from '@/components/ui/button';
+import { ContadorAyuda } from '@/components/soporte/contador-ayuda';
 
 /** Bloques de módulo en el orden del dashboard (Sucursales va arriba como Tablero México). */
 const ORDEN: { id: Exclude<IdModulo, 'sucursales'>; Bloque: () => Promise<React.ReactNode> }[] = [
@@ -37,7 +41,15 @@ export function Dashboard({ nombre, visibles }: { nombre: string; visibles: IdMo
         descripcion={
           <span className="first-letter:uppercase">{fechaLarga()} · lo más importante de cada módulo</span>
         }
-      />
+      >
+        {/* Help Desk: lo pendiente (respuestas nuevas o, para soporte, tickets por atender). */}
+        <Button asChild variant="outline" size="sm">
+          <Link href="/soporte">
+            <LifeBuoy aria-hidden="true" /> Ayuda
+            <ContadorAyuda />
+          </Link>
+        </Button>
+      </Encabezado>
       {!visibles.length ? (
         <Vacio titulo="Todavía no tienes módulos">Pide a quien administra el portal que te dé acceso.</Vacio>
       ) : (

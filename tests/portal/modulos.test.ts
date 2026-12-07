@@ -19,7 +19,7 @@ vi.mock('../../lib/supabase/servidor', () => ({
   }),
 }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
-import { sesion, sesionCrm } from '../../lib/supabase/sesion';
+import { sesion, sesionCrm, sesionSoporte } from '../../lib/supabase/sesion';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -119,5 +119,36 @@ describe('módulo Comercializadora', () => {
     expect(puedeEditarCom({ comercializadora: 'edicion' })).toBe(true);
     expect(puedeEditarCom({ comercializadora: 'desarrollador' })).toBe(true);
     expect(puedeEditarCom({})).toBe(false);
+  });
+});
+
+describe('Help Desk (migración 104): sesionSoporte', () => {
+  it('lo abre cualquier perfil activo, incluso externo y sin módulos; soporte solo con la fila', async () => {
+    mocks.perfil.mockResolvedValue({
+      data: { user_id: 'u', nombre: 'Ana', rol: 'franquiciado', activo: true },
+      error: null,
+    });
+    const s = await sesionSoporte();
+    expect(s.soporte).toBe(false);
+    expect(s.perfil.rol).toBe('franquiciado');
+  });
+
+  it('con la fila soporte (edición) atiende el Help Desk', async () => {
+    mocks.modulos.mockResolvedValue({ data: [{ modulo: 'soporte', nivel: 'edicion' }], error: null });
+    expect((await sesionSoporte()).soporte).toBe(true);
+    mocks.modulos.mockResolvedValue({ data: [{ modulo: 'soporte', nivel: 'lectura' }], error: null });
+    expect((await sesionSoporte()).soporte).toBe(false);
+  });
+
+  it('un admin de Costeo sin la fila no es soporte', async () => {
+    expect((await sesionSoporte()).soporte).toBe(false);
+  });
+
+  it('perfil inactivo: redirige al login', async () => {
+    mocks.perfil.mockResolvedValue({
+      data: { user_id: 'u', nombre: 'Ana', rol: 'tienda', activo: false },
+      error: null,
+    });
+    await expect(sesionSoporte()).rejects.toThrow('REDIRECT:/login?aviso=perfil');
   });
 });
