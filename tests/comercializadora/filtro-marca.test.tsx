@@ -49,6 +49,17 @@ describe('marca (lógica)', () => {
       { clave: 'hush', etiqueta: 'Hush' },
     ]);
   });
+  it('una marca con solo artículos inactivos (estatus vigente de Zoho) no sale como opción', () => {
+    const opciones = opcionesMarca([
+      ...CATALOGO,
+      { modelo_negocio: 'Honest People', estatus: 'Inactivo' },
+      { modelo_negocio: 'Honest People', estatus: 'Compra Recurrente', zoho_estatus: 'Inactivo' },
+      { modelo_negocio: 'Dodo', estatus: 'Inactivo' },
+    ]).map((o) => o.clave);
+    expect(opciones).toEqual([TODAS, 'the-coffee', 'dodo', 'hush']);
+    // Una cookie o enlace viejo con esa marca abre en Todas.
+    expect(marcaValida('honest-people', opcionesMarca([{ modelo_negocio: 'Honest People', estatus: 'Inactivo' }]))).toBe(TODAS);
+  });
   it('la URL manda sobre la cookie; sin ninguna, Todas; una marca que ya no existe cae en Todas', () => {
     expect(marcaPedida('dodo', 'the-coffee')).toBe('dodo');
     expect(marcaPedida(undefined, 'the-coffee')).toBe('the-coffee');

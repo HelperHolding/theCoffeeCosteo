@@ -1,9 +1,10 @@
 /**
  * Filtro por marca de la Comercializadora (2026-12-07). La marca de cada artículo es su «Modelo de negocio» de Zoho
  * (`com_catalogo.modelo_negocio`, campo cf_modelo_de_negocio que trae zoho-sync): The Coffee, Dodo, Hush, Honest People…
- * Las opciones salen de las marcas que tienen artículos; los artículos sin marca solo se ven en «Todas».
+ * Las opciones salen de las marcas que tienen artículos no inactivos; lo sin marca solo se ve en «Todas».
  * La elección se recuerda en la URL (?marca=) y en una cookie, para que cada quien vuelva a ver la suya.
  */
+import { esInactivo } from './estatus';
 
 export const TODAS = 'todas';
 export const PARAM_MARCA = 'marca';
@@ -31,10 +32,16 @@ export function claveMarca(modelo: string | null | undefined): string | null {
   return c || null;
 }
 
-/** Opciones del filtro: «Todas» y cada marca con al menos un artículo. */
-export function opcionesMarca(articulos: { modelo_negocio?: string | null }[]): OpcionMarca[] {
+/**
+ * Opciones del filtro: «Todas» y cada marca con al menos un artículo que no esté inactivo (estatus vigente de Zoho).
+ * Una marca con solo inactivos (hoy Honest People) dejaría la pantalla vacía; sus artículos siguen en «Todas».
+ */
+export function opcionesMarca(
+  articulos: { modelo_negocio?: string | null; estatus?: string | null; zoho_estatus?: string | null }[],
+): OpcionMarca[] {
   const vistas = new Map<string, string>();
   for (const a of articulos) {
+    if (esInactivo(a)) continue;
     const c = claveMarca(a.modelo_negocio);
     if (c && !vistas.has(c)) vistas.set(c, ETIQUETAS[c] ?? String(a.modelo_negocio).trim());
   }
