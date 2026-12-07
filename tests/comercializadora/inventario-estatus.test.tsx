@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh() {} }) }));
 vi.mock('../../app/(comercializadora)/comercializadora/acciones', () => ({ ajustar3pl: vi.fn() }));
-import { estatusInicial, pasaEstatus, SIN_INACTIVOS, TODOS } from '../../lib/comercializadora/filtroEstatus';
+import {
+  estatusInicial,
+  estatusValido,
+  opcionesEstatus,
+  pasaEstatus,
+  SIN_INACTIVOS,
+  TODOS,
+} from '../../lib/comercializadora/filtroEstatus';
 import { Inventario } from '../../components/comercializadora/inventario';
 
 const fila = (sku: string, nombre: string, estatus: string, inventario: number) => ({
@@ -53,11 +60,26 @@ const pantalla = (estatus?: string) =>
 beforeEach(() => window.history.replaceState(null, '', '/thecoffee/comercializadora/inventario'));
 
 describe('filtro de estatus (lógica)', () => {
-  it('?estatus= desconocido o ausente abre sin inactivos', () => {
+  it('?estatus= ausente o que no existe en los datos abre sin inactivos', () => {
+    const opciones = opcionesEstatus(FILAS);
     expect(estatusInicial(undefined)).toBe(SIN_INACTIVOS);
-    expect(estatusInicial('cualquiera')).toBe(SIN_INACTIVOS);
-    expect(estatusInicial('Inactivo')).toBe('Inactivo');
     expect(estatusInicial(['todos'])).toBe(TODOS);
+    expect(estatusValido(estatusInicial('Inactivo'), opciones)).toBe('Inactivo');
+    expect(estatusValido(estatusInicial('Activo'), opciones)).toBe(SIN_INACTIVOS);
+    expect(estatusValido(estatusInicial('faltantes'), opciones)).toBe('faltantes');
+  });
+  it('las opciones son los estatus con artículos: sin «Activo», con «Compra Unica», «Inactivo» al final', () => {
+    expect(
+      opcionesEstatus([
+        { estatus: 'Inactivo' },
+        { estatus: 'Prueba' },
+        { estatus: 'Compra Unica' },
+        { estatus: 'Compra Recurrente' },
+        { estatus: 'Nuevo de Zoho' },
+        { estatus: '' },
+        { estatus: 'Compra Recurrente' },
+      ]),
+    ).toEqual(['Compra Recurrente', 'Compra Unica', 'Prueba', 'Nuevo de Zoho', 'Inactivo']);
   });
   it('«Solo faltantes» no muestra inactivos, igual que su KPI', () => {
     expect(pasaEstatus({ estatus: 'Inactivo', inventario: 0 }, 'faltantes')).toBe(false);
@@ -90,6 +112,13 @@ describe('Inventario: inactivos', () => {
     pantalla('Inactivo');
     expect(screen.getByText('Cuchara Mezcladora')).toBeInTheDocument();
     expect(screen.queryByText('Café molido')).not.toBeInTheDocument();
+  });
+  it('no ofrece «Activo» (Zoho no lo usa) y un ?estatus=Activo viejo abre sin inactivos', () => {
+    pantalla('Activo');
+    expect(screen.getByLabelText('Estatus')).toHaveValue(SIN_INACTIVOS);
+    expect(screen.queryByRole('option', { name: 'Activo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Compra Recurrente' })).toBeInTheDocument();
+    expect(screen.getByText('Café molido')).toBeInTheDocument();
   });
   it('«Solo faltantes» deja fuera lo inactivo', async () => {
     pantalla();

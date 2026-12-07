@@ -11,8 +11,9 @@ import { DescargarCsv } from './descargar-csv';
 import { Ajuste3pl } from './ajuste-3pl';
 import { FiltroMarca, fijarParamUrl, useMarca } from './filtro-marca';
 import {
-  ESTATUS,
+  estatusValido,
   FALTANTES,
+  opcionesEstatus,
   PARAM_ESTATUS,
   pasaEstatus,
   SIN_INACTIVOS,
@@ -44,7 +45,9 @@ export function Inventario(p: {
 }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
-  const [est, setEst] = useState(p.estatus ?? SIN_INACTIVOS);
+  // Opciones de estatus: las que traen los artículos (no una lista fija: Zoho no usa «Activo» y sí «Compra Unica»).
+  const estatusOpciones = opcionesEstatus(p.filas);
+  const [est, setEst] = useState(() => estatusValido(p.estatus ?? SIN_INACTIVOS, estatusOpciones));
   const [ver, setVer] = useState(POR_PAGINA);
   const [ajuste, setAjuste] = useState(false);
   const [marca, setMarca] = useMarca(p.marca ?? TODAS);
@@ -144,7 +147,7 @@ export function Inventario(p: {
         >
           <option value={SIN_INACTIVOS}>Todos menos inactivos</option>
           <option value={TODOS}>Todos los estatus</option>
-          {ESTATUS.map((e) => (
+          {estatusOpciones.map((e) => (
             <option key={e} value={e}>
               {e}
             </option>
