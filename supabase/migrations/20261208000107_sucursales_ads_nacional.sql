@@ -16,7 +16,6 @@ create function public.sucursales_ads_nacional(
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_dias_hasta date;
-  v_corte date;
 begin
   if not public.sucursales_modulo_lectura() then
     return null;
@@ -29,21 +28,21 @@ begin
   select max(m.fecha) into v_dias_hasta
   from public.rappi_ads_desempeno_marca m
   where p_marcas is null or m.marca_id = any(p_marcas);
-  -- Último día leído de la semana: la anterior se compara en esos mismos días (lunes con lunes).
-  v_corte := least(p_hasta, coalesce(v_dias_hasta, p_hasta));
 
   return jsonb_build_object(
     'leido_en', (select max(c.inicio) from public.rappi_ads_corridas c where c.completa),
     'ultima_completa', (select c.completa from public.rappi_ads_corridas c order by c.inicio desc limit 1),
     'dias_hasta', v_dias_hasta,
 
-    -- Las cuentas sumadas por día, de p_tendencia_desde a p_hasta.
+    -- Las cuentas sumadas por día, de p_tendencia_desde a p_hasta; `marcas` = cuántas cuentas trajo ese día (si una
+    -- falló, la pantalla no lo da por leído).
     'marca_dia', coalesce((
-      select jsonb_agg(jsonb_build_object('fecha', d.fecha, 'inversion', d.inversion,
+      select jsonb_agg(jsonb_build_object('fecha', d.fecha, 'marcas', d.marcas, 'inversion', d.inversion,
           'inversion_total', d.inversion_total, 'coinversion', d.coinversion, 'clics', d.clics, 'ordenes', d.ordenes,
           'ventas', d.ventas, 'ordenes_atrib', d.ordenes_atrib, 'ventas_atrib', d.ventas_atrib) order by d.fecha)
       from (
-        select m.fecha, sum(m.inversion) inversion, sum(m.inversion_total) inversion_total,
+        select m.fecha, count(distinct m.marca_id)::int marcas, sum(m.inversion) inversion,
+          sum(m.inversion_total) inversion_total,
           sum(m.coinversion) coinversion, sum(m.clics) clics, sum(m.ordenes) ordenes, sum(m.ventas) ventas,
           sum(m.ordenes_atrib) ordenes_atrib, sum(m.ventas_atrib) ventas_atrib
         from public.rappi_ads_desempeno_marca m
@@ -100,14 +99,18 @@ begin
         group by d.rappi_tienda_id, t.company_id, t.canal
       ) x), '[]'::jsonb),
 
-    -- Por tienda, los mismos días una semana antes (para el cambio de cada sucursal).
+    -- Por tienda, los mismos días una semana antes (para el cambio de cada sucursal): solo los días que la semana
+    -- elegida ya tiene, igual que la comparación de la marca (una semana en curso o con un día sin leer).
     'tiendas_anterior', coalesce((
       select jsonb_agg(jsonb_build_object('rappi_tienda_id', x.rappi_tienda_id, 'inversion', x.inversion,
           'ventas_atrib', x.ventas_atrib) order by x.rappi_tienda_id)
       from (
         select d.rappi_tienda_id, sum(d.inversion) inversion, sum(d.ventas_atrib) ventas_atrib
         from public.rappi_ads_desempeno d
-        where d.fecha between p_desde - 7 and v_corte - 7 and (p_marcas is null or d.marca_id = any(p_marcas))
+        where d.fecha between p_desde - 7 and p_hasta - 7 and (p_marcas is null or d.marca_id = any(p_marcas))
+          and d.fecha + 7 in (
+            select m.fecha from public.rappi_ads_desempeno_marca m
+            where m.fecha between p_desde and p_hasta and (p_marcas is null or m.marca_id = any(p_marcas)))
         group by d.rappi_tienda_id
       ) x), '[]'::jsonb),
 

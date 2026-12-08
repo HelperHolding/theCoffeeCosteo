@@ -33,6 +33,8 @@ export interface MetricasRpc {
 }
 export interface DiaMarcaRpc extends MetricasRpc {
   fecha: string;
+  /** Cuántas cuentas trajo ese día (con las dos sumadas, 2 si ninguna falló). */
+  marcas?: number;
   inversion_total: number | null;
   coinversion: number | null;
 }
@@ -81,8 +83,8 @@ export interface RpcAdsNacional {
     canal: CanalServicio | null;
   })[];
   /**
-   * Por tienda, los mismos días una semana antes: de p_desde − 7 a (el menor de p_hasta y dias_hasta) − 7. Así una
-   * semana en curso se compara contra los mismos días de la anterior.
+   * Por tienda, los mismos días una semana antes: solo los días que la semana elegida ya tiene. Así una semana en curso
+   * (o con un día sin leer) se compara contra los mismos días de la anterior, como la marca.
    */
   tiendas_anterior: { rappi_tienda_id: string; inversion: number | null; ventas_atrib: number | null }[];
   /** Todas las inversiones guardadas (activas e inactivas) con sus tiendas. */
@@ -160,6 +162,7 @@ export interface RespuestaAds {
    * null si le falta alguno de esos días.
    */
   anterior: (MetricasMarca & { roas: number | null }) | null;
+  /** `leido`: el día trae todas las cuentas pedidas (si una falló, sus cifras se ven pero el día no cuenta como leído). */
   dias: (MetricasMarca & { fecha: string; leido: boolean })[];
   tendencia: SemanaTendencia[];
   tipos: (Metricas & { tipo: TipoUsuarioAds | string; nombre: string })[];
@@ -267,20 +270,26 @@ export function construirAds(
   semana: Semana,
   hoy: string,
   sucursales: { companyId: number; nombre: string; ciudad: string }[],
+  /** Cuentas pedidas a la RPC: 2 con las dos sumadas, 1 con ?cuenta=. */
+  cuentas = 2,
 ): RespuestaAds {
   const porId = new Map(sucursales.map((s) => [s.companyId, s]));
   const ayer = sumarDias(hoy, -1);
   const diasHasta = rpc.dias_hasta;
   const leidoHasta = diasHasta && diasHasta < ayer ? diasHasta : ayer;
   const porFecha = new Map(rpc.marca_dia.map((d) => [d.fecha, diaMarca(d)]));
+  // Un día con menos cuentas de las pedidas (una falló o aún no tiene historia) no está completo.
+  const completo = new Set(rpc.marca_dia.filter((d) => (d.marcas ?? cuentas) >= cuentas).map((d) => d.fecha));
 
   const dias = Array.from({ length: 7 }, (_, i) => {
     const fecha = sumarDias(semana.desde, i);
     const m = porFecha.get(fecha);
-    return { fecha, leido: !!m, ...(m ?? ceroMarca()) };
+    return { fecha, leido: completo.has(fecha), ...(m ?? ceroMarca()) };
   });
   const totalesBase = dias.reduce((a, d) => sumar(a, d), ceroMarca());
-  const parcial = semana.hasta > leidoHasta || dias.some((d) => !d.leido && d.fecha <= leidoHasta);
+  const parcial =
+    semana.hasta > leidoHasta ||
+    dias.some((d) => !d.leido && (d.fecha <= leidoHasta || porFecha.has(d.fecha)));
 
   // Tendencia: semanas de lunes a domingo hasta la elegida.
   const tendencia: SemanaTendencia[] = Array.from({ length: SEMANAS_TENDENCIA }, (_, i) => {
@@ -288,26 +297,26 @@ export function construirAds(
     let t = ceroMarca();
     let leidos = 0;
     for (let k = 0; k < 7; k++) {
-      const m = porFecha.get(sumarDias(s.desde, k));
-      if (m) {
-        t = sumar(t, m);
-        leidos++;
-      }
+      const f = sumarDias(s.desde, k);
+      const m = porFecha.get(f);
+      if (m) t = sumar(t, m);
+      if (completo.has(f)) leidos++;
     }
-    return { ...s, ...t, parcial: leidos < 7, roas: leidos ? roasDe(t.ventasAtrib, t.inversion) : null };
+    return { ...s, ...t, parcial: leidos < 7, roas: roasDe(t.ventasAtrib, t.inversion) };
   });
   // Sin las semanas vacías del principio (antes de que hubiera historia).
   const conHistoria = tendencia.findIndex((x) => x.inversion > 0 || x.ventasAtrib > 0 || x.clics > 0);
   tendencia.splice(0, conHistoria < 0 ? tendencia.length : conHistoria);
-  // La semana anterior, en los mismos días que ya se leyeron de la elegida (una semana en curso se compara lunes con
-  // lunes, no contra la semana completa); sin base si a la anterior le falta alguno de esos días.
+  // La semana anterior, en los mismos días que ya tiene la elegida (una semana en curso se compara lunes con lunes, no
+  // contra la semana completa); sin base si a la anterior le falta alguno de esos días o no los trae completos.
   let previa = ceroMarca();
   let dePrevia = 0;
   let falta = false;
   dias.forEach((x, i) => {
-    if (!x.leido) return;
-    const m = porFecha.get(sumarDias(semana.desde, i - 7));
-    if (!m) falta = true;
+    if (!porFecha.has(x.fecha)) return;
+    const f = sumarDias(semana.desde, i - 7);
+    const m = porFecha.get(f);
+    if (!m || !completo.has(f)) falta = true;
     else {
       previa = sumar(previa, m);
       dePrevia++;
@@ -431,9 +440,10 @@ export function construirAds(
 export const cambioContra = (actual: number, base: number | null | undefined) =>
   base === null || base === undefined ? null : cambio(actual, base);
 
+/** Como las pestañas del portal: «Inactivas» junta las terminadas y las por terminar (la 106 no las separa). */
 export const ESTADO_INVERSION: Record<string, string> = {
   activa: 'Activa',
-  inactiva: 'Terminada',
+  inactiva: 'Inactiva',
   ACTIVE: 'Activa',
   ENDING: 'Por terminar',
   ENDED: 'Terminada',

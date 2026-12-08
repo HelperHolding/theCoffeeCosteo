@@ -1078,10 +1078,10 @@ function Activas({ filas }: { filas: InversionAds[] }) {
   const consumido = filas.reduce((a, x) => a + (x.consumido ?? 0), 0);
   return (
     <Tarjeta
-      titulo={`Inversiones activas (${filas.length})`}
+      titulo={`Inversiones activas hoy (${filas.length})`}
       descripcion={
         filas.length
-          ? `Presupuesto de ${pesos(presupuesto)}, ${pesos(consumido)} consumido. El consumo es de todo el periodo de cada inversión, no de la semana elegida.`
+          ? `Las que están activas hoy en RappiAds, sin importar la semana elegida arriba. Presupuesto de ${pesos(presupuesto)}, ${pesos(consumido)} consumido en todo el periodo de cada una.`
           : undefined
       }
       cuerpo={false}

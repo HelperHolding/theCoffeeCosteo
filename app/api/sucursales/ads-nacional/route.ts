@@ -53,6 +53,7 @@ export async function GET(req: Request) {
       semana,
       hoy,
       sucursalesConfiguradas.map((s) => ({ companyId: s.companyId, nombre: s.nombre, ciudad: s.ciudad })),
+      cuenta ? 1 : 2,
     ),
   );
 }

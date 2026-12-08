@@ -218,6 +218,21 @@ describe('construirAds', () => {
     expect(p.anterior).toBeNull();
   });
 
+  it('un día al que le falta una de las dos cuentas no cuenta como leído', () => {
+    const r = rpc({
+      marca_dia: rpc().marca_dia.map((x) => ({ ...x, marcas: x.fecha === '2026-12-03' ? 1 : 2 })),
+    });
+    const p = construirAds(r, SEMANA, HOY, SUCURSALES);
+    expect(p.parcial).toBe(true);
+    expect(p.dias.filter((x) => !x.leido).map((x) => x.fecha)).toEqual(['2026-12-03']);
+    // Sus cifras se ven y la comparación sigue en los mismos 7 días.
+    expect(p.totales.inversion).toBe(700_000);
+    expect(p.anterior?.inversion).toBe(350_000);
+    expect(p.tendencia.at(-1)?.parcial).toBe(true);
+    // Con una sola cuenta pedida, un día con esa cuenta está completo.
+    expect(construirAds(r, SEMANA, HOY, SUCURSALES, 1).parcial).toBe(false);
+  });
+
   it('la semana en curso se compara contra los mismos días de la anterior (lunes con lunes)', () => {
     const r = rpc({
       dias_hasta: '2026-12-07',

@@ -141,7 +141,12 @@ beforeAll(async () => {
           },
         ],
         campanas: [{ campana_id: 601, estado: 'ACTIVE', tiendas: [{ tienda: TURBO }] }],
-        desempeno: [dia('2026-12-01', 1, [{ tienda: TURBO, k: 1 }])],
+        // Turbo leído los 14 días (en ceros salvo el 1-dic), menos el 4-dic: ese día falló su lectura.
+        desempeno: Array.from({ length: 14 }, (_, i) =>
+          new Date(Date.UTC(2026, 10, 23 + i)).toISOString().slice(0, 10),
+        )
+          .filter((f) => f !== '2026-12-04')
+          .map((f) => (f === '2026-12-01' ? dia(f, 1, [{ tienda: TURBO, k: 1 }]) : dia(f, 0, []))),
       },
     ],
   });
@@ -166,6 +171,9 @@ describe('sucursales_ads_nacional', () => {
     expect(Number(d('2026-12-01').inversion)).toBe(300);
     expect(Number(d('2026-12-01').coinversion)).toBe(1500);
     expect(r.marca_dia).toHaveLength(14);
+    // Cuántas cuentas trajo cada día: el 4-dic falló Turbo.
+    expect(d('2026-12-03').marcas).toBe(2);
+    expect(d('2026-12-04').marcas).toBe(1);
     // Tiendas con su sucursal y canal; la que no está en rappi_tiendas, sin sucursal.
     const t = new Map(r.tiendas.map((x) => [x.rappi_tienda_id, x]));
     expect(t.get(NORMAL)).toMatchObject({ company_id: 513, canal: 'normal' });
@@ -196,8 +204,18 @@ describe('sucursales_ads_nacional', () => {
     expect(inv.get(21)).toMatchObject({ marca_id: 622404, estado: 'activa' });
     const solo = (await leer(conModulo, args([622404])))!;
     expect(solo.inversiones.map((x) => x.periodo_id)).toEqual([21]);
-    expect(solo.marca_dia.map((x) => x.fecha)).toEqual(['2026-12-01']);
+    expect(solo.marca_dia).toHaveLength(13);
+    expect(Number(solo.marca_dia.find((x) => x.fecha === '2026-12-01')!.inversion)).toBe(100);
     expect(solo.tiendas.map((x) => x.rappi_tienda_id)).toEqual([TURBO]);
+  });
+
+  it('la base por tienda usa solo los días que la semana elegida ya tiene (semana en curso)', async () => {
+    // Semana del 7-dic sin datos: ninguna tienda trae base. Semana del 30-nov hasta el martes: base de lunes y martes.
+    const vacia = (await leer(conModulo, ['2026-12-07', '2026-12-13', '2026-09-28', null]))!;
+    expect(vacia.tiendas_anterior).toEqual([]);
+    const corta = (await leer(conModulo, ['2026-11-30', '2026-12-01', '2026-09-28', null]))!;
+    const ant = new Map(corta.tiendas_anterior.map((x) => [x.rappi_tienda_id, x]));
+    expect(Number(ant.get(NORMAL)!.inversion)).toBeCloseTo(2 * 60, 6);
   });
 
   it('rechaza un periodo inválido y las tablas siguen cerradas', async () => {
@@ -220,7 +238,9 @@ describe('sucursales_ads_nacional', () => {
     const a = construirAds(r, SEMANA, '2026-12-08', [
       { companyId: 513, nombre: 'Namóra', ciudad: 'Guadalajara' },
     ]);
-    expect(a.parcial).toBe(false);
+    // El 4-dic solo trae una de las dos cuentas: la semana va parcial y ese día no cuenta como leído.
+    expect(a.parcial).toBe(true);
+    expect(a.dias.filter((x) => !x.leido).map((x) => x.fecha)).toEqual(['2026-12-04']);
     expect(a.totales.inversion).toBe((7 * 200 + 100) * 100);
     expect(a.totales.roas).toBe(30);
     expect(a.anterior?.inversion).toBe(7 * 100 * 100);

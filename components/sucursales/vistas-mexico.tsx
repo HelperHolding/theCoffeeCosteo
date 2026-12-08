@@ -58,8 +58,11 @@ export function VistasMexico({
     const p = new URLSearchParams(window.location.search);
     if (v === 'ventas') p.delete('vista');
     else p.set('vista', v);
-    // La semana de Ads solo vale dentro de Ads.
-    if (v !== 'ads') p.delete('semana');
+    // La semana y la cuenta de Ads solo valen dentro de Ads.
+    if (v !== 'ads') {
+      p.delete('semana');
+      p.delete('cuenta');
+    }
     const s = p.toString();
     window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}`);
   };

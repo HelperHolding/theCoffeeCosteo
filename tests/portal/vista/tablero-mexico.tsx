@@ -354,6 +354,7 @@ window.fetch = async (entrada, init) => {
         semana,
         hoyMx,
         sucursalesConfiguradas,
+        cuenta === 'normal' || cuenta === 'turbo' ? 1 : 2,
       ),
     );
   }
