@@ -57,11 +57,17 @@
   stroke-width: 2;
 }
 
-/* Calendario: las celdas se encienden en diagonal (--d = semana + día). */
-.mx-celda {
-  animation: mx-aparece 450ms var(--mx-ease-salida) both;
-  animation-delay: calc(200ms + var(--d, 0) * 18ms);
-  transition: background-color var(--mx-dur-media) var(--mx-ease-suave);
+/* Tendencia por día: cada línea se traza de izquierda a derecha, una tras otra (--i = día). Sin animación queda
+   completa, porque el reposo es la línea entera. */
+.mx-trazo {
+  stroke-dasharray: 1;
+  animation: mx-traza 900ms var(--mx-ease-salida) both;
+  animation-delay: calc(200ms + var(--i, 0) * 60ms);
+}
+@keyframes mx-traza {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
 
 /* Ciudad que se abre: el panel crece de 0 a su alto (grid 0fr → 1fr); responde al clic, no se repite sola. */
