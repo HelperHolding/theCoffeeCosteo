@@ -25,8 +25,8 @@ export default async function TableroMexico({
         titulo="Tablero de México"
         descripcion={
           todas
-            ? `La venta (se actualiza cada 10 minutos), el consumo por mes y el nivel de servicio en Rappi de las ${lista.length} sucursales.`
-            : `La venta (se actualiza cada 10 minutos), el consumo por mes y el nivel de servicio en Rappi de tus ${lista.length} sucursales.`
+            ? `La venta (se actualiza cada 10 minutos), el consumo por mes, el nivel de servicio y los anuncios en Rappi de las ${lista.length} sucursales.`
+            : `La venta (se actualiza cada 10 minutos), el consumo por mes y el nivel de servicio en Rappi de tus ${lista.length} sucursales, y los anuncios de RappiAds de toda la marca.`
         }
       />
       {lista.length === 0 ? (
@@ -36,7 +36,11 @@ export default async function TableroMexico({
           </Vacio>
         </Tarjeta>
       ) : (
-        <VistasMexico vistaInicial={q.vista === 'consumo' || q.vista === 'servicio' ? q.vista : 'ventas'} />
+        <VistasMexico
+          vistaInicial={
+            q.vista === 'consumo' || q.vista === 'servicio' || q.vista === 'ads' ? q.vista : 'ventas'
+          }
+        />
       )}
     </>
   );
