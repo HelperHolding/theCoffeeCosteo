@@ -6,7 +6,7 @@ import type { FilaAlerta } from '@/lib/comercializadora/alertaStock';
 const f = (o: Partial<FilaAlerta>): FilaAlerta => ({
   nivel: 'pedir', sku: 'INS-DES-001', nombre: 'Vaso', estatus: 'Compra Recurrente', proveedor: 'Prov A', categoria: 'DES',
   disponible: 1, faltante: 0, ventaDiaria: 1, dias: 1, enCamino: 0, llega: null, llegaTarde: false, llegaAtrasada: false,
-  minimo: 5, maximo: 10, bajoMinimo: true, pedir: 9, monto: 90, sinCosto: false, ...o,
+  minimo: 5, maximo: 10, bajoMinimo: true, pedir: 9, monto: 90, sinCosto: false, alta: null, nuevo: false, ...o,
 });
 
 describe('filtros de la alerta de stock', () => {

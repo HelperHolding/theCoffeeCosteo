@@ -7,10 +7,10 @@ import type { FilaAlerta } from '@/lib/comercializadora/alertaStock';
 const fila = (o: Partial<FilaAlerta>): FilaAlerta => ({
   nivel: 'agotado', sku: 'A', nombre: 'Vaso', estatus: 'Compra Recurrente', proveedor: 'P', categoria: 'DES', disponible: 0, faltante: 0,
   ventaDiaria: 1, dias: 0, enCamino: 0, llega: null, llegaTarde: false, llegaAtrasada: false, minimo: 5, maximo: 10, bajoMinimo: true,
-  pedir: 10, monto: 100, sinCosto: false, ...o,
+  pedir: 10, monto: 100, sinCosto: false, alta: null, nuevo: false, ...o,
 });
 const alerta = (filas: FilaAlerta[]) => ({
-  alerta: { filas, conteo: { agotado: filas.filter((f) => f.nivel === 'agotado').length, porAgotarse: 0, pedir: filas.filter((f) => f.nivel === 'pedir').length, vigilar: 0 }, montoPedir: 100 },
+  alerta: { filas, conteo: { agotado: filas.filter((f) => f.nivel === 'agotado').length, porAgotarse: 0, pedir: filas.filter((f) => f.nivel === 'pedir').length, vigilar: 0, sinVenta: 0 }, montoPedir: 100 },
   ultimaSync: '2026-11-30T12:50:00Z', maxEdadSyncHoras: 2, sinMinimos: false, ventaPlan: null, hoy: '2026-11-30',
 });
 const libre = { ok: false, enCurso: false, enviadosA: [] as string[] };

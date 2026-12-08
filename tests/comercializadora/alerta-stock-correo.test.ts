@@ -6,10 +6,10 @@ import type { FilaAlerta, NivelAlerta } from '@/lib/comercializadora/alertaStock
 const f = (o: Partial<FilaAlerta>): FilaAlerta => ({
   nivel: 'agotado', sku: 'INS-DES-001', nombre: 'Vaso 12 oz', estatus: 'Compra Recurrente', proveedor: 'Prov A', categoria: 'DES',
   disponible: 0, faltante: 0, ventaDiaria: 5, dias: 0, enCamino: 0, llega: null, llegaTarde: false, llegaAtrasada: false,
-  minimo: 50, maximo: 200, bajoMinimo: true, pedir: 200, monto: 2000, sinCosto: false, ...o,
+  minimo: 50, maximo: 200, bajoMinimo: true, pedir: 200, monto: 2000, sinCosto: false, alta: null, nuevo: false, ...o,
 });
 const datos = (filas: FilaAlerta[], ultimaSync: string | null = '2026-11-30T12:30:00Z') => {
-  const conteo = Object.fromEntries((['agotado', 'porAgotarse', 'pedir', 'vigilar'] as NivelAlerta[]).map((n) => [n, filas.filter((x) => x.nivel === n).length])) as Record<NivelAlerta, number>;
+  const conteo = Object.fromEntries((['agotado', 'porAgotarse', 'pedir', 'vigilar', 'sinVenta'] as NivelAlerta[]).map((n) => [n, filas.filter((x) => x.nivel === n).length])) as Record<NivelAlerta, number>;
   return { alerta: { filas, conteo, montoPedir: filas.filter((x) => x.bajoMinimo).reduce((a, x) => a + x.monto, 0) }, ultimaSync, maxEdadSyncHoras: 2 };
 };
 const AHORA = new Date('2026-11-30T13:00:00Z');

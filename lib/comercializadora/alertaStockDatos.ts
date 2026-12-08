@@ -16,8 +16,8 @@ export async function leerAlertaStock(db: unknown): Promise<DatosAlerta> {
   const hoy = hoyCdmx();
   const motor = motorPlan(db as Parameters<typeof motorPlan>[0]);
   const [catalogo, minmax, lineas, sync, config, leadTimes] = await Promise.all([
-    leerCatalogoVigente<ArticuloInventario>(db,
-      'sku,nombre,categoria,estatus,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,yulius_actualizado_at,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time'),
+    leerCatalogoVigente<ArticuloInventario & { created_at?: string | null }>(db,
+      'sku,nombre,categoria,estatus,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,yulius_actualizado_at,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time,created_at'),
     leerTodoCom<MinMaxInventario>(db, 'com_minmax', 'sku,minimo,maximo,minimo_manual,maximo_manual,venta_diaria', 'sku'),
     leerTodoCom<LineaOcZoho & { zoho_po_id: string }>(db, 'com_zoho_oc_lineas',
       'zoho_po_id,po_number,sku,status,cantidad,cantidad_recibida,fecha_oc,fecha_entrega', 'zoho_po_id', (q) => q.order('sku')),
@@ -34,7 +34,9 @@ export async function leerAlertaStock(db: unknown): Promise<DatosAlerta> {
     : null;
   return {
     // Con contable, lo en camino sin facturadas ni borradores (FILTRO_QUE_PEDIR): las facturadas ya están en el contable.
-    alerta: alertaStock(filas, venta30, hoy, { yulius: cfg.inv?.yulius !== false, caminoContable: enCamino(lineas, FILTRO_QUE_PEDIR) }),
+    alerta: alertaStock(filas, venta30, hoy, { yulius: cfg.inv?.yulius !== false, caminoContable: enCamino(lineas, FILTRO_QUE_PEDIR),
+      // Alta en el catálogo: un recurrente sin venta dado de alta hace poco sale en "Nuevos o sin venta" (2026-12-08).
+      altas: Object.fromEntries(catalogo.map((c) => [c.sku, c.created_at ?? null])) }),
     ultimaSync: (sync.data?.[0]?.fin as string | undefined) ?? null,
     maxEdadSyncHoras: Number(cfg.auto?.max_edad_sync_horas) || 2,
     sinMinimos: minmax.length === 0,
