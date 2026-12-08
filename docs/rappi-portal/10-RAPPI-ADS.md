@@ -126,3 +126,16 @@ con `&cuenta=normal|turbo` opcional.
 por cuenta: totales (atribuible 1,242 órdenes y $240,874; directo 5,778 clics, 492 órdenes y $94,929; inversión $8,073;
 co-inversión $39,650 en la cuenta 575472), 3 sucursales y 3 inversiones. Se confirma ahí que `inversion` es lo que pagó
 la marca (el ROAS del portal, 29.8, sale de 240,874 ÷ 8,073).
+
+Lo que dio `weekly-metrics-evolution` de esa semana el 8-dic (solo lectura, «n8n thecoffee»), para cuadrar la suma de
+`rappi_ads_desempeno_marca` después de cargar la historia (Rappi corrige la atribución unos días después, así que puede
+moverse poco):
+
+| Cuenta                         | Inversión | Clics | Ventas atribuibles | Tiendas en el detalle |
+| ------------------------------ | --------: | ----: | -----------------: | --------------------: |
+| The Coffee (575472)            |  8,073.18 | 5,679 |         240,304.00 |                    77 |
+| The Coffee - Turbo (622404)    |  3,805.72 | 2,329 |         192,859.47 |                    34 |
+| Las dos (lo que muestra «Ads») | 11,878.90 | 8,008 |         433,163.47 |                   111 |
+
+Las ventas atribuibles de esta consulta (240,304) no son las del reporte por tipo de usuario (240,874): el cotejo dice
+cuál toma `rappi_ads_desempeno_marca`.
