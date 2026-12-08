@@ -62,7 +62,15 @@ const TONO: Record<NivelAlerta, string> = {
   porAgotarse: '#96600f',
   pedir: '#8c5f36',
   vigilar: '#2b2926',
+  sinVenta: '#2b2926',
 };
+/** Columna Días: "sin venta" (y la fecha de alta si es nuevo) para lo que todavía no tiene historial. */
+const diasCorreo = (f: FilaAlerta) =>
+  f.ventaDiaria > 0
+    ? numero(Math.round(f.dias * 10) / 10)
+    : `sin venta${f.nuevo && f.alta ? `<br><span style="color:#777;font-size:12px;">alta ${esc(fechaCorta(f.alta))}</span>` : ''}`;
+const proveedorCorreo = (f: FilaAlerta) =>
+  f.proveedor ? esc(f.proveedor) : `<span style="color:${ROJO};font-size:12px;">sin proveedor en Zoho</span>`;
 const TD = 'padding:6px 8px;border-bottom:1px solid #e3ded4;vertical-align:top;';
 const TH = 'padding:6px 8px;border-bottom:1px solid #cfc8ba;text-align:left;font-size:12px;color:#555;';
 
@@ -86,8 +94,8 @@ function tabla(filas: FilaAlerta[], conPedir: boolean): string {
         ? `<td style="${TD}text-align:right;">${f.pedir > 0 ? numero(f.pedir) : '—'}</td><td style="${TD}text-align:right;">${f.pedir > 0 ? (f.sinCosto ? 'sin costo' : pesos(f.monto)) : '—'}</td>`
         : '';
       return (
-        `<tr><td style="${TD}">${esc(f.nombre)}<br><span style="color:#777;font-size:12px;">${esc(f.sku)}</span></td><td style="${TD}">${esc(f.proveedor || '—')}</td>` +
-        `<td style="${TD}text-align:right;">${inv}</td><td style="${TD}text-align:right;">${numero(Math.round(f.dias * 10) / 10)}</td><td style="${TD}">${camino}</td>${pedir}</tr>`
+        `<tr><td style="${TD}">${esc(f.nombre)}<br><span style="color:#777;font-size:12px;">${esc(f.sku)}</span></td><td style="${TD}">${proveedorCorreo(f)}</td>` +
+        `<td style="${TD}text-align:right;">${inv}</td><td style="${TD}text-align:right;">${diasCorreo(f)}</td><td style="${TD}">${camino}</td>${pedir}</tr>`
       );
     })
     .join('');
@@ -135,7 +143,9 @@ export function correoAlerta(
     secciones +
     `<p style="margin-top:18px;"><a href="${url}">Ver la alerta en el portal</a></p>` +
     `<p style="font-size:11px;color:#777;">Inventario = contable de Zoho más 3PL. Agotado: inventario ≤ 0 · Por agotarse: menos de 7 días` +
-    (conPedir ? ' · Pedir ya: inventario + en camino ≤ mínimo · Vigilar: a 7 días de venta del mínimo' : '') +
+    (conPedir
+      ? ' · Pedir ya: inventario + en camino ≤ mínimo · Vigilar: a 7 días de venta del mínimo · Nuevos o sin venta: compra recurrente sin historial de venta, dado de alta en los últimos 30 días o agotado'
+      : '') +
     `. En camino cuenta solo OCs emitidas.</p></div>`;
   return { asunto, html };
 }

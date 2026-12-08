@@ -63,11 +63,13 @@ describe('alerta de bajo stock', () => {
     expect(una({ sku: 'INS-CAF-001', minimo: null, maximo: null, disponible: 45 })).toBeUndefined();
     expect(una({ sku: 'INS-CAF-001', minimo: null, maximo: null, disponible: 0 })?.nivel).toBe('agotado');
   });
-  it('Recurrente sin mínimo: solo Agotado y Por agotarse; estatus fuera y venta 0 no entran', () => {
+  it('Recurrente sin mínimo: solo Agotado y Por agotarse; estatus fuera no entra; venta 0 solo si está agotado', () => {
     expect(una({ minimo: null, maximo: null, disponible: 45 })).toBeUndefined();
     expect(una({ minimo: null, maximo: null, disponible: 10 })?.nivel).toBe('porAgotarse');
     for (const estatus of ['Inactivo', 'Compra Unica', 'Prueba', '']) expect(una({ estatus, disponible: 0 })).toBeUndefined();
-    expect(una({ venta: 0, disponible: 0 })).toBeUndefined();
+    // Desde 2026-12-08 un recurrente agotado sin venta sale en "Nuevos o sin venta"; con existencias y sin alta reciente, no.
+    expect(una({ venta: 0, disponible: 0 })?.nivel).toBe('sinVenta');
+    expect(una({ venta: 0, disponible: 40 })).toBeUndefined();
   });
   it('venta de 30 días primero; la del plan si el SKU no tiene venta de 30 días', () => {
     const f = una({ disponible: 30, venta: 5 }, { 'INS-DES-001': 1 });
@@ -92,7 +94,7 @@ describe('alerta de bajo stock', () => {
       fila({ sku: 'E', nombre: 'Delta', disponible: 10 }),
     ], null, HOY);
     expect(a.filas.map((f) => f.sku)).toEqual(['C', 'E', 'D', 'B', 'A']);
-    expect(a.conteo).toEqual({ agotado: 1, porAgotarse: 2, pedir: 1, vigilar: 1 });
+    expect(a.conteo).toEqual({ agotado: 1, porAgotarse: 2, pedir: 1, vigilar: 1, sinVenta: 0 });
     expect(a.montoPedir).toBe((200 + 180 + 190 + 155) * 10);
   });
 });
