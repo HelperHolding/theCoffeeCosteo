@@ -8,6 +8,14 @@ import { construirServicioNacional } from '../../../lib/sucursales/servicio-naci
 import { construirMenuNacional } from '../../../lib/sucursales/menu-rappi';
 import { menuNacionalSintetico } from './menu-sintetico';
 import { servicioNacionalSintetico } from './servicio-sintetico';
+import { adsSintetico, soloCuenta } from './ads-sintetico';
+import {
+  construirAds,
+  lunesDe,
+  semanaDe,
+  semanaPorOmision,
+  SEMANAS_TENDENCIA,
+} from '../../../lib/sucursales/ads';
 import { sucursalesConfiguradas as configuradas, type ConfigSucursal } from '../../../lib/sucursales/config';
 import { armarConsumoNacional, type RpcConsumoNacional } from '../../../lib/sucursales/consumo-nacional';
 import { diaLunes } from '../../../lib/sucursales/metricas';
@@ -319,6 +327,37 @@ window.fetch = async (entrada, init) => {
       armarCosteoCiudad(costeoSintetico(url.searchParams.get('mes')), sucursalesConfiguradas, origen),
     );
   }
+  if (url.pathname === '/api/sucursales/ads-nacional') {
+    await new Promise((r) => setTimeout(r, 250));
+    const hoyMx = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+    const pedida = url.searchParams.get('semana');
+    const semana = pedida ? semanaDe(lunesDe(pedida)) : semanaPorOmision(hoyMx);
+    const tendencia = sumarDias(semana.desde, -7 * (SEMANAS_TENDENCIA - 1));
+    // &ads-vacio=1: antes de la primera lectura.
+    const rpc =
+      parametros.get('ads-vacio') === '1'
+        ? {
+            leido_en: null,
+            dias_hasta: null,
+            marca_dia: [],
+            tipos: [],
+            prime: [],
+            tiendas: [],
+            tiendas_anterior: [],
+            inversiones: [],
+          }
+        : adsSintetico(sucursalesConfiguradas, semana.desde, semana.hasta, tendencia, hoyMx);
+    const cuenta = url.searchParams.get('cuenta');
+    return Response.json(
+      construirAds(
+        cuenta === 'normal' || cuenta === 'turbo' ? soloCuenta(rpc, cuenta) : rpc,
+        semana,
+        hoyMx,
+        sucursalesConfiguradas,
+        cuenta === 'normal' || cuenta === 'turbo' ? 1 : 2,
+      ),
+    );
+  }
   if (url.pathname === '/api/sucursales/menu-nacional') {
     await new Promise((r) => setTimeout(r, 200));
     return Response.json(
@@ -578,7 +617,7 @@ export function VistaTableroMexico() {
         />
         <VistasMexico
           vistaInicial={
-            (['consumo', 'servicio'] as const).find((v) => v === parametros.get('vista')) ?? 'ventas'
+            (['consumo', 'servicio', 'ads'] as const).find((v) => v === parametros.get('vista')) ?? 'ventas'
           }
         />
       </div>

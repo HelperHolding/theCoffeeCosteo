@@ -4,8 +4,8 @@ Pedido de Carlos (2026-12-08, vía «Módulo Sucursales»): apartado **Ads** en 
 consumo, con las inversiones activas, las inactivas y el desempeño de RappiAds. Reparto:
 
 - **Este lado** (lector, n8n, migración **106**): leer RappiAds y guardarlo.
-- **Módulo Sucursales** (migración **107** y la pantalla): `sucursales_ads_nacional(p_companias, p_desde, p_hasta)` y
-  el apartado.
+- **Módulo Sucursales** (migración **107** y la pantalla): `sucursales_ads_nacional(p_desde, p_hasta,
+p_tendencia_desde, p_marcas)` y el apartado (ver «Pantalla» al final).
 
 ## Solo lectura
 
@@ -82,3 +82,60 @@ POST al webhook «Reponer» (pedidos solo de ayer, para no releer meses; Ads con
 Luego tramos de 15 días hasta ayer, sin `ads_campanas_todas` (las campañas cerradas pesan ~4 MB por cada 200; con una
 vez basta). Cada tramo: 3 consultas por día y marca, de 1 a 3 s cada una (~3 min con los pedidos de ayer). Mientras
 corre, la corrida de cada 10 min sale «ocupado» y la siguiente relee ayer y hoy.
+
+## Pantalla: Tablero de México → Ads (migración 107)
+
+**Acceso (D1, Carlos 2026-12-08):** «Los que tengan acceso al tablero de méxico pueden ver este apartado». La consulta
+exige el módulo Sucursales (`sucursales_modulo_lectura()`, la de la 099) y devuelve todo: las dos cuentas, todas las
+tiendas y todas las inversiones. Sin el módulo devuelve null. Los nombres enlazan a cada sucursal solo si el usuario la
+tiene asignada. Solo en el Tablero de México; no va en el de Guadalajara ni en la página de cada sucursal.
+
+**D2 (por omisión, reversible):** semanas de lunes a domingo, como el portal. Por omisión se muestra la última cerrada;
+la semana en curso sale como parcial y se compara contra los mismos días de la anterior (lunes con lunes).
+
+`sucursales_ads_nacional(p_desde, p_hasta, p_tendencia_desde, p_marcas bigint[] default null)`, plpgsql stable security
+definer, solo `authenticated`:
+
+| Llave              | Qué                                                                                                                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `leido_en`         | inicio de la última corrida completa; `ultima_completa` dice si la más reciente tuvo fallas                          |
+| `dias_hasta`       | último día con desempeño guardado                                                                                    |
+| `marca_dia`        | las cuentas sumadas por día, de `p_tendencia_desde` a `p_hasta` (hasta 17 semanas)                                   |
+| `tipos`, `prime`   | sumados en la semana, de los jsonb de `rappi_ads_desempeno_marca`                                                    |
+| `tiendas`          | por tienda en la semana, con `company_id` y `canal` de `rappi_tiendas` (nulos si la tienda no está)                  |
+| `tiendas_anterior` | por tienda, los mismos días una semana antes                                                                         |
+| `inversiones`      | todas, con `marca_id` y las tiendas de su campaña (vista `rappi_ads_inversion_tiendas`); sin tiendas = toda la marca |
+
+`p_marcas` null suma las dos cuentas (575472 y 622404); el selector «Cuenta de RappiAds» de la pantalla pide una sola
+para cotejar contra el portal, que muestra una marca a la vez. La ruta es `/api/sucursales/ads-nacional?semana=<lunes>`
+con `&cuenta=normal|turbo` opcional.
+
+**Secciones** (skills `frontend-design` y `dataviz`; directo y atribuible son dos tonos de la misma serie, nunca dos ejes):
+
+1. Semana, cuenta, «RappiAds leído hace…» y Excel (6 hojas).
+2. Regreso: «Por cada peso que invirtió la marca regresaron $29.84» (ventas atribuibles ÷ inversión de la marca, como el
+   portal), la semana anterior, el ROAS solo con clics, quién pagó (marca contra co-inversión de Rappi) y seis cifras con
+   su cambio: ventas y órdenes atribuibles, ventas directas, clics, costo por orden e inversión de la marca.
+3. Día por día (ventas u órdenes, lo directo dentro de lo atribuible) y semana a semana (12 semanas) con el ROAS alineado.
+4. Quién compra: nuevos, recurrentes y los que regresan; Prime contra no Prime.
+5. Por sucursal (Rappi y Turbo sumadas), ordenable, con el cambio contra la semana anterior.
+6. Inversiones activas: sucursales, periodo con días restantes, presupuesto, avance y quién paga; las de Turbo lo dicen.
+7. Historial de inactivas con buscador.
+
+**Cotejo pendiente (F3, con la primera lectura en prod):** la semana cerrada del 30-nov al 6-dic contra el portal, cuenta
+por cuenta: totales (atribuible 1,242 órdenes y $240,874; directo 5,778 clics, 492 órdenes y $94,929; inversión $8,073;
+co-inversión $39,650 en la cuenta 575472), 3 sucursales y 3 inversiones. Se confirma ahí que `inversion` es lo que pagó
+la marca (el ROAS del portal, 29.8, sale de 240,874 ÷ 8,073).
+
+Lo que dio `weekly-metrics-evolution` de esa semana el 8-dic (solo lectura, «n8n thecoffee»), para cuadrar la suma de
+`rappi_ads_desempeno_marca` después de cargar la historia (Rappi corrige la atribución unos días después, así que puede
+moverse poco):
+
+| Cuenta                         | Inversión | Clics | Ventas atribuibles | Tiendas en el detalle |
+| ------------------------------ | --------: | ----: | -----------------: | --------------------: |
+| The Coffee (575472)            |  8,073.18 | 5,679 |         240,304.00 |                    77 |
+| The Coffee - Turbo (622404)    |  3,805.72 | 2,329 |         192,859.47 |                    34 |
+| Las dos (lo que muestra «Ads») | 11,878.90 | 8,008 |         433,163.47 |                   111 |
+
+Las ventas atribuibles de esta consulta (240,304) no son las del reporte por tipo de usuario (240,874): el cotejo dice
+cuál toma `rappi_ads_desempeno_marca`.
