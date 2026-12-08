@@ -13,6 +13,7 @@ const LECTOR = 'http://rappi-thecoffee:3101/sincronizar';
 const SUPABASE = 'https://jpqkmnfjwzniptszjuli.supabase.co/rest/v1/rpc/rappi_importar';
 const SUPABASE_SERVICIO = 'https://jpqkmnfjwzniptszjuli.supabase.co/rest/v1/rpc/rappi_importar_servicio';
 const SUPABASE_MENU = 'https://jpqkmnfjwzniptszjuli.supabase.co/rest/v1/rpc/rappi_importar_menu';
+const SUPABASE_ADS = 'https://jpqkmnfjwzniptszjuli.supabase.co/rest/v1/rpc/rappi_importar_ads';
 const SMTP = { id: '77HAkO1eZAVBGkN4', name: 'SMTP Notifications' }; // la misma de los reportes
 const AVISAR_A = 'cvalencia@mx.thecoffee.jp';
 
@@ -59,6 +60,17 @@ if (lote?.menu) {
     const m = r3.body ?? {};
     mensaje += ' Menú guardado: ' + (m.tiendas ?? 0) + ' tiendas, ' + (m.tramos_cerrados ?? 0) + ' cambios de encendido.';
     if (m.ignoradas?.length) servicioFalla = [servicioFalla, 'Menú de tiendas sin alta: ' + m.ignoradas.join(', ') + '.'].filter(Boolean).join(' ');
+  }
+}
+// RappiAds (docs/rappi-portal/10): dos veces al día; igual que el menú, sus fallas van al correo diario.
+const r4 = $('Guardar ads').isExecuted ? $('Guardar ads').first().json : null;
+if (lote?.ads_error) servicioFalla = [servicioFalla, lote.ads_error].filter(Boolean).join(' ');
+if (lote?.ads) {
+  const ok4 = r4 && r4.statusCode >= 200 && r4.statusCode < 300;
+  if (!ok4) servicioFalla = [servicioFalla, 'No se guardó Ads: ' + (r4?.error ? String(r4.error.message ?? r4.error) : 'Supabase respondió ' + r4?.statusCode + ' ' + JSON.stringify(r4?.body)).slice(0, 300)].filter(Boolean).join(' ');
+  else {
+    const a = r4.body ?? {};
+    mensaje += ' Ads guardado: ' + (a.inversiones ?? 0) + ' inversiones, ' + (a.campanas ?? 0) + ' campañas, ' + (a.dias ?? 0) + ' días de desempeño.';
   }
 }
 if (servicioFalla) mensaje += ' ' + servicioFalla;
@@ -168,6 +180,11 @@ const nodes = [
     tipo: 'manual',
     desde: '={{ $json.body?.desde }}',
     hasta: '={{ $json.body?.hasta }}',
+    // RappiAds (docs/rappi-portal/10): {"ads":true,"ads_desde","ads_hasta","ads_campanas_todas"?} para cargar la historia.
+    ads: '={{ $json.body?.ads === true }}',
+    ads_desde: '={{ $json.body?.ads_desde }}',
+    ads_hasta: '={{ $json.body?.ads_hasta }}',
+    ads_campanas_todas: '={{ $json.body?.ads_campanas_todas === true }}',
   }),
   nodo(
     'Leer portal',
@@ -181,7 +198,8 @@ const nodes = [
       genericAuthType: 'httpHeaderAuth',
       sendBody: true,
       specifyBody: 'json',
-      jsonBody: '={{ JSON.stringify({ tipo: $json.tipo, desde: $json.desde, hasta: $json.hasta }) }}',
+      jsonBody:
+        "={{ JSON.stringify({ tipo: $json.tipo, desde: $json.desde, hasta: $json.hasta, ads: $json.ads === true || $json.ads === 'true', ads_desde: $json.ads_desde || undefined, ads_hasta: $json.ads_hasta || undefined, ads_campanas_todas: $json.ads_campanas_todas === true || $json.ads_campanas_todas === 'true' }) }}",
       // Respuesta completa y sin cortar el flujo: si el lector falla (401, caído, red), «Resumen» avisa.
       options: { response: { response: { fullResponse: true, neverError: true } }, timeout: 600000 },
     },
@@ -217,8 +235,8 @@ const nodes = [
     {
       // El Nivel de servicio (docs/rappi-portal/08) viaja en el mismo lote y se guarda aparte («Guardar servicio»).
       jsCode: [
-        'const { servicio, servicio_error, menu, menu_error, ...lote } = $input.first().json.body;',
-        'return [{ json: { cuerpo: JSON.stringify({ p_lote: lote }), servicio: JSON.stringify({ p: servicio ?? {} }), menu: JSON.stringify({ p: menu ?? null }) } }];',
+        'const { servicio, servicio_error, menu, menu_error, ads, ads_error, ...lote } = $input.first().json.body;',
+        'return [{ json: { cuerpo: JSON.stringify({ p_lote: lote }), servicio: JSON.stringify({ p: servicio ?? {} }), menu: JSON.stringify({ p: menu ?? null }), ads: JSON.stringify({ p: ads ?? null }) } }];',
       ].join('\n'),
     },
     { onError: 'continueRegularOutput' },
@@ -288,6 +306,28 @@ const nodes = [
       onError: 'continueRegularOutput',
     },
   ),
+  // RappiAds (docs/rappi-portal/10): solo 2 corridas al día lo traen; sin Ads, rappi_importar_ads no hace nada.
+  nodo(
+    'Guardar ads',
+    'n8n-nodes-base.httpRequest',
+    4.2,
+    [1000, 400],
+    {
+      method: 'POST',
+      url: SUPABASE_ADS,
+      authentication: 'genericCredentialType',
+      genericAuthType: 'httpHeaderAuth',
+      sendBody: true,
+      contentType: 'raw',
+      rawContentType: 'application/json',
+      body: "={{ $('Armar lote').first().json.ads }}",
+      options: { response: { response: { fullResponse: true, neverError: true } }, timeout: 120000 },
+    },
+    {
+      notes: 'Credencial: la misma de «Guardar en Supabase». Solo llama rappi_importar_ads.',
+      onError: 'continueRegularOutput',
+    },
+  ),
   nodo('Resumen', 'n8n-nodes-base.code', 2, [1060, 270], { jsCode: resumen }),
   nodo('¿Avisar?', 'n8n-nodes-base.if', 2.2, [1160, 270], {
     conditions: {
@@ -342,7 +382,8 @@ const connections = {
   ...conecta('Armar lote', 'Guardar en Supabase'),
   ...conecta('Guardar en Supabase', 'Guardar servicio'),
   ...conecta('Guardar servicio', 'Guardar menú'),
-  ...conecta('Guardar menú', 'Resumen'),
+  ...conecta('Guardar menú', 'Guardar ads'),
+  ...conecta('Guardar ads', 'Resumen'),
   ...conecta('Resumen', '¿Avisar?'),
   ...conecta('¿Avisar?', 'Avisar por correo', 'Listo'),
 };
@@ -352,6 +393,7 @@ for (const [nodoCred, variable] of [
   ['Guardar en Supabase', 'CRED_SUPABASE'],
   ['Guardar servicio', 'CRED_SUPABASE'],
   ['Guardar menú', 'CRED_SUPABASE'],
+  ['Guardar ads', 'CRED_SUPABASE'],
   ['Reponer (webhook)', 'CRED_WEBHOOK'],
 ]) {
   if (process.env[variable])
@@ -407,6 +449,7 @@ if (existente) {
   const MISMA_CREDENCIAL = {
     'Guardar servicio': 'Guardar en Supabase',
     'Guardar menú': 'Guardar en Supabase',
+    'Guardar ads': 'Guardar en Supabase',
   };
   for (const n of flujo.nodes) {
     const previo =
