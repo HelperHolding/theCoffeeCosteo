@@ -1026,7 +1026,7 @@ export function SemanasApiladas({
   );
 }
 
-// ——— Calendario de venta por día ———
+// ——— Venta por día de la semana (tendencia) ———
 
 /** Rampa secuencial azul de 5 pasos (magnitud), de claro a profundo. */
 export const RAMPA = ['#e6f0fc', AZUL.claro, AZUL.medio, AZUL.fuerte, AZUL.profundo];
@@ -1048,8 +1048,12 @@ const pasoDe = (cortes: number[], x: number) => {
   return i;
 };
 
-/** Venta de cada día del periodo (filas de lunes a domingo, una columna por semana) y el promedio por día. */
-export function CalendarioVenta({
+/**
+ * Venta de cada día de la semana a lo largo del periodo: una línea por día (lunes a domingo), un punto por semana, con
+ * la misma escala en las siete para que se comparen entre sí; la punteada es el promedio de ese día. Un día sin venta
+ * o fuera del rango corta la línea. Cada punto es un botón (hover y foco) que dice su fecha, venta y pedidos.
+ */
+export function TendenciaDias({
   dias,
   desde,
   semanas,
@@ -1059,29 +1063,59 @@ export function CalendarioVenta({
   /** Lunes de la primera semana. */
   desde: string;
   semanas: number;
-  /** Días del periodo, si no son semanas completas: los de fuera van en blanco. */
+  /** Días del periodo, si no son semanas completas: los de fuera no se dibujan. */
   dentro?: { desde: string; hasta: string };
 }) {
-  const [activo, setActivo] = useState<string | null>(null);
+  const [activo, setActivo] = useState<{ s: number; d: number } | null>(null);
+  const [ref, W] = useAncho<HTMLDivElement>();
   const porFecha = new Map(dias.map((d) => [d.fecha, d]));
-  const cortes = cuantiles(
-    dias.map((d) => d.venta),
-    RAMPA.length,
-  );
   const fecha = (s: number, d: number) => {
     const t = new Date(`${desde}T12:00:00Z`);
     t.setUTCDate(t.getUTCDate() + s * 7 + d);
     return t.toISOString().slice(0, 10);
   };
-  const promedio = DIAS_SEMANA.map((_, d) => {
-    const xs = Array.from({ length: semanas }, (_, s) => porFecha.get(fecha(s, d))?.venta ?? 0).filter(
-      (x) => x > 0,
-    );
-    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
+  const fuera = (f: string) => !!dentro && (f < dentro.desde || f > dentro.hasta);
+  /** venta[d][s]: null si no hay venta o el día queda fuera del periodo. */
+  const venta = DIAS_SEMANA.map((_, d) =>
+    Array.from({ length: semanas }, (_, s) => {
+      const f = fecha(s, d);
+      const x = porFecha.get(f);
+      return !fuera(f) && x && x.venta > 0 ? x.venta : null;
+    }),
+  );
+  const promedio = venta.map((xs) => {
+    const v = xs.filter((x): x is number => x !== null);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
   });
-  const maxProm = Math.max(1, ...promedio);
+  const todos = venta.flat().filter((x): x is number => x !== null);
+  const min = todos.length ? Math.min(...todos) : 0;
+  const max = todos.length ? Math.max(...todos) : 1;
+  const holgura = (max - min || max || 1) * 0.12;
+  const H = 32;
+  const y = (v: number) => 3 + (1 - (v - (min - holgura)) / (max - min + 2 * holgura)) * (H - 6);
+  const x = (s: number) => ((s + 0.5) * W) / Math.max(1, semanas);
+  const trazo = (xs: (number | null)[]) => {
+    let p = '';
+    let abierto = false;
+    xs.forEach((v, s) => {
+      if (v === null) {
+        abierto = false;
+        return;
+      }
+      p += `${abierto ? 'L' : 'M'}${x(s).toFixed(1)},${y(v).toFixed(1)}`;
+      abierto = true;
+    });
+    return p;
+  };
+  /** Puntos sin vecino a ningún lado: no forman línea, se dibujan como punto. */
+  const sueltos = (xs: (number | null)[]) =>
+    xs.flatMap((v, s) => (v !== null && xs[s - 1] == null && xs[s + 1] == null ? [s] : []));
+  const ultimo = (xs: (number | null)[]) => {
+    for (let s = xs.length - 1; s >= 0; s--) if (xs[s] !== null) return s;
+    return -1;
+  };
   const mejor = promedio.indexOf(Math.max(...promedio));
-  const info = activo ? porFecha.get(activo) : undefined;
+  const info = activo ? porFecha.get(fecha(activo.s, activo.d)) : undefined;
   const fmt = (f: string) =>
     new Intl.DateTimeFormat('es-MX', {
       weekday: 'short',
@@ -1091,81 +1125,125 @@ export function CalendarioVenta({
     }).format(new Date(`${f}T12:00:00Z`));
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-[2rem_minmax(0,1fr)_6rem] items-center gap-x-3 gap-y-[3px]">
-        {DIAS_SEMANA.map((nombre, d) => (
-          <div key={nombre} className="contents">
-            <span className="text-[11px] text-muted-foreground">{nombre}</span>
-            <div
-              className="grid gap-[3px]"
-              style={{ gridTemplateColumns: `repeat(${semanas}, minmax(0, 1fr))` }}
-            >
-              {Array.from({ length: semanas }, (_, s) => {
-                const f = fecha(s, d);
-                if (dentro && (f < dentro.desde || f > dentro.hasta))
-                  return <span key={f} aria-hidden="true" className="h-5 sm:h-6" />;
-                const x = porFecha.get(f);
-                const k = x && x.venta > 0 ? pasoDe(cortes, x.venta) : -1;
-                return (
-                  <button
-                    key={f}
-                    type="button"
-                    onPointerEnter={() => setActivo(f)}
-                    onPointerLeave={() => setActivo(null)}
-                    onFocus={() => setActivo(f)}
-                    onBlur={() => setActivo(null)}
-                    aria-label={
-                      x
-                        ? `${fmt(f)}: ${dinero(x.venta, MXN, false)}, ${numero(x.pedidos)} pedidos`
-                        : `${fmt(f)}: sin datos`
-                    }
-                    className={cn(
-                      'mx-celda h-5 rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-ink sm:h-6',
-                      activo === f && 'ring-2 ring-ink',
+      <div className="grid grid-cols-[2rem_minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1.5">
+        {DIAS_SEMANA.map((nombre, d) => {
+          const xs = venta[d];
+          const fin = ultimo(xs);
+          return (
+            <div key={nombre} className="contents">
+              <span className="text-[11px] text-muted-foreground">{nombre}</span>
+              <div ref={d === 0 ? ref : undefined} className="relative" style={{ height: H }}>
+                {W > 0 && (
+                  <svg width={W} height={H} aria-hidden="true" className="absolute inset-0 overflow-visible">
+                    {promedio[d] > 0 && (
+                      <line
+                        x1={0}
+                        x2={W}
+                        y1={y(promedio[d])}
+                        y2={y(promedio[d])}
+                        stroke={TINTA}
+                        strokeOpacity={0.45}
+                        strokeWidth={1}
+                        strokeDasharray="3 3"
+                      />
                     )}
-                    style={
-                      {
-                        backgroundColor: k >= 0 ? RAMPA[k] : 'var(--color-surface-2)',
-                        '--d': s + d,
-                      } as React.CSSProperties
-                    }
-                  />
-                );
-              })}
-            </div>
-            <span className="flex items-center gap-1.5">
-              <span className="block h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
-                <span
-                  className="mx-barra block h-full rounded-full"
-                  style={{
-                    width: `${(promedio[d] / maxProm) * 100}%`,
-                    backgroundColor: d === mejor ? AZUL.profundo : AZUL.medio,
-                  }}
-                />
-              </span>
+                    {activo && (
+                      <line
+                        x1={x(activo.s)}
+                        x2={x(activo.s)}
+                        y1={0}
+                        y2={H}
+                        stroke={REJILLA}
+                        strokeWidth={1}
+                      />
+                    )}
+                    <path
+                      d={trazo(xs)}
+                      pathLength={1}
+                      fill="none"
+                      stroke={AZUL.fuerte}
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="mx-trazo"
+                      style={{ '--i': d } as React.CSSProperties}
+                    />
+                    {sueltos(xs).map((s) => (
+                      <circle key={s} cx={x(s)} cy={y(xs[s]!)} r={2} fill={AZUL.fuerte} />
+                    ))}
+                    {fin >= 0 && activo?.s !== fin && (
+                      <circle cx={x(fin)} cy={y(xs[fin]!)} r={2.75} fill={AZUL.fuerte} />
+                    )}
+                    {activo && xs[activo.s] !== null && (
+                      <circle
+                        cx={x(activo.s)}
+                        cy={y(xs[activo.s]!)}
+                        r={activo.d === d ? 4 : 2.75}
+                        fill={AZUL.fuerte}
+                        stroke="var(--color-surface)"
+                        strokeWidth={2}
+                      />
+                    )}
+                  </svg>
+                )}
+                <div
+                  className="absolute inset-0 grid"
+                  style={{ gridTemplateColumns: `repeat(${semanas}, minmax(0, 1fr))` }}
+                >
+                  {Array.from({ length: semanas }, (_, s) => {
+                    const f = fecha(s, d);
+                    if (fuera(f)) return <span key={f} aria-hidden="true" />;
+                    const dia = porFecha.get(f);
+                    return (
+                      <button
+                        key={f}
+                        type="button"
+                        onPointerEnter={() => setActivo({ s, d })}
+                        onPointerLeave={() => setActivo(null)}
+                        onFocus={() => setActivo({ s, d })}
+                        onBlur={() => setActivo(null)}
+                        aria-label={
+                          dia
+                            ? `${fmt(f)}: ${dinero(dia.venta, MXN, false)}, ${numero(dia.pedidos)} pedidos`
+                            : `${fmt(f)}: sin datos`
+                        }
+                        className="rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                      />
+                    );
+                  })}
+                </div>
+              </div>
               <span
                 className={cn(
-                  'w-10 text-right text-[11px] tabular',
+                  'text-right text-[11px] tabular',
                   d === mejor ? 'font-bold text-ink' : 'text-ink-2',
                 )}
               >
                 {promedio[d] ? compacto(promedio[d]) : '—'}
               </span>
-            </span>
-          </div>
-        ))}
+            </div>
+          );
+        })}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11px] text-ink-2">
         <span className="flex items-center gap-1.5">
-          menos
-          {RAMPA.map((c) => (
-            <span
-              key={c}
-              aria-hidden="true"
-              className="h-2.5 w-4 rounded-[3px]"
-              style={{ backgroundColor: c }}
+          <svg width="18" height="8" aria-hidden="true">
+            <line x1="1" x2="17" y1="4" y2="4" stroke={AZUL.fuerte} strokeWidth="2" strokeLinecap="round" />
+          </svg>
+          cada semana
+          <svg width="18" height="8" aria-hidden="true" className="ml-2">
+            <line
+              x1="1"
+              x2="17"
+              y1="4"
+              y2="4"
+              stroke={TINTA}
+              strokeOpacity={0.45}
+              strokeWidth="1"
+              strokeDasharray="3 3"
             />
-          ))}
-          más venta
+          </svg>
+          promedio del día
         </span>
         <span className="min-h-4 tabular text-ink" role="status">
           {info

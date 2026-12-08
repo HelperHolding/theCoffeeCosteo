@@ -29,7 +29,7 @@ import { AZUL, COLOR_ORIGEN, Delta, SERIE_BASE } from './colores';
 import { etiquetaSemana } from './graficas-tendencias';
 import {
   BarrasOrigen,
-  CalendarioVenta,
+  TendenciaDias,
   Cambio,
   Cifra,
   ColumnasHora,
@@ -841,9 +841,9 @@ function Cuerpo({
               <Tarjeta
                 className="xl:col-span-5"
                 titulo="Venta por día"
-                descripcion="Cada cuadro es un día; el azul más fuerte, los días que más venden."
+                descripcion="Cada línea es un día de la semana, semana por semana y en la misma escala; la punteada es su promedio."
               >
-                <CalendarioVenta
+                <TendenciaDias
                   dias={v.calendario}
                   desde={v.periodo.lunes}
                   semanas={v.periodo.columnas}
