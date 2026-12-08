@@ -8,7 +8,7 @@ import { construirServicioNacional } from '../../../lib/sucursales/servicio-naci
 import { construirMenuNacional } from '../../../lib/sucursales/menu-rappi';
 import { menuNacionalSintetico } from './menu-sintetico';
 import { servicioNacionalSintetico } from './servicio-sintetico';
-import { adsSintetico } from './ads-sintetico';
+import { adsSintetico, soloCuenta } from './ads-sintetico';
 import {
   construirAds,
   lunesDe,
@@ -347,7 +347,15 @@ window.fetch = async (entrada, init) => {
             inversiones: [],
           }
         : adsSintetico(sucursalesConfiguradas, semana.desde, semana.hasta, tendencia, hoyMx);
-    return Response.json(construirAds(rpc, semana, hoyMx, sucursalesConfiguradas));
+    const cuenta = url.searchParams.get('cuenta');
+    return Response.json(
+      construirAds(
+        cuenta === 'normal' || cuenta === 'turbo' ? soloCuenta(rpc, cuenta) : rpc,
+        semana,
+        hoyMx,
+        sucursalesConfiguradas,
+      ),
+    );
   }
   if (url.pathname === '/api/sucursales/menu-nacional') {
     await new Promise((r) => setTimeout(r, 200));

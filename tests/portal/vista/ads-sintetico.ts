@@ -251,3 +251,29 @@ export function adsSintetico(
     inversiones: [...activas, ...inactivas],
   };
 }
+
+/**
+ * Arnés: una sola cuenta de RappiAds (?cuenta=normal|turbo). Se quedan sus tiendas e inversiones, y lo de la marca se
+ * escala con la parte de inversión de esas tiendas (aproximación solo para ver la pantalla).
+ */
+export function soloCuenta(rpc: RpcAdsNacional, cuenta: 'normal' | 'turbo'): RpcAdsNacional {
+  const marca = cuenta === 'turbo' ? 622404 : 575472;
+  const es = (t: { canal: string | null }) => (t.canal === 'turbo') === (cuenta === 'turbo');
+  const tiendas = rpc.tiendas.filter(es);
+  const ids = new Set(tiendas.map((t) => t.rappi_tienda_id));
+  const total = rpc.tiendas.reduce((a, t) => a + Number(t.inversion ?? 0), 0);
+  const parte = total ? tiendas.reduce((a, t) => a + Number(t.inversion ?? 0), 0) / total : 0;
+  const escala = <T extends object>(x: T): T =>
+    Object.fromEntries(
+      Object.entries(x).map(([k, v]) => [k, typeof v === 'number' ? Math.round(v * parte * 100) / 100 : v]),
+    ) as T;
+  return {
+    ...rpc,
+    marca_dia: rpc.marca_dia.map(escala),
+    tipos: rpc.tipos.map(escala),
+    prime: rpc.prime.map(escala),
+    tiendas,
+    tiendas_anterior: rpc.tiendas_anterior.filter((t) => ids.has(t.rappi_tienda_id)),
+    inversiones: rpc.inversiones.filter((x) => x.marca_id === marca),
+  };
+}

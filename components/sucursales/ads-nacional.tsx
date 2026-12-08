@@ -181,13 +181,13 @@ function SelectorSemana({ d, alElegir }: { d: RespuestaAds | null; alElegir: (lu
     'inline-flex size-10 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-40';
   return (
     <div className="flex items-end gap-2">
-      <label className="text-sm">
+      <label className="block text-sm">
         <span className="mb-1 block font-medium text-ink-2">Semana (lunes a domingo)</span>
         <select
           value={d?.semana.desde ?? ''}
           disabled={!d}
           onChange={(e) => alElegir(e.target.value)}
-          className={`${claseCampo} w-56`}
+          className={`${claseCampo} block w-56`}
         >
           {!d && <option value="">Cargando…</option>}
           {d && i < 0 && (
