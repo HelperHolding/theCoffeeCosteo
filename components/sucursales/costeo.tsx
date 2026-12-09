@@ -43,7 +43,7 @@ export function TarjetaCosteo({ c, moneda }: { c: CosteoResumen; moneda: string 
     <ConInfo info={infoCosteo(c, moneda)}>
       <Tarjeta
         titulo="Costeo · calculado con el costo actual de Costeo"
-        descripcion={`Costos leídos el ${leido(c.leidoEn)}. Son los costos de hoy aplicados al periodo: no es el margen histórico real.`}
+        descripcion={`Costos leídos el ${leido(c.leidoEn)}. Son los costos de hoy aplicados al periodo: no es el margen histórico real.${c.costeoSucursal ? ` Recetas de Costeo con los precios propios de la sucursal (${c.costeoSucursal.insumos} insumos de su inventario).` : ''}`}
       >
         <div className="space-y-5 text-sm">
           <section>

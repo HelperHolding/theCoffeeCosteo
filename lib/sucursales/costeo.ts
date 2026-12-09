@@ -20,6 +20,11 @@ import { TAMANOS_VERIFICADOS } from './tamanos-verificados';
 export interface DatosCosteo {
   /** Fecha y hora de lectura de los costos (ISO). */
   leidoEn: string;
+  /**
+   * Precios propios de la sucursal (migración 112): la sucursal (o la base de su ciudad) tiene su inventario con
+   * precios y con ellos se costean los insumos ligados. Ausente = solo el Costeo general.
+   */
+  costeoSucursal?: { base: number; insumos: number };
   iva: number;
   /** Código POS → receta enlazada (tabla producto_codigo_pos). */
   enlaces: Map<string, { recetaId: string; receta: string }>;
@@ -72,6 +77,7 @@ export interface CosteoProducto {
 }
 export interface CosteoResumen {
   leidoEn: string;
+  costeoSucursal?: { base: number; insumos: number };
   iva: number;
   cobertura: {
     /** A: toda la venta (Σ líneas + personalizaciones). */
@@ -275,6 +281,7 @@ export function costear(
   const identificableCent = cob.totalCent - cob.genericoCent;
   const resumen: CosteoResumen = {
     leidoEn: datos.leidoEn,
+    ...(datos.costeoSucursal ? { costeoSucursal: datos.costeoSucursal } : {}),
     iva: datos.iva,
     cobertura: {
       ...cob,

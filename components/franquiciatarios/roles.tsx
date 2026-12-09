@@ -169,7 +169,7 @@ export function RolesGestor({
               onClick={() => setDia(x.dia)}
               className={cn(
                 'flex flex-col items-center gap-0.5 rounded-2xl border px-1 py-2 transition-colors',
-                activo ? 'border-ink bg-ink text-surface' : 'border-line bg-surface hover:border-line-strong',
+                activo ? 'border-ink bg-ink text-white' : 'border-line bg-surface hover:border-line-strong',
               )}
             >
               <span className={cn('text-[11px] font-semibold', !activo && 'text-ink-2')}>
