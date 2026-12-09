@@ -159,8 +159,11 @@ describe('líneas de un producto de Rappi', () => {
     );
   });
 
-  it('Métodos: Cold Drip V60 va en el vaso chico; Hot Drip V60 es de tamaño Único y no lleva vaso', () => {
-    expect(nombres(lineasDe(producto('Cold Drip V60', 75))[0].customs)).toEqual(['Regular - 440ml']);
+  it('Métodos: los tres V60 son de tamaño Único y no llevan vaso, elija lo que elija en Rappi (2026-12-09)', () => {
+    expect(nombres(lineasDe(producto('Cold Drip V60', 75))[0].customs)).toEqual([]);
+    expect(
+      nombres(lineasDe(producto('Cold Drip V60', 75, [['Elige el Tamaño', 'Mediano 440 ml']]))[0].customs),
+    ).toEqual([]);
     expect(lineasDe(producto('Hot Drip V60', 69))[0].customs).toEqual([]);
   });
 
@@ -210,6 +213,14 @@ describe('líneas de un producto de Rappi', () => {
     expect(codigo('Zoé Water')).toBe('ZOEWATAPP');
     // Sin receta todavía: ligados a su código, cuentan cuando el código tenga receta.
     expect(codigo('Foam Coconut Matcha')).toBe('FOACMAAPP');
+    // Navidad (2026-12-09).
+    expect(codigo('Gingerbread Latte')).toBe('GINBLAAPP');
+    expect(codigo('Gingerbread Iced Latte')).toBe('GINBILAPP');
+    expect(codigo('Christmas Gingerbread')).toBe('GIBRNAAPP');
+    // Calientes: «Grande» de Rappi es el vaso de 355 ml.
+    expect(
+      nombres(lineasDe(producto('Gingerbread Latte', 101, [['Elige el Tamaño', 'Grande']]))[0].customs),
+    ).toEqual(['Large - 355ml']);
   });
 
   it('el sabor del Félix Schorle y del Zoe Twist no es personalización: los dos sabores cuestan lo mismo', () => {
@@ -515,8 +526,8 @@ describe('Costeo y Consumo de un combo armado con sus partes', () => {
     const sinParte = de(creaTu('Iced Latte', 'Sándwich Misterioso'));
     expect(costear(sinParte, costeo).resumen.cobertura.sinEnlaceCent).toBe(16400);
     expect(consumir(sinParte, consumo).cobertura).toMatchObject({ lineas: 2, sinEnlace: 1, incluidas: 1 });
-    // La bebida con miel aún no se calcula, pero el sándwich del combo sí suma.
-    const miel = de(creaTu('Iced Latte', 'Sándwich Jamón y Queso', [['Miel', 'Promedio']]));
+    // La bebida «sin leche» aún no se calcula, pero el sándwich del combo sí suma.
+    const miel = de(creaTu('Iced Latte', 'Sándwich Jamón y Queso', [['Leche', 'Sin Leche']]));
     expect(costear(miel, costeo).resumen.parcial.motivos.personalizacion).toBe(1);
     const r = consumir(miel, consumo);
     expect(r.cobertura).toMatchObject({ lineas: 2, incluidas: 1, excluidas: { personalizacion: 1 } });
@@ -531,17 +542,17 @@ describe('Costeo y Consumo de un combo armado con sus partes', () => {
         unidades: 1,
         rappi: 1,
         motivo: 'personalizacion',
-        razon: 'lleva «Average Honey», que aún no se calcula',
+        razon: 'lleva «No Milk (Americano)», que aún no se calcula',
       },
     ]);
     expect(r.productos.find((p) => p.recetaId === IL)!.razones).toEqual([
-      { motivo: 'personalizacion', razon: 'lleva «Average Honey», que aún no se calcula', unidades: 1 },
+      { motivo: 'personalizacion', razon: 'lleva «No Milk (Americano)», que aún no se calcula', unidades: 1 },
     ]);
   });
 
   it('piloto: lo que aún no se calcula no saca la unidad; si tuvo costo extra queda anotado en el detalle', () => {
-    // Miel con precio de ejemplo: lo que importa es que tuvo costo extra.
-    const miel = de(creaTu('Iced Latte', 'Sándwich Jamón y Queso', [['Miel', 'Mucho', 5]]));
+    // «Sin leche» con precio de ejemplo: lo que importa es que tuvo costo extra.
+    const miel = de(creaTu('Iced Latte', 'Sándwich Jamón y Queso', [['Leche', 'Sin Leche', 5]]));
     const r = consumir(miel, consumo, miel, undefined, [], true);
     expect(r.cobertura).toMatchObject({
       lineas: 2,
@@ -549,7 +560,7 @@ describe('Costeo y Consumo de un combo armado con sus partes', () => {
       sinContar: 1,
       excluidas: { personalizacion: 0 },
     });
-    // Se cuenta su receta (leche entera); la miel, con costo extra, queda anotada sin contar.
+    // Se cuenta su receta (leche entera); el «sin leche», con costo extra, queda anotado sin contar.
     const leche = r.insumos.find((i) => i.insumo === 'LECHE ENTERA')!;
     expect(leche).toMatchObject({ cantidad: 250, rappi: 250, unidades: 2, fuera: [] });
     expect(leche.detalle).toEqual([
@@ -559,7 +570,7 @@ describe('Costeo y Consumo de un combo armado con sus partes', () => {
         unidades: 1,
         cantidad: 240,
         rappi: 240,
-        sinContar: [{ nombre: 'More Honey', unidades: 1 }],
+        sinContar: [{ nombre: 'No Milk (Americano)', unidades: 1 }],
       },
       {
         receta: 'Sándwich jamón y queso',
