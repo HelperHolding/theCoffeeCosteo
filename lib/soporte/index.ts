@@ -59,6 +59,7 @@ export const SECCIONES: readonly { prefijo: string; nombre: string }[] = [
   { prefijo: '/', nombre: 'Inicio' },
   { prefijo: '/costeo', nombre: 'Costeo' },
   { prefijo: '/resumen', nombre: 'Costeo' },
+  { prefijo: '/listas', nombre: 'Costeo · Listas por sucursal' },
   { prefijo: '/productos', nombre: 'Costeo · Productos' },
   { prefijo: '/subrecetas', nombre: 'Costeo · Subrecetas' },
   { prefijo: '/insumos', nombre: 'Costeo · Insumos' },

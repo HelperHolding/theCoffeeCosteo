@@ -425,6 +425,11 @@ export interface Database {
         Args: { p_companias: number[]; p_desde: string; p_hasta: string };
         Returns: Json;
       };
+      /** Migración 114: último día con venta de cada código por sucursal, origen y tipo (listas por sucursal). */
+      costeo_precios_reales: {
+        Args: { p_desde: string; p_hasta: string; p_companias?: number[] };
+        Returns: Json;
+      };
       bi_opciones: { Args: { p: Json }; Returns: Json };
       bi_tablero: { Args: { p: Json }; Returns: Json };
       /** Migración 76: kpis y cargas de un periodo, con recorte opcional por hora en el último día. */

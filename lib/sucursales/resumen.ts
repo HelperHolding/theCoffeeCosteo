@@ -3,6 +3,7 @@ import { productos, type CatalogoNombres, type FiltroOrigen } from './metricas';
 import type { Origen, PedidoNormal } from './normalizar';
 import type { TableroMexico } from './contratos';
 import type { ConsultaTablero } from './tablero-fechas';
+import { preciosDelDia, type PreciosDia } from './precios-reales';
 
 /**
  * Tablero de México (docs/sucursales/16). El corte guarda un renglón por sucursal y día (tabla
@@ -37,6 +38,8 @@ export interface FilaResumen {
   horas: PorOrigen<Serie>;
   tramos: PorOrigen<Serie> | null;
   productos: ProductoDia[];
+  /** Precios cobrados por código y origen (listas por sucursal de Costeo, migración 114). */
+  precios: PreciosDia;
 }
 
 const serie = (n: number): Serie => [Array<number>(n).fill(0), Array<number>(n).fill(0)];
@@ -91,6 +94,7 @@ export function resumirDia(a: {
     horas,
     tramos,
     productos: [...prods.values()],
+    precios: preciosDelDia(a.pedidos, a.catalogo),
   };
 }
 

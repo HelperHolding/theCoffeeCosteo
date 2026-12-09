@@ -130,6 +130,7 @@ export const grupos: Grupo[] = [
     titulo: 'Análisis',
     enlaces: [
       { href: '/resumen', nombre: 'Resumen de costeo', icono: Table2 },
+      { href: '/listas', nombre: 'Listas por sucursal', icono: Store },
       { href: '/productos/calculadora', nombre: 'Calculadora de promociones', icono: Calculator },
     ],
   },
