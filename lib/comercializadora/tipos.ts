@@ -35,6 +35,8 @@ export interface LineaOcZoho {
   status: string | null;
   cantidad: number | null;
   cantidad_recibida: number | null;
+  /** Lo facturado de la línea en Zoho (quantity_billed); opcional porque no todas las consultas lo leen. */
+  cantidad_facturada?: number | null;
   /** Folio de la OC en Zoho (COM-OC-…); opcional porque no todas las consultas lo leen. */
   po_number?: string | null;
   /** Para la llegada de lo en camino; opcionales porque no todas las consultas los leen. */

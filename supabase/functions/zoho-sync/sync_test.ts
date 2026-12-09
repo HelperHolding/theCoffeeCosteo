@@ -85,16 +85,17 @@ Deno.test("filasOc usa sku de la línea o el del item, suma líneas repetidas y 
     purchaseorder_id: "p1", purchaseorder_number: "OC-1", status: "draft", last_modified_time: "t",
     vendor_id: "v1", vendor_name: "SIMBS", delivery_date: "2026-11-10", reference_number: "AUTO-20261030",
     line_items: [
-      { item_id: "1", quantity: 10, quantity_received: 2 },
-      { item_id: "1", quantity: 5 },
+      { item_id: "1", quantity: 10, quantity_received: 2, quantity_billed: 6 },
+      { item_id: "1", quantity: 5, quantity_billed: 1 },
       { item_id: "9", sku: "X-9", quantity: 1 },
     ],
   }, { "1": "INS-DES-021" }, "2026-10-30T12:00:00Z");
   assertEquals(filas.length, 2);
   assertEquals(filas[0], { zoho_po_id: "p1", po_number: "OC-1", status: "draft", po_modified: "t", vendor_id: "v1",
     vendor_name: "SIMBS", sku: "INS-DES-021", cantidad: 15, cantidad_recibida: 2, fecha_entrega: "2026-11-10",
-    es_auto: true, synced_at: "2026-10-30T12:00:00Z", precio: null, fecha_oc: null });
+    es_auto: true, synced_at: "2026-10-30T12:00:00Z", precio: null, fecha_oc: null, cantidad_facturada: 7 });
   assertEquals(filas[1].sku, "X-9");
+  assertEquals(filas[1].cantidad_facturada, 0);
 });
 
 // --- sincronizar con fakes ---
@@ -260,11 +261,19 @@ Deno.test("sincronizar: caché con precio null se refresca una vez y se escriben
   assertEquals(prov.o, { onConflict: "vendor_id" });
   assertEquals(prov.rows, [{ vendor_id: "v", nombre: "V", dias_credito: 30, etiqueta: "Net 30", synced_at: "2026-11-06T12:00:00Z" }]);
 
-  // con precio ya guardado, la caché se respeta
-  const f2 = fakeDb([{ ...previa, precio: 12.5 }]);
+  assertEquals(lineas.rows[0].cantidad_facturada, 0);
+
+  // con precio y lo facturado ya guardados, la caché se respeta
+  const f2 = fakeDb([{ ...previa, precio: 12.5, cantidad_facturada: 0 }]);
   const r2 = await sincronizar(f2.db, z, "2026-11-06T12:30:00Z");
   assertEquals(r2.detallesPedidos, 0);
   assertEquals(detalles, 1);
+
+  // con precio pero sin lo facturado (filas de antes de la columna), se vuelve a pedir el detalle una vez
+  const f3 = fakeDb([{ ...previa, precio: 12.5 }]);
+  const r3 = await sincronizar(f3.db, z, "2026-11-06T13:00:00Z");
+  assertEquals(r3.detallesPedidos, 1);
+  assertEquals(f3.upserts.find((u) => u.tabla === "com_zoho_oc_lineas")!.rows[0].cantidad_facturada, 0);
 });
 
 Deno.test("sincronizar: si falla guardar los días de crédito igual escribe las OCs y lo reporta sin lanzar", async () => {

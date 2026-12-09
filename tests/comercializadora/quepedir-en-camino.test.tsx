@@ -197,4 +197,9 @@ describe('ocsPorCerrar', () => {
       { po_number: 'G', sku: 'Z', pendiente: 2, fecha_oc: '2026-10-01' },
     ]);
   });
+  it('lo facturado no la saca: sigue avisando lo que Zoho marca por recibir', () => {
+    expect(ocsPorCerrar([{ ...l('H', 'X', 'billed', 6, 1), cantidad_facturada: 6 }])).toEqual([
+      { po_number: 'H', sku: 'X', pendiente: 5, fecha_oc: '2026-10-01' },
+    ]);
+  });
 });

@@ -36,7 +36,7 @@ export type OcZoho = {
   vendor_id: string; vendor_name: string; delivery_date?: string; date?: string; reference_number?: string;
   currency_code?: string; // moneda de la OC ("MXN", "USD"…); puede faltar
   received_status?: string; // en la lista: "received", "partially_received", "to_be_received"…; puede faltar
-  line_items?: { item_id: string; sku?: string; quantity: number; quantity_received?: number; rate?: number }[];
+  line_items?: { item_id: string; sku?: string; quantity: number; quantity_received?: number; quantity_billed?: number; rate?: number }[];
 };
 
 /**
@@ -51,6 +51,8 @@ export type FilaOc = {
   zoho_po_id: string; po_number: string; status: string; po_modified: string; vendor_id: string; vendor_name: string;
   sku: string; cantidad: number; cantidad_recibida: number; fecha_entrega: string | null; es_auto: boolean; synced_at: string;
   precio: number | null; fecha_oc: string | null;
+  /** quantity_billed de Zoho (suma por SKU): lo facturado ya está en el contable. null en filas de antes de la columna. */
+  cantidad_facturada: number | null;
 };
 export type FilaCatalogo = {
   sku: string; zoho_item_id: string; zoho_stock: number; zoho_stock_fisico: number | null;
@@ -173,11 +175,12 @@ export function filasOc(oc: OcZoho, skuPorItem: Record<string, string>, ahora: s
       po_modified: oc.last_modified_time, vendor_id: oc.vendor_id, vendor_name: oc.vendor_name, sku,
       cantidad: 0, cantidad_recibida: 0, fecha_entrega: oc.delivery_date || null,
       es_auto: (oc.reference_number ?? "").startsWith("AUTO-"), synced_at: ahora,
-      precio: null, fecha_oc: oc.date || null,
+      precio: null, fecha_oc: oc.date || null, cantidad_facturada: 0,
     };
     const q = Number(l.quantity || 0);
     f.cantidad += q;
     f.cantidad_recibida += Number(l.quantity_received || 0);
+    f.cantidad_facturada = (f.cantidad_facturada ?? 0) + Number(l.quantity_billed || 0);
     porSku.set(sku, f);
     const rate = l.rate == null ? NaN : Number(l.rate);
     if (Number.isFinite(rate)) {
@@ -228,7 +231,8 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora = new
     const previas = previasPorOc.get(o.purchaseorder_id);
     if (
       previas && previas[0].po_modified === o.last_modified_time && previas[0].status === o.status &&
-      !previas.some((p) => p.sku !== SKU_MARCADOR && p.precio == null)
+      // Sin precio o sin lo facturado (filas de antes de esa columna): se vuelve a pedir el detalle una vez.
+      !previas.some((p) => p.sku !== SKU_MARCADOR && (p.precio == null || p.cantidad_facturada == null))
     ) {
       nuevas.push(...previas.map((p) => ({ ...p, synced_at: ahora })));
       continue;
@@ -245,7 +249,7 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora = new
         po_modified: p.last_modified_time, vendor_id: p.vendor_id, vendor_name: p.vendor_name,
         sku: SKU_MARCADOR, cantidad: 0, cantidad_recibida: 0, fecha_entrega: p.delivery_date || null,
         es_auto: (p.reference_number ?? "").startsWith("AUTO-"), synced_at: ahora,
-        precio: null, fecha_oc: p.date || null,
+        precio: null, fecha_oc: p.date || null, cantidad_facturada: 0,
       });
     }
   }
@@ -280,7 +284,12 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora = new
   }
   // Upsert primero y luego borrar lo no tocado: nunca queda la tabla vacía a medias.
   if (nuevas.length) {
-    const { error: e4 } = await db.from("com_zoho_oc_lineas").upsert(nuevas, { onConflict: "zoho_po_id,sku" });
+    let { error: e4 } = await db.from("com_zoho_oc_lineas").upsert(nuevas, { onConflict: "zoho_po_id,sku" });
+    // Sin la migración de cantidad_facturada, se guarda sin ella (el en camino cae a cantidad − recibido).
+    if (e4 && esColumnaFaltante(e4)) {
+      ({ error: e4 } = await db.from("com_zoho_oc_lineas")
+        .upsert(nuevas.map(({ cantidad_facturada: _f, ...r }) => r), { onConflict: "zoho_po_id,sku" }));
+    }
     if (e4) throw e4;
   }
   const { error: e3 } = await db.from("com_zoho_oc_lineas").delete().lt("synced_at", ahora);
