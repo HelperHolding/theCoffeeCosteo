@@ -29,7 +29,7 @@ export async function syncReciente(db: SupabaseClient, ahora = new Date()): Prom
 export const SKU_MARCADOR = "(sin-sku)";
 
 export type ItemZoho = ItemZohoCompleto & {
-  item_id: string; name?: string; stock_on_hand?: number; actual_available_stock?: number; vendor_id?: string;
+  item_id: string; name?: string; stock_on_hand?: number; actual_available_stock?: number; available_for_sale?: number; vendor_id?: string;
 };
 export type OcZoho = {
   purchaseorder_id: string; purchaseorder_number: string; status: string; last_modified_time: string;
@@ -53,7 +53,9 @@ export type FilaOc = {
   precio: number | null; fecha_oc: string | null;
 };
 export type FilaCatalogo = {
-  sku: string; zoho_item_id: string; zoho_stock: number; zoho_stock_fisico: number | null; zoho_vendor_id: string | null;
+  sku: string; zoho_item_id: string; zoho_stock: number; zoho_stock_fisico: number | null;
+  /** Disponible para la venta (available_for_sale): contable menos lo comprometido en OV. null si Zoho no lo manda. */
+  zoho_disponible_venta: number | null; zoho_vendor_id: string | null;
   zoho_vendor_name: string | null; zoho_lead_time: number | null; zoho_sync_at: string;
   /** Estatus que trae Zoho (estatusDeZoho): se escribe en cada sync, también en modo "registrar"; null si Zoho no lo manda. */
   zoho_estatus: string | null;
@@ -139,6 +141,7 @@ export function filasCatalogo(
       sku: i.sku, zoho_item_id: i.item_id, zoho_stock: Number(i.stock_on_hand ?? 0),
       // Físico en mano. Ausente o no numérico → null (el cálculo cae al contable); nunca 0 inventado.
       zoho_stock_fisico: fisicoDe(i.actual_available_stock),
+      zoho_disponible_venta: fisicoDe(i.available_for_sale),
       zoho_vendor_id: vendorId, zoho_vendor_name: nombre,
       zoho_lead_time: Number.isFinite(lt) ? lt : null, zoho_sync_at: ahora, zoho_estatus: estatusDeZoho(i),
     };
@@ -248,13 +251,13 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora = new
   }
 
   // 2. Escribir
-  // Sin la migración de zoho_estatus, se reintenta sin esa columna (una vez detectado, para todas las filas).
+  // Sin la migración de zoho_estatus o de zoho_disponible_venta, se reintenta sin esas columnas (una vez detectado, para todas las filas).
   let sinEstatus = false;
   // Altas de SKUs nuevos de Zoho (no inactivos): entran al catálogo y, por su estatus, a la simulación de Qué pedir.
   // ignoreDuplicates: si otro proceso ya lo creó, no se pisa.
   for (let i = 0; i < cf.altas.length; i += 200) {
     const lote = cf.altas.slice(i, i + 200);
-    const quitar = (a: (typeof lote)[number]) => { const { zoho_estatus: _e, ...r } = a; return r; };
+    const quitar = (a: (typeof lote)[number]) => { const { zoho_estatus: _e, zoho_disponible_venta: _d, ...r } = a; return r; };
     // defaultToNull: false → lo que Zoho no trae (p. ej. estatus) toma el valor por omisión de la tabla, no null.
     const opciones = { onConflict: "sku", ignoreDuplicates: true, defaultToNull: false };
     let { error } = await db.from("com_catalogo").upsert(sinEstatus ? lote.map(quitar) : lote, opciones);
@@ -266,7 +269,7 @@ export async function sincronizar(db: SupabaseClient, z: ZohoClient, ahora = new
   }
   for (let i = 0; i < cf.filas.length; i += 200) {
     for (const f of cf.filas.slice(i, i + 200)) {
-      const { zoho_estatus: _e, ...sinCol } = f;
+      const { zoho_estatus: _e, zoho_disponible_venta: _d, ...sinCol } = f;
       let { error } = await db.from("com_catalogo").update(sinEstatus ? sinCol : f).eq("sku", f.sku);
       if (error && !sinEstatus && esColumnaFaltante(error)) {
         sinEstatus = true;

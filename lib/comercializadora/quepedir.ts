@@ -11,9 +11,17 @@ export function saldoCedis(c: ArticuloCatalogo | undefined): number {
   return c.zoho_stock_fisico != null ? Number(c.zoho_stock_fisico) : n(c.zoho_stock);
 }
 
-/** Inventario contable de Zoho (stock_on_hand: lo comprado menos lo facturado a venta), el que usa la simulación. */
+/** Inventario contable de Zoho (stock_on_hand: lo comprado menos lo facturado a venta). La base de cálculo es disponibleVenta. */
 export function contable(c: ArticuloCatalogo | undefined): number {
   return n(c?.zoho_stock);
+}
+
+/**
+ * Disponible para la venta de Zoho (available_for_sale): el contable menos lo comprometido en órdenes de venta. Es la base
+ * de inventario de Inventario, Qué pedir y la OC automática (pedido del usuario 2026-12-08). Sin él, el contable.
+ */
+export function disponibleVenta(c: ArticuloCatalogo | undefined): number {
+  return c?.zoho_disponible_venta != null ? Number(c.zoho_disponible_venta) : contable(c);
 }
 
 /** Físico de Zoho (actual_available_stock), solo informativo: no entra en ningún cálculo. null si Zoho no lo manda. */
@@ -137,7 +145,7 @@ export interface FilaQuePedir {
   nombre: string;
   vendor: string;
   vendorNombre: string;
-  /** Inventario contable de Zoho (más 3PL si está activado). */
+  /** Disponible para la venta de Zoho: contable menos comprometido en OV (más 3PL si está activado). */
   inventario: number;
   /** Físico de Zoho, solo informativo. */
   fisico: number | null;
@@ -206,7 +214,7 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
     .filter((m) => !esInactivo(cat.get(m.sku)))
     .map((m) => {
       const c = cat.get(m.sku);
-      const inventario = contable(c) + (d.yulius ? n(c?.saldo_yulius) : 0);
+      const inventario = disponibleVenta(c) + (d.yulius ? n(c?.saldo_yulius) : 0);
       const v = n(m.venta_diaria);
       const a = compra.get(m.sku);
       const costo = n(c?.costo_unitario) > 0 ? Number(c!.costo_unitario) : null;

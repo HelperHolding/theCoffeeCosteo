@@ -10,8 +10,8 @@ Deno.test("filasCatalogo liga por SKU, separa desconocidos y sin SKU", () => {
     { item_id: "4", sku: "INS-CAF-003", stock_on_hand: -2, actual_available_stock: -3, cf_lead_time_proveedor: "" },
   ], new Set(["INS-DES-021", "INS-CAF-003"]), "2026-10-30T12:00:00Z");
   assertEquals(r.filas, [
-    { sku: "INS-DES-021", zoho_item_id: "1", zoho_stock: 36, zoho_stock_fisico: 30, zoho_vendor_id: "v1", zoho_vendor_name: "SIMBS", zoho_lead_time: 60, zoho_sync_at: "2026-10-30T12:00:00Z", zoho_estatus: null },
-    { sku: "INS-CAF-003", zoho_item_id: "4", zoho_stock: -2, zoho_stock_fisico: -3, zoho_vendor_id: null, zoho_vendor_name: null, zoho_lead_time: null, zoho_sync_at: "2026-10-30T12:00:00Z", zoho_estatus: null },
+    { sku: "INS-DES-021", zoho_item_id: "1", zoho_stock: 36, zoho_stock_fisico: 30, zoho_disponible_venta: null, zoho_vendor_id: "v1", zoho_vendor_name: "SIMBS", zoho_lead_time: 60, zoho_sync_at: "2026-10-30T12:00:00Z", zoho_estatus: null },
+    { sku: "INS-CAF-003", zoho_item_id: "4", zoho_stock: -2, zoho_stock_fisico: -3, zoho_disponible_venta: null, zoho_vendor_id: null, zoho_vendor_name: null, zoho_lead_time: null, zoho_sync_at: "2026-10-30T12:00:00Z", zoho_estatus: null },
   ]);
   assertEquals(r.desconocidos, ["NUEVO-1"]);
   assertEquals(r.sinSku, 1);
@@ -29,9 +29,9 @@ Deno.test("filasCatalogo: los SKUs nuevos de Zoho se dan de alta (menos los inac
   assertEquals(r.desconocidos, ["NUEVO-1", "NUEVO-2", "VIEJO-INACTIVO", "RENOMBRADO"]);
   assertEquals(r.altas, [
     { sku: "NUEVO-1", nombre: "Trapo nuevo", estatus: "Prueba", origen: "LOCAL", costo_unitario: 12.5, proveedor_preferido: "Prov",
-      zoho_item_id: "2", zoho_stock: 5, zoho_stock_fisico: 4, zoho_vendor_id: "v1", zoho_vendor_name: "Prov", zoho_lead_time: 10,
+      zoho_item_id: "2", zoho_stock: 5, zoho_stock_fisico: 4, zoho_disponible_venta: null, zoho_vendor_id: "v1", zoho_vendor_name: "Prov", zoho_lead_time: 10,
       zoho_sync_at: "2026-12-03T12:00:00Z", zoho_estatus: "Prueba" },
-    { sku: "NUEVO-2", nombre: "Sin estatus operativo", zoho_item_id: "3", zoho_stock: 0, zoho_stock_fisico: null, zoho_vendor_id: null,
+    { sku: "NUEVO-2", nombre: "Sin estatus operativo", zoho_item_id: "3", zoho_stock: 0, zoho_stock_fisico: null, zoho_disponible_venta: null, zoho_vendor_id: null,
       zoho_vendor_name: null, zoho_lead_time: null, zoho_sync_at: "2026-12-03T12:00:00Z", zoho_estatus: null },
   ]);
 });
@@ -800,4 +800,14 @@ Deno.test("mínimos: aplicar_zoho es compare-and-set; si la fila cambió no se p
   const u = de(f.log, "com_zoho_proveedor", "update")[0];
   assertEquals(u.filtros.some((x) => x[0] === "eq" && x[1] === "minimo_pendiente" && x[2] === false), true);
   assertEquals(u.filtros.some((x) => x[0] === "eq" && x[1] === "minimo_editado_at"), true);
+});
+
+Deno.test("filasCatalogo: guarda el disponible para la venta (contable − comprometido); ausente o no numérico → null", () => {
+  const r = filasCatalogo([
+    { item_id: "1", sku: "A", stock_on_hand: 58, available_for_sale: 54 },
+    { item_id: "2", sku: "B", stock_on_hand: -43.8, available_for_sale: -51.8 },
+    { item_id: "3", sku: "C", stock_on_hand: 7 },
+    { item_id: "4", sku: "D", stock_on_hand: 7, available_for_sale: "" as unknown as number },
+  ], new Set(["A", "B", "C", "D"]), "2026-12-09T12:00:00Z");
+  assertEquals(r.filas.map((f) => [f.sku, f.zoho_stock, f.zoho_disponible_venta]), [["A", 58, 54], ["B", -43.8, -51.8], ["C", 7, null], ["D", 7, null]]);
 });

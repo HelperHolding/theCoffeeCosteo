@@ -142,7 +142,7 @@ export function correoAlerta(
       : '') +
     secciones +
     `<p style="margin-top:18px;"><a href="${url}">Ver la alerta en el portal</a></p>` +
-    `<p style="font-size:11px;color:#777;">Inventario = contable de Zoho más 3PL. Agotado: inventario ≤ 0 · Por agotarse: menos de 7 días` +
+    `<p style="font-size:11px;color:#777;">Inventario = disponible para la venta de Zoho (contable menos comprometido) más 3PL. Agotado: inventario ≤ 0 · Por agotarse: menos de 7 días` +
     (conPedir
       ? ' · Pedir ya: inventario + en camino ≤ mínimo · Vigilar: a 7 días de venta del mínimo · Nuevos o sin venta: compra recurrente sin historial de venta, dado de alta en los últimos 30 días o agotado'
       : '') +

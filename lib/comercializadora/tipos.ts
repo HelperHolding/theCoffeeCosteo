@@ -3,6 +3,8 @@ export interface ArticuloCatalogo {
   nombre: string | null;
   zoho_stock: number | null;
   zoho_stock_fisico: number | null;
+  /** Disponible para la venta de Zoho: contable menos lo comprometido en OV (opcional: no todas las consultas lo leen). */
+  zoho_disponible_venta?: number | null;
   zoho_sync_at: string | null;
   saldo_cedis: number | null;
   saldo_yulius: number | null;

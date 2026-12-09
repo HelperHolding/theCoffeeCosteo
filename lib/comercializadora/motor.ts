@@ -44,7 +44,7 @@ const VIDA_MS = 10 * 60 * 1000; // como _planAsegurar: los datos crudos se reuti
 
 // com_catalogo con las columnas que usa el plan (el viejo leía '*').
 const CATALOGO =
-  'sku,nombre,estatus,categoria,costo_unitario,saldo_cedis,saldo_yulius,zoho_stock,zoho_stock_fisico,zoho_sync_at,' +
+  'sku,nombre,estatus,categoria,costo_unitario,saldo_cedis,saldo_yulius,zoho_stock,zoho_disponible_venta,zoho_stock_fisico,zoho_sync_at,' +
   'zoho_actualizado,cantidad_por_apertura,minimo_compra_pzas,multiplo_compra,dias_seguridad,created_at,' +
   'proveedor_preferido,origen,zoho_vendor_id,clasificacion_detallada';
 
