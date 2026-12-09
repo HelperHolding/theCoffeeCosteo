@@ -136,6 +136,14 @@ describe('menú de Rappi de diciembre (desde el 2026-12-01, todas las sucursales
     expect(opcionPos('AÑADE CAFÉ', 'Con café', 'ICECHOAPP')).toBe('With coffee (Chocold Mint)');
     expect(opcionPos('AÑADE CAFÉ', 'Sin café', '1ICHAI')).toBeNull();
     expect(opcionPos('Café & Chai', 'Sin Café', '6CM')).toBeNull();
+    // Quitar el café o la leche de una receta que sí los lleva queda a la vista.
+    expect(opcionPos('CAFÉ', 'Sin café', '5IL')).toBe('CAFÉ: Sin café');
+    expect(opcionPos('AÑADE LECHE', 'Sin Leche', '5IL')).toBe('No Milk (Americano)');
+    expect(opcionPos('CARAMELO', 'Promedio', 'SALFRAAPP')).toBe('CARAMELO: Promedio');
+    expect(opcionPos('CARAMELO', 'Medio', 'SALFRAAPP')).toBe('Average Caramelo (hot)');
+    expect(opcionPos('ELIGE TU SABOR', 'Avellana', 'KOAMDLAPP')).toBe('ELIGE TU SABOR: Avellana');
+    expect(opcionPos('ELIGE TU SABOR', 'Jengibre & Limón', 'ZOETWIAPP')).toBeNull();
+    expect(opcionPos('ELIGE TU COLOR', 'Black', '1TB')).toBeNull();
     expect(opcionPos('SABOR', 'mayonesa chipotle', 'MQ1')).toBe('Chipotle Mayo');
     expect(opcionPos('SABOR', 'Sin mayonesa chipotle', 'MQ1')).toBe('Without Chipotle Mayo');
     expect(opcionPos('AGUA', 'Con agua con gas', 'FSOD2')).toBe('With Sparkling Water (Fresh Soda)');
@@ -144,8 +152,6 @@ describe('menú de Rappi de diciembre (desde el 2026-12-01, todas las sucursales
     for (const [c, d] of [
       ['EN GRANO / MOLIDO', 'Molido'],
       ['Tipo de Molido', 'Prensa francesa'],
-      ['ELIGE TU COLOR', 'Black'],
-      ['ELIGE TU SABOR', 'Jengibre & Limón'],
     ])
       expect(opcionPos(c, d, '2CBKE'), c).toBeNull();
   });
@@ -180,6 +186,19 @@ describe('menú de Rappi de diciembre (desde el 2026-12-01, todas las sucursales
     expect(errata.partes?.map((p) => [p.codigo, nombres(p.customs)])).toEqual([
       ['5IL', ['Large - 600ml']],
       ['MQ1', []],
+    ]);
+    // Una opción que ninguna parte toma no se pierde: va a la bebida, a la vista.
+    const [suelta] = lineasDe(
+      producto('Crea tu The Coffee', 164, [
+        ['Elige tu bebida en tu combo', 'Iced latte'],
+        ['AÑADE CAFÉ', 'Extra Double Shot ( +36ml)', 15],
+        ['Categoría Nueva', 'Algo'],
+        ['Elige tu Sandwich', 'Croissant relleno de queso y jamón'],
+      ]),
+    );
+    expect(suelta.partes?.map((p) => [p.codigo, nombres(p.customs)])).toEqual([
+      ['5IL', ['Extra Double shot (36ml)', 'Categoría Nueva: Algo']],
+      ['CROSTUAPP', []],
     ]);
     const [match] = lineasDe(
       producto('The Perfect Match', 236, [

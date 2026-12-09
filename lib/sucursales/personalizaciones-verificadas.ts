@@ -170,6 +170,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '480a3080-d543-4540-adfc-d4e64ba06248': [
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
+    'Without Honey', // la receta no lleva miel
   ],
   // Iced Latte + Ham & Cheese Sandwich
   'e95e45e9-b5fc-4d10-ab5c-170e13cedf15': [
@@ -250,6 +251,10 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '3f7f8456-b0a4-49fd-be25-32c1f4b0e17c': [
     'Average Vanilla (10ml)', // la receta lleva 10 ml de vainilla
     'Milk', // leche entera, la de la receta
+  ],
+  // Mug: la receta es la taza blanca (COFFEE MUG 300 ML WHITE 1, BLACK 0); «Mug Black» va como ajuste.
+  'cef677b4-0976-4640-8bc7-2ce82337466f': [
+    'Mug White', // = receta
   ],
   // Nutty Latte (Signature)
   '28d68f0b-1896-491a-9350-02ca52d7d1bd': [
@@ -359,6 +364,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
     'Milk', // leche entera, la de la receta
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Without Chipotle Mayo', // la receta no lleva mayonesa
+    'Without Honey', // la receta no lleva miel
   ],
   // True White + Grilled Ham & Cheese Sandwich
   'd950794b-23cf-4f1c-a775-ee71f5001eff': [
@@ -891,7 +897,10 @@ const RECETAS_CON_MIEL = [
   '5153b158-4329-4ffd-9e79-9cc9d4f06a2a', // Chai Latte (6CM)
   '130033f6-dd70-4178-8366-945ea9674199', // Chai Iced Latte (1ICHAI)
   '07382fb6-ea6e-4c4e-bd98-a112daf1d62f', // Chai Latte + Lemon Cake (CHALEMAPP)
-  'e95e45e9-b5fc-4d10-ab5c-170e13cedf15', // Iced Latte + Ham & Cheese Sandwich (MISICEDAPP): la bebida es el Iced Latte
+  // Combos cuya bebida es el Iced Latte o el True White, que la llevan en el recetario:
+  'e95e45e9-b5fc-4d10-ab5c-170e13cedf15', // Iced Latte + Ham & Cheese Sandwich (MISICEDAPP)
+  '480a3080-d543-4540-adfc-d4e64ba06248', // Iced Latte + Cookie Tradicional
+  'fd4c5628-6681-47dd-ab01-2d0de8ae6d28', // True White + Croissant filled with cheese and ham (TRWCROAPP)
 ];
 /**
  * Jarabes con Más/Menos sin ml en el nombre (los de vainilla ya traen los ml): Menos y Más = receta ∓ 5 ml. Calientes

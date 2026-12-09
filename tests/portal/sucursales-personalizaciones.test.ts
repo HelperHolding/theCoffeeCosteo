@@ -164,9 +164,9 @@ describe('integridad de la lista', () => {
     expect(personalizacionNeutra(ICED_LATTE, 'Average Salted Caramel (cold)')).toBe(false);
   });
 
-  it('Mug no tiene opciones neutras: su receta suma las dos tazas', () => {
+  it('Mug: la receta es la taza blanca (recetario 2026-12-09); la negra no es neutra, va como ajuste', () => {
+    expect(personalizacionNeutra(MUG, 'Mug White')).toBe(true);
     expect(personalizacionNeutra(MUG, 'Mug Black')).toBe(false);
-    expect(PERSONALIZACIONES_NEUTRAS[MUG]).toBeUndefined();
   });
 });
 

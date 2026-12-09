@@ -183,18 +183,22 @@ const TAMANO_EN_COMBO = ['iced latte', 'icedl latte', 'true white', 'tru whrite'
 const BEBIDA = [
   'leche',
   'elige tu leche',
+  'añade leche',
   'café',
   'cafe',
+  'añade café',
   ...CATEGORIAS_TAMANO,
   'miel',
   'temperatura',
 ] as const;
+/** Jarabes y chispas de la bebida de un combo (si la bebida no los lleva, quedan a la vista como parcial). */
+const JARABES_BEBIDA = ['vainilla', 'caramelo salado', 'caramelo', 'coco vainilla', 'chispitas'] as const;
 export const COMBOS_RAPPI: Readonly<Record<string, readonly ParteCombo[]>> = {
   // Desde diciembre: «Elige tu bebida en tu combo», «Elige tu Sandwich» y la mayonesa en «SABOR».
   'crea tu the coffee': [
     {
       eleccion: ['elige tu bebida', 'elige tu bebida en tu combo'],
-      personaliza: [...BEBIDA, ...TAMANO_EN_COMBO],
+      personaliza: [...BEBIDA, ...TAMANO_EN_COMBO, ...JARABES_BEBIDA],
     },
     { eleccion: ['elige tu sandwich'], personaliza: ['con mayonesa de chipotle', 'sabor'] },
   ],
@@ -208,7 +212,7 @@ export const COMBOS_RAPPI: Readonly<Record<string, readonly ParteCombo[]>> = {
   'the perfect match': [
     {
       eleccion: ['elige tu bebida', 'elige tu bebida match'],
-      personaliza: [...BEBIDA, 'caramelo salado', 'caramelo', 'vainilla', 'chispitas'],
+      personaliza: [...BEBIDA, ...JARABES_BEBIDA],
     },
     {
       eleccion: ['elige tu match', 'elige tu alimento match'],
@@ -329,7 +333,19 @@ const CON_CAFE: Readonly<Record<string, string>> = {
   ICECHOAPP: 'With coffee (Chocold Mint)', // Iced Chocolate
 };
 const cafe = (d: string, codigo: string) =>
-  d === 'sin café' ? null : d === 'con café' ? CON_CAFE[codigo] : SHOTS[sinEspaciosEnParentesis(d)];
+  d === 'sin café'
+    ? CON_CAFE[codigo]
+      ? null
+      : undefined
+    : d === 'con café'
+      ? CON_CAFE[codigo]
+      : SHOTS[sinEspaciosEnParentesis(d)];
+/** Panes y sándwiches a los que Rappi les pone «AÑADE LECHE: Sin Leche» (menú de diciembre): su receta no lleva leche. */
+const SIN_LECHE_EN_RECETA: ReadonlySet<string> = new Set(['5CR', 'HALCRCAPP', 'BR3']);
+/** Bolsas de café: el molido no cambia la bolsa (como «Ground (V60)» e «In Grains» en el POS). */
+const BOLSAS_CAFE: ReadonlySet<string> = new Set(['1CBWB', '2CBKE', '3CBBE', 'KITEDIAPP', 'KITWHIAPP']);
+const soloEn = (codigos: ReadonlySet<string>) => (_d: string, codigo: string) =>
+  codigos.has(codigo) ? null : undefined;
 /** Temperatura (menú de diciembre): neutra en todas las recetas (TEMPERATURAS), con el nombre del POS. */
 const TEMPERATURA: Readonly<Record<string, string>> = {
   'original (60°c)': 'Original (60°C)',
@@ -372,8 +388,8 @@ const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string 
   leche: (d) => LECHES[d],
   'leche latte': (d) => LECHES[d],
   'elige tu leche': (d) => LECHES[d],
-  // «Sin Leche» en «AÑADE LECHE» también aparece en panes y sándwiches: es la receta (ninguna lleva leche agregada).
-  'añade leche': (d) => (d === 'sin leche' ? null : LECHES[d]),
+  // «Sin Leche» en «AÑADE LECHE» también aparece en panes y sándwiches: ahí es la receta.
+  'añade leche': (d, codigo) => (d === 'sin leche' && SIN_LECHE_EN_RECETA.has(codigo) ? null : LECHES[d]),
   'leche para tú gelato frappé': (d) =>
     ({
       entera: 'Milk uht (Gelato)', // la de la receta
@@ -393,8 +409,8 @@ const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string 
       más: 'More Salted Caramel (cold)',
       menos: 'Less Salted Caramel (cold)',
     })[medio(d)],
-  caramelo: (d, codigo) =>
-    CARAMELO[codigo]?.[d] ?? ({ medio: 'Average Caramelo (hot)' } as Record<string, string>)[medio(d)],
+  // «Medio» del menú anterior; «Promedio» de diciembre solo en las bebidas de la tabla.
+  caramelo: (d, codigo) => CARAMELO[codigo]?.[d] ?? (d === 'medio' ? 'Average Caramelo (hot)' : undefined),
   'coco vainilla': (d, codigo) => COCO_VAINILLA[codigo]?.[d],
   jengibre: (d) => ({ médio: 'Average Gengibre (Black Ginger)' })[d],
   menta: (d) => ({ medio: 'Average Mint', menos: 'Less Mint', mas: 'More Mint' })[d],
@@ -423,14 +439,14 @@ const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string 
         }[d]
       : { 'con tónica tradicional': 'Traditional Tonic' }[d],
   // Grano o molido y color: misma bolsa y mismo costo (como «Ground (V60)» e «In Grains», y los colores de la tote bag).
-  'en grano / molido': () => null,
-  'tipo de molido': () => null,
-  'elige el molido de tu café': () => null,
-  'elige el molido de tu kraft edition': () => null,
-  'elige el molido de tu white bag': () => null,
-  'elige tu color': () => null,
+  'en grano / molido': soloEn(BOLSAS_CAFE),
+  'tipo de molido': soloEn(BOLSAS_CAFE),
+  'elige el molido de tu café': soloEn(BOLSAS_CAFE),
+  'elige el molido de tu kraft edition': soloEn(BOLSAS_CAFE),
+  'elige el molido de tu white bag': soloEn(BOLSAS_CAFE),
+  'elige tu color': soloEn(new Set(['1TB'])),
   // Sabor del Zoe Twist (menú de diciembre), como «Elige el sabor de tu zoe».
-  'elige tu sabor': () => null,
+  'elige tu sabor': soloEn(new Set(['ZOETWIAPP'])),
   // Solo existe en Rappi (Pumpkin): cantidad total de creamer, como la vainilla con ml del POS.
   'ajusta tu creamer': (d) =>
     ({
@@ -518,6 +534,11 @@ export function lineasDe(x: ProductoRappi): (LineaNormal & { partes?: ParteLinea
         customs: customs(x.opciones, codigoParte, parte.personaliza),
       };
     });
+    // Una opción que ninguna parte elige ni personaliza (Rappi cambia sus categorías) no se pierde: va a la primera
+    // parte (la bebida) con su texto de Rappi o su traducción, y la deja parcial si no es neutra.
+    const usadas = new Set(combo.flatMap((p) => [...(p.eleccion ?? []), ...p.personaliza]));
+    const sueltas = x.opciones.filter((o) => !usadas.has(normalizarRappi(o.categoria)));
+    if (sueltas.length) partes[0].customs.push(...customs(sueltas, partes[0].codigo));
   } else {
     lineaCustoms = customs(x.opciones, codigo);
     const vaso = VASO_UNICO_RAPPI[clave];
