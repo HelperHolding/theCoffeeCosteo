@@ -117,3 +117,17 @@ Deno.test("sinBorradores no toca un SKU cuyo proveedor de catálogo es otro", ()
   assertEquals([out[0].enCamino, out[0].enOcAbierta], [100, true]);
   assertEquals(filas[0].enCamino, 100); // no muta
 });
+
+Deno.test("cargarFilas: la posición usa el disponible para la venta (contable − comprometido); sin él, el contable", async () => {
+  const mm = (sku: string) => ({ sku, minimo: 10, maximo: 20, venta_diaria: 1, kits_max: 0, lead_time: 5 });
+  const filas = await cargarFilas(dbTablas({
+    com_minmax: [mm("CON"), mm("SIN")],
+    com_catalogo: [
+      { sku: "CON", nombre: "Con disponible", zoho_stock: 58, zoho_disponible_venta: 54, saldo_yulius: 0 },
+      { sku: "SIN", nombre: "Sin disponible", zoho_stock: 12, zoho_disponible_venta: null, saldo_yulius: 0 },
+    ],
+    com_zoho_oc_lineas: [],
+    com_oc_auto: [],
+  }), "2026-12-09T00:00:00Z");
+  assertEquals(filas.map((f) => [f.sku, f.inventario]), [["CON", 54], ["SIN", 12]]);
+});

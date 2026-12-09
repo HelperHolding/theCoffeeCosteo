@@ -8,7 +8,13 @@ import {
   leerTodoCom,
   ultimaProyeccion,
 } from '@/lib/comercializadora/consultas';
-import { enCamino, FILTRO_QUE_PEDIR, leadTimePorSku, llegadaEnCamino, ocsPorCerrar } from '@/lib/comercializadora/quepedir';
+import {
+  enCamino,
+  FILTRO_QUE_PEDIR,
+  leadTimePorSku,
+  llegadaEnCamino,
+  ocsPorCerrar,
+} from '@/lib/comercializadora/quepedir';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 import { marcaValida, opcionesMarca } from '@/lib/comercializadora/marca';
@@ -16,7 +22,7 @@ import { leerMarcaPedida } from '@/lib/comercializadora/marcaServidor';
 import type { ArticuloCatalogo, CompraProyectada, LineaOcZoho, MinMax } from '@/lib/comercializadora/tipos';
 
 const COLUMNAS_CATALOGO =
-  'sku,nombre,estatus,zoho_stock,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time,modelo_negocio';
+  'sku,nombre,estatus,zoho_stock,zoho_disponible_venta,zoho_stock_fisico,zoho_sync_at,saldo_cedis,saldo_yulius,costo_unitario,zoho_vendor_id,zoho_vendor_name,zoho_lead_time,modelo_negocio';
 
 export default async function QuePedirPagina({
   searchParams,

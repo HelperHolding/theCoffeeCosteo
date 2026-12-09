@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   cantidadConteo,
   comprometido,
+  conVentaContable,
   filasInventario,
   pegarConteo,
   semaforo,
   tresPlViejo,
   valorInventario,
 } from '../../lib/comercializadora/inventario';
+import { disponibleVenta } from '../../lib/comercializadora/quepedir';
 
 const cat = (o: Record<string, unknown>) => ({
   sku: 'A',
@@ -185,5 +187,31 @@ describe('en camino y en borrador (pedido del usuario 2026-11-26)', () => {
     expect(f).toMatchObject({ camino: 3, ocsCamino: 'OC-2', borrador: 9, ocsBorrador: 'OC-1' });
     // físico 10 + 3 + 9 = 22 > mínimo 20 → amarillo (≤ 20 + 7); sin el borrador sería rojo.
     expect(f.estado).toBe('amarillo');
+  });
+});
+
+describe('disponible para la venta (pedido del usuario 2026-12-08)', () => {
+  it('el inventario es el contable menos lo comprometido en OV; sin el dato de Zoho, el contable', () => {
+    const base = { minmax: [], ventas: [], lineas: [], yulius: true };
+    const [con, sin] = filasInventario({
+      ...base,
+      catalogo: [
+        cat({ sku: 'EQ-DEL-001', zoho_stock: 58, zoho_disponible_venta: 54 }),
+        cat({ sku: 'B', zoho_stock: 12, zoho_disponible_venta: null }),
+      ] as never,
+    });
+    expect([con.contable, con.disponibleVenta, sin.contable, sin.disponibleVenta]).toEqual([58, 54, 12, 12]);
+    const [a] = conVentaContable([con], { 'EQ-DEL-001': 2 });
+    expect([a.inventario, a.cobertura]).toEqual([54, 27]);
+    const [ns] = filasInventario({
+      ...base,
+      catalogo: [cat({ zoho_sync_at: null, zoho_disponible_venta: 5 })] as never,
+    });
+    expect(ns.disponibleVenta).toBeNull();
+  });
+  it('Qué pedir toma el disponible para la venta y, sin él, el contable', () => {
+    expect(disponibleVenta(cat({ zoho_stock: 58, zoho_disponible_venta: 54 }) as never)).toBe(54);
+    expect(disponibleVenta(cat({ zoho_stock: 58, zoho_disponible_venta: 0 }) as never)).toBe(0);
+    expect(disponibleVenta(cat({ zoho_stock: 58 }) as never)).toBe(58);
   });
 });

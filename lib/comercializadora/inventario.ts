@@ -1,7 +1,14 @@
 import { difDias } from './fechas';
 import { serieDiaria, type PedidoPlan } from '../../supabase/functions/_shared/planEngine.ts';
 import { esInactivo, estatusVigente } from './estatus';
-import { enCamino, fisicoZoho, ocsEnCamino, saldoCedis, type LlegadaCamino } from './quepedir';
+import {
+  disponibleVenta,
+  enCamino,
+  fisicoZoho,
+  ocsEnCamino,
+  saldoCedis,
+  type LlegadaCamino,
+} from './quepedir';
 import type { ArticuloCatalogo, LineaOcZoho } from './tipos';
 
 const n = (x: unknown) => Number(x) || 0;
@@ -36,6 +43,11 @@ export interface FilaInventario {
   proveedor: string;
   fisico: number;
   contable: number | null;
+  /**
+   * Disponible para la venta de Zoho: contable menos lo comprometido en OV (si el sync aún no lo trae, el contable).
+   * Es el inventario de la pantalla, del semáforo de alertas y de la cobertura. null sin sync; si falta, cuenta el contable.
+   */
+  disponibleVenta?: number | null;
   /** Físico de Zoho (actual_available_stock), solo informativo. */
   fisicoZoho: number | null;
   comprometido: number;
@@ -107,6 +119,7 @@ export function filasInventario(d: DatosInventario): FilaInventario[] {
       proveedor: c.zoho_vendor_name ?? '',
       fisico,
       contable: c.zoho_sync_at == null ? null : n(c.zoho_stock),
+      disponibleVenta: c.zoho_sync_at == null ? null : disponibleVenta(c),
       fisicoZoho: fisicoZoho(c),
       comprometido: n(comp[c.sku]),
       disponible,
@@ -261,15 +274,16 @@ export function conCoberturaAperturas(
   });
 }
 
-/** Inventario = contable; cobertura = inventario ÷ venta/día (redondeada, sin negativos). Sin venta de pedidos: null. */
+/** Inventario = disponible para la venta; cobertura = inventario ÷ venta/día (redondeada, sin negativos). Sin venta de pedidos: null. */
 export function conVentaContable(
   filas: FilaInventario[],
   venta30: Record<string, number> | null,
 ): FilaInventarioContable[] {
   return filas.map((f) => {
     const venta = venta30 ? n(venta30[f.sku]) : null;
+    const inventario = f.disponibleVenta ?? f.contable;
     const cobertura =
-      venta != null && venta > 0 && f.contable != null ? Math.max(0, Math.round(f.contable / venta)) : null;
-    return { ...f, inventario: f.contable, venta, cobertura };
+      venta != null && venta > 0 && inventario != null ? Math.max(0, Math.round(inventario / venta)) : null;
+    return { ...f, inventario, venta, cobertura };
   });
 }

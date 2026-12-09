@@ -172,7 +172,7 @@ export function QuePedir({
             ['sku', 'SKU'],
             ['nombre', 'Artículo'],
             ['vendorNombre', 'Proveedor'],
-            ['inventario', 'Inventario (contable)'],
+            ['inventario', 'Inventario (disponible para la venta)'],
             ['fisico', 'Fisico (informativo)'],
             ['camino', 'En camino'],
             ['dias', 'Días de inventario'],

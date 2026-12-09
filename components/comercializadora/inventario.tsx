@@ -74,9 +74,7 @@ export function Inventario(p: {
         <Kpi
           etiqueta="Valor total de inventario (CEDIS + 3PL)"
           valor={pesos(valor.valor)}
-          nota={
-            valor.sinCosto ? `${valor.sinCosto} SKUs con stock pero sin costo no se incluyen` : undefined
-          }
+          nota={valor.sinCosto ? `${valor.sinCosto} SKUs con stock pero sin costo no se incluyen` : undefined}
           icono={Boxes}
         />
         <Kpi
@@ -173,7 +171,8 @@ export function Inventario(p: {
             ['sku', 'SKU'],
             ['nombre', 'Nombre'],
             ['categoria', 'Categoria'],
-            ['inventario', 'Inventario (contable)'],
+            ['inventario', 'Disponible para la venta (contable - comprometido)'],
+            ['contable', 'Contable (Zoho)'],
             ['fisicoZoho', 'Fisico (informativo)'],
             ['camino', 'En camino (OC emitidas)'],
             ['ocsCamino', 'OC en camino'],
@@ -206,7 +205,12 @@ export function Inventario(p: {
             <thead>
               <tr>
                 <th>Nombre</th>
-                <th className="text-right">Inventario</th>
+                <th
+                  className="text-right"
+                  title="Disponible para la venta de Zoho: el contable menos lo comprometido en órdenes de venta."
+                >
+                  Inventario
+                </th>
                 <th className="text-right" title="Físico de Zoho. No se usa en ningún cálculo.">
                   Físico (Informativo)
                 </th>
@@ -240,7 +244,14 @@ export function Inventario(p: {
                     <div className="font-medium">{f.nombre}</div>
                     <div className="text-xs text-muted-foreground">{f.sku}</div>
                   </td>
-                  <td className="text-right font-semibold tabular-nums">
+                  <td
+                    className="text-right font-semibold tabular-nums"
+                    title={
+                      f.contable == null || f.inventario == null
+                        ? undefined
+                        : `Contable ${numero(f.contable)} − comprometido ${numero(f.contable - f.inventario)}`
+                    }
+                  >
                     {f.inventario == null ? '—' : numero(f.inventario)}
                   </td>
                   <td className="text-right tabular-nums text-muted-foreground">

@@ -4,14 +4,38 @@ import { alertaStock } from '@/lib/comercializadora/alertaStock';
 import type { FilaInventario } from '@/lib/comercializadora/inventario';
 
 const fila = (o: Partial<FilaInventario>): FilaInventario => ({
-  sku: 'INS-DES-001', nombre: 'Vaso', categoria: '', estatus: 'Compra Recurrente', proveedor: 'Prov A',
-  fisico: 0, contable: null, fisicoZoho: null, comprometido: 0, disponible: 100, camino: 0, ocsCamino: '', borrador: 0, ocsBorrador: '',
-  llegada: null, llegadaEstimada: false, llegadaAtrasada: false, llegadaMas: 0,
-  minimo: 50, maximo: 200, minManual: false, maxManual: false, venta: 5, cobertura: null, estado: null, tresPl: 0, costo: 10,
+  sku: 'INS-DES-001',
+  nombre: 'Vaso',
+  categoria: '',
+  estatus: 'Compra Recurrente',
+  proveedor: 'Prov A',
+  fisico: 0,
+  contable: null,
+  fisicoZoho: null,
+  comprometido: 0,
+  disponible: 100,
+  camino: 0,
+  ocsCamino: '',
+  borrador: 0,
+  ocsBorrador: '',
+  llegada: null,
+  llegadaEstimada: false,
+  llegadaAtrasada: false,
+  llegadaMas: 0,
+  minimo: 50,
+  maximo: 200,
+  minManual: false,
+  maxManual: false,
+  venta: 5,
+  cobertura: null,
+  estado: null,
+  tresPl: 0,
+  costo: 10,
   ...o,
 });
 const HOY = '2026-11-30';
-const una = (o: Partial<FilaInventario>, venta30: Record<string, number> | null = null) => alertaStock([fila(o)], venta30, HOY).filas[0];
+const una = (o: Partial<FilaInventario>, venta30: Record<string, number> | null = null) =>
+  alertaStock([fila(o)], venta30, HOY).filas[0];
 
 describe('alerta de bajo stock', () => {
   it('el inventario es el contable de Zoho, como la pantalla de Inventario; sin sync, el disponible', () => {
@@ -21,18 +45,32 @@ describe('alerta de bajo stock', () => {
     expect(una({ contable: 0, disponible: 50 })?.nivel).toBe('agotado');
     expect(una({ contable: null, disponible: 0 })?.nivel).toBe('agotado');
   });
+  it('con el disponible para la venta de Zoho, el inventario resta lo comprometido en OV', () => {
+    // Contable 5 con 5 comprometidas: disponible 0 → agotado aunque el contable diga 5.
+    expect(una({ contable: 5, disponibleVenta: 0, disponible: 50 })?.nivel).toBe('agotado');
+    expect(
+      una({ contable: 5, disponibleVenta: 5, disponible: 50, venta: 0.1, minimo: 1, maximo: 10 }),
+    ).toBeUndefined();
+  });
   it('con contable, en camino deja fuera las OCs facturadas (ya están en el contable), como Qué pedir', () => {
     // OC de 500 facturada sin recibir: el contable ya la cuenta; sumar f.camino la contaría dos veces.
     const conFacturada = { contable: 520, disponible: 0, camino: 500, minimo: 600, maximo: 1000, venta: 5 };
-    const f = alertaStock([fila(conFacturada)], null, HOY, { yulius: true, caminoContable: { 'INS-DES-001': 0 } }).filas[0];
+    const f = alertaStock([fila(conFacturada)], null, HOY, {
+      yulius: true,
+      caminoContable: { 'INS-DES-001': 0 },
+    }).filas[0];
     expect([f?.nivel, f?.enCamino, f?.pedir]).toEqual(['pedir', 0, 480]);
     // Sin el mapa (sin datos de Zoho), se usa f.camino como antes.
     expect(alertaStock([fila(conFacturada)], null, HOY).filas[0]).toBeUndefined();
   });
   it('con contable, el 3PL se suma si está activo, como Qué pedir y Esta semana', () => {
     const tres = { contable: 0, disponible: 0, tresPl: 300 };
-    expect(alertaStock([fila(tres)], null, HOY, { yulius: true, caminoContable: null }).filas[0]).toBeUndefined();
-    expect(alertaStock([fila(tres)], null, HOY, { yulius: false, caminoContable: null }).filas[0]?.nivel).toBe('agotado');
+    expect(
+      alertaStock([fila(tres)], null, HOY, { yulius: true, caminoContable: null }).filas[0],
+    ).toBeUndefined();
+    expect(
+      alertaStock([fila(tres)], null, HOY, { yulius: false, caminoContable: null }).filas[0]?.nivel,
+    ).toBe('agotado');
   });
   it('una OC con la llegada ya vencida se marca como atrasada', () => {
     const f = una({ disponible: 20, camino: 10, llegada: '2026-11-20', llegadaAtrasada: true });
@@ -66,7 +104,8 @@ describe('alerta de bajo stock', () => {
   it('Recurrente sin mínimo: solo Agotado y Por agotarse; estatus fuera no entra; venta 0 solo si está agotado', () => {
     expect(una({ minimo: null, maximo: null, disponible: 45 })).toBeUndefined();
     expect(una({ minimo: null, maximo: null, disponible: 10 })?.nivel).toBe('porAgotarse');
-    for (const estatus of ['Inactivo', 'Compra Unica', 'Prueba', '']) expect(una({ estatus, disponible: 0 })).toBeUndefined();
+    for (const estatus of ['Inactivo', 'Compra Unica', 'Prueba', ''])
+      expect(una({ estatus, disponible: 0 })).toBeUndefined();
     // Desde 2026-12-08 un recurrente agotado sin venta sale en "Nuevos o sin venta"; con existencias y sin alta reciente, no.
     expect(una({ venta: 0, disponible: 0 })?.nivel).toBe('sinVenta');
     expect(una({ venta: 0, disponible: 40 })).toBeUndefined();
@@ -86,13 +125,17 @@ describe('alerta de bajo stock', () => {
     expect([f?.monto, f?.sinCosto]).toEqual([0, true]);
   });
   it('orden por nivel, luego días, luego nombre; conteo y monto total de lo bajo mínimo', () => {
-    const a = alertaStock([
-      fila({ sku: 'A', nombre: 'Zeta', disponible: 80 }),
-      fila({ sku: 'B', nombre: 'Beta', disponible: 45 }),
-      fila({ sku: 'C', nombre: 'Gama', disponible: 0 }),
-      fila({ sku: 'D', nombre: 'Alfa', disponible: 20 }),
-      fila({ sku: 'E', nombre: 'Delta', disponible: 10 }),
-    ], null, HOY);
+    const a = alertaStock(
+      [
+        fila({ sku: 'A', nombre: 'Zeta', disponible: 80 }),
+        fila({ sku: 'B', nombre: 'Beta', disponible: 45 }),
+        fila({ sku: 'C', nombre: 'Gama', disponible: 0 }),
+        fila({ sku: 'D', nombre: 'Alfa', disponible: 20 }),
+        fila({ sku: 'E', nombre: 'Delta', disponible: 10 }),
+      ],
+      null,
+      HOY,
+    );
     expect(a.filas.map((f) => f.sku)).toEqual(['C', 'E', 'D', 'B', 'A']);
     expect(a.conteo).toEqual({ agotado: 1, porAgotarse: 2, pedir: 1, vigilar: 1, sinVenta: 0 });
     expect(a.montoPedir).toBe((200 + 180 + 190 + 155) * 10);
