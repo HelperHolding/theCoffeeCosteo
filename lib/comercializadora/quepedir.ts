@@ -36,9 +36,21 @@ export function fisicoZoho(c: ArticuloCatalogo | undefined): number | null {
 export { estatusVigente };
 
 const CERRADAS = ['closed', 'cancelled', 'void'];
-/** Pendiente de recibir de una línea de OC abierta de Zoho (borradores incluidos); 0 si está cerrada o es el marcador. */
-function pendienteOc(l: LineaOcZoho): number {
-  if (l.sku === '(sin-sku)' || CERRADAS.includes(String(l.status ?? '').toLowerCase())) return 0;
+const cuenta = (l: LineaOcZoho) => l.sku !== '(sin-sku)' && !CERRADAS.includes(String(l.status ?? '').toLowerCase());
+
+/**
+ * En camino de una línea de OC abierta de Zoho (borradores incluidos): cantidad − máx(recibido, facturado), regla del plan
+ * de abasto de Victor (08-dic). Lo facturado sin recepción ya está en el contable. 0 si está cerrada o es el marcador.
+ */
+export function pendienteOc(l: LineaOcZoho): number {
+  if (!cuenta(l)) return 0;
+  const p = n(l.cantidad) - Math.max(n(l.cantidad_recibida), n(l.cantidad_facturada));
+  return p > 0 ? p : 0;
+}
+
+/** Lo que Zoho todavía marca por recibir (cantidad − recibido), aunque ya esté facturado. */
+function porRecibirOc(l: LineaOcZoho): number {
+  if (!cuenta(l)) return 0;
   const p = n(l.cantidad) - n(l.cantidad_recibida);
   return p > 0 ? p : 0;
 }
@@ -104,11 +116,11 @@ export interface OcPorCerrar {
  */
 export function ocsPorCerrar(lineas: LineaOcZoho[]): OcPorCerrar[] {
   return lineas
-    .filter((l) => String(l.status ?? '').toLowerCase() === 'billed' && pendienteOc(l) > 0)
+    .filter((l) => String(l.status ?? '').toLowerCase() === 'billed' && porRecibirOc(l) > 0)
     .map((l) => ({
       po_number: String(l.po_number ?? l.zoho_po_id ?? ''),
       sku: l.sku,
-      pendiente: pendienteOc(l),
+      pendiente: porRecibirOc(l),
       fecha_oc: l.fecha_oc ? String(l.fecha_oc).slice(0, 10) : null,
     }))
     .sort(

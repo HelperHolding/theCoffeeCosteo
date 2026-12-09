@@ -19,6 +19,17 @@ Deno.test("cargarAbiertas: marca facturada solo a 'billed'; partially_billed sig
   assertEquals(r.map((x) => [x.zoho_po_id, x.facturada, x.pendiente]), [["1", true, 4], ["2", true, 4], ["3", false, 4], ["4", false, 4]]);
 });
 
+Deno.test("cargarAbiertas: el pendiente es cantidad − máx(recibido, facturado); lo facturado sin recibir sigue bloqueando", async () => {
+  const l = { vendor_id: "V", vendor_name: "P", status: "partially_billed", precio: 10, fecha_oc: "2026-11-01", fecha_entrega: null };
+  const r = await cargarAbiertas(dbCon([
+    { ...l, zoho_po_id: "1", sku: "A", cantidad: 24, cantidad_recibida: 4, cantidad_facturada: 10 },
+    { ...l, zoho_po_id: "2", sku: "B", cantidad: 10, cantidad_recibida: 0, cantidad_facturada: 10 },
+    { ...l, zoho_po_id: "3", sku: "C", cantidad: 10, cantidad_recibida: 6, cantidad_facturada: 2 },
+    { ...l, zoho_po_id: "4", sku: "D", cantidad: 10, cantidad_recibida: 10, cantidad_facturada: 0 },
+  ]));
+  assertEquals(r.map((x) => [x.sku, x.pendiente]), [["A", 14], ["B", 0], ["C", 4]]);
+});
+
 function dbTablas(t: Record<string, Record<string, unknown>[]>) {
   return {
     from: (tabla: string) => {
@@ -47,6 +58,27 @@ Deno.test("cargarFilas: posición con el contable, sin importar el físico; fact
   // La OC "billed" ya subió el contable: bloquea recompras, pero no suma en camino.
   assertEquals([cab.inventario, cab.enCamino, cab.enOcAbierta], [12, 0, true]);
   assertEquals([sin.inventario, sin.enCamino, sin.enOcAbierta], [12, 5, true]);
+});
+
+Deno.test("cargarFilas: en camino por partida = cantidad − máx(recibido, facturado) (plan de Victor)", async () => {
+  const mm = (sku: string) => ({ sku, minimo: 10, maximo: 20, venta_diaria: 1, kits_max: 0, lead_time: 5 });
+  const cat = (sku: string) => ({ sku, nombre: sku, zoho_stock: 0, saldo_yulius: 0 });
+  const filas = await cargarFilas(dbTablas({
+    com_minmax: [mm("PAR"), mm("FAC"), mm("NUL")],
+    com_catalogo: [cat("PAR"), cat("FAC"), cat("NUL")],
+    com_zoho_oc_lineas: [
+      { sku: "PAR", status: "partially_billed", cantidad: 24, cantidad_recibida: 4, cantidad_facturada: 10 },
+      { sku: "FAC", status: "open", cantidad: 10, cantidad_recibida: 0, cantidad_facturada: 10 },
+      { sku: "NUL", status: "open", cantidad: 7, cantidad_recibida: 2, cantidad_facturada: null },
+    ],
+    com_oc_auto: [],
+  }), "2026-11-07T00:00:00Z");
+  const de = (s: string) => { const f = filas.find((x) => x.sku === s)!; return [f.enCamino, f.enOcAbierta]; };
+  assertEquals(de("PAR"), [14, true]);
+  // Facturada por completo sin recepción: ya está en el contable; no suma en camino, pero bloquea recompras.
+  assertEquals(de("FAC"), [0, true]);
+  // Sin lo facturado (antes del sync con la columna): cantidad − recibido.
+  assertEquals(de("NUL"), [5, true]);
 });
 
 Deno.test("cargarFilas: ignora las filas de mín/máx conservadas de artículos inactivos (estatus vigente de Zoho)", async () => {

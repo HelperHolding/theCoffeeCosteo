@@ -57,6 +57,21 @@ describe('enCamino', () => {
     expect(enCamino(lineas)).toEqual({ A: 14 });
     expect(enCamino(lineas, { sinFacturadas: true })).toEqual({ A: 6 });
   });
+  it('por partida resta lo facturado: cantidad − máx(recibido, facturado) (plan de Victor)', () => {
+    expect(
+      enCamino([
+        { sku: 'A', status: 'partially_billed', cantidad: 24, cantidad_recibida: 4, cantidad_facturada: 10 },
+        { sku: 'B', status: 'open', cantidad: 10, cantidad_recibida: 0, cantidad_facturada: 10 },
+        { sku: 'C', status: 'open', cantidad: 10, cantidad_recibida: 6, cantidad_facturada: 2 },
+        { sku: 'D', status: 'open', cantidad: 7, cantidad_recibida: 2, cantidad_facturada: null },
+      ]),
+    ).toEqual({ A: 14, C: 4, D: 5 });
+    expect(
+      ocsEnCamino([
+        { sku: 'B', status: 'open', cantidad: 10, cantidad_recibida: 0, cantidad_facturada: 10, po_number: 'OC-1' },
+      ]),
+    ).toEqual({});
+  });
 });
 
 const datos = (o: Partial<DatosQuePedir> = {}): DatosQuePedir => ({

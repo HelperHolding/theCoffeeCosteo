@@ -216,7 +216,7 @@ export function Inventario(p: {
                 </th>
                 <th
                   className="text-right"
-                  title="Pendiente de recibir de OCs emitidas, parcialmente recibidas o facturadas en Zoho (sin borradores)"
+                  title="Por partida de OCs emitidas en Zoho (sin borradores): cantidad − máx(recibido, facturado). Lo facturado sin recibir ya está en el inventario."
                 >
                   En camino
                 </th>
