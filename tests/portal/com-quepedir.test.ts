@@ -103,6 +103,13 @@ const datos = (o: Partial<DatosQuePedir> = {}): DatosQuePedir => ({
 });
 
 describe('filasQuePedir (_qpFilas)', () => {
+  it('un disponible negativo cuenta como 0 y queda marcado para revisar (plan de Victor)', () => {
+    const d = datos({ catalogo: [cat({ zoho_stock: -43.8, zoho_disponible_venta: -51.8 }) as never] });
+    const [a] = filasQuePedir(d, 15, '2026-11-13');
+    expect(a).toMatchObject({ sku: 'A', inventario: 0, negativo: -51.8, dias: 0 });
+    const [b] = filasQuePedir(datos(), 15, '2026-11-13');
+    expect(b.negativo).toBeNull();
+  });
   it('una fila por SKU del mín/máx, con compras dentro del horizonte (las vencidas cuentan)', () => {
     const [a, b] = filasQuePedir(datos(), 15, '2026-11-13');
     expect(a).toMatchObject({

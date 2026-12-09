@@ -220,7 +220,10 @@ export function QuePedir({
                     <div className="text-xs text-muted-foreground">{f.sku}</div>
                   </td>
                   <td>{f.vendorNombre}</td>
-                  <td className="text-right tabular-nums">{numero(f.inventario)}</td>
+                  <td className="text-right tabular-nums">
+                    {numero(f.inventario)}
+                    <NegativoZoho f={f} />
+                  </td>
                   <td className="text-right tabular-nums text-muted-foreground">
                     {f.fisico == null ? '—' : numero(f.fisico)}
                   </td>
@@ -347,7 +350,10 @@ function LineasProveedor({ nombre, filas }: { nombre: string; filas: FilaQuePedi
                     <div className="font-medium">{f.nombre}</div>
                     <div className="text-xs text-muted-foreground">{f.sku}</div>
                   </td>
-                  <td className="text-right tabular-nums">{numero(f.inventario)}</td>
+                  <td className="text-right tabular-nums">
+                    {numero(f.inventario)}
+                    <NegativoZoho f={f} />
+                  </td>
                   <td className="text-right tabular-nums text-muted-foreground">
                     {f.fisico == null ? '—' : numero(f.fisico)}
                   </td>
@@ -470,6 +476,16 @@ function OrdenesPorCerrar({ ordenes, nombres }: { ordenes: OcPorCerrar[]; nombre
 }
 
 /** Debajo de "En camino": cuándo llega lo más próximo (pedido del usuario 2026-11-25). */
+/** Debajo de "Inventario": el disponible de Zoho salió negativo, se tomó como 0 y hay que revisarlo (plan de Victor). */
+function NegativoZoho({ f }: { f: FilaQuePedir }) {
+  if (f.negativo == null) return null;
+  return (
+    <div className="text-xs text-bad" title="El disponible para la venta de Zoho es negativo: se toma como 0 para pedir. Revisa el artículo en Zoho.">
+      Zoho {numero(f.negativo)} · revisar
+    </div>
+  );
+}
+
 function LlegadaCorta({ f }: { f: FilaQuePedir }) {
   if (!f.llegada || !(f.camino > 0)) return null;
   const { fecha, estimada, atrasada } = f.llegada;
