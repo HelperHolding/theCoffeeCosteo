@@ -30,6 +30,8 @@ export interface LineaCompraVista {
   unidad: string;
   cantidad: number;
   recibido: number | null;
+  /** Lo que pesó en báscula al recibir (migración 113); null = no se pesó. Lo recibido es lo que se paga. */
+  pesado?: number | null;
   /** Precio unitario vigente (el último capturado manda sobre el del renglón); solo en Compras. */
   precio?: number | null;
 }
@@ -73,6 +75,7 @@ export interface RpcCompraRecepcion {
     unidad: string;
     cantidad: number | string;
     recibido: number | string | null;
+    pesado?: number | string | null;
   }[];
 }
 
@@ -102,6 +105,7 @@ export function comprasRecepcion(rpc: RpcCompraRecepcion[]): CompraVista[] {
       unidad: l.unidad,
       cantidad: Number(l.cantidad),
       recibido: l.recibido === null ? null : Number(l.recibido),
+      pesado: l.pesado === null || l.pesado === undefined ? null : Number(l.pesado),
     })),
   }));
 }
@@ -139,6 +143,11 @@ export function armarComprasGestor(a: {
   const precio = preciosVigentes(a.lineas, a.precios);
   const prov = new Map(a.proveedores.map((p) => [p.id, p.nombre]));
   const rec = new Map(a.recibido.map((r) => [r.linea_id, Number(r.recibido)]));
+  const peso = new Map(
+    a.recibido
+      .filter((r) => r.pesado !== null && r.pesado !== undefined)
+      .map((r) => [r.linea_id, Number(r.pesado)]),
+  );
   return [...a.compras]
     .sort((x, y) =>
       x.registrado_en < y.registrado_en ? 1 : x.registrado_en > y.registrado_en ? -1 : y.id - x.id,
@@ -156,6 +165,7 @@ export function armarComprasGestor(a: {
           unidad: l.unidad,
           cantidad: Number(l.cantidad),
           recibido: r ? (rec.get(l.id) ?? null) : null,
+          pesado: r ? (peso.get(l.id) ?? null) : null,
           precio: precio.get(l.id) ?? null,
         }));
       const total = (q: (l: LineaCompraVista) => number | null) =>

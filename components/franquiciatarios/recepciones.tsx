@@ -10,7 +10,9 @@ import {
 } from '@/app/(franquiciatarios)/franquiciatarios/acciones';
 import type { CompraVista } from '@/lib/franquiciatarios/compras';
 import type { FranqInsumo } from '@/lib/franquiciatarios/tipos';
+import { medidaDe } from '@/lib/franquiciatarios/unidades';
 import { Franja } from './colores';
+import { CampoPeso, leerPeso, textoPeso } from './peso';
 import { hora } from './formato';
 
 const SIN_RED = 'No se guardó: no hay conexión. Lo capturado sigue aquí; reintenta cuando vuelva la red.';
@@ -60,8 +62,13 @@ export function CompraPorRecibir({ companyId, compra }: { companyId: number; com
   const [abierta, setAbierta] = useState(false);
   const [rec, setRec] = useState(compra.lineas.map((l) => String(l.cantidad)));
   const [obs, setObs] = useState('');
+  const [pesos, setPesos] = useState(compra.lineas.map(() => ''));
   const nums = rec.map((x) => Number(x.replace(',', '.')));
-  const validos = nums.every((n) => Number.isFinite(n) && n >= 0);
+  // Lo que se pesa: renglones de la lista en kg, gramos, litros o ml. Vacío = no se pesó (entra lo recibido).
+  const medidas = compra.lineas.map((l) => (l.insumoId !== null ? medidaDe(l.unidad) : null));
+  const pesados = pesos.map((p, i) => (medidas[i] && nums[i] > 0 ? leerPeso(p, nums[i]) : null));
+  const validos =
+    nums.every((n) => Number.isFinite(n) && n >= 0) && pesados.every((p) => p === null || !Number.isNaN(p));
   const dif = compra.lineas.some((l, i) => nums[i] !== l.cantidad);
   return (
     <li className="relative overflow-hidden rounded-2xl border border-durante/40 bg-surface p-4 pl-5 shadow-card sm:p-5 sm:pl-6">
@@ -100,7 +107,11 @@ export function CompraPorRecibir({ companyId, compra }: { companyId: number; com
               recibirCompra({
                 companyId,
                 compra: compra.id,
-                recibido: compra.lineas.map((l, i) => ({ linea: l.id, recibido: nums[i] })),
+                recibido: compra.lineas.map((l, i) => ({
+                  linea: l.id,
+                  recibido: nums[i],
+                  pesado: pesados[i],
+                })),
                 observacion: dif ? obs : null,
               }),
             );
@@ -108,6 +119,8 @@ export function CompraPorRecibir({ companyId, compra }: { companyId: number; com
         >
           <p className="text-sm text-ink-2">
             Cambia solo lo que llegó distinto. Si algo no llegó, escribe 0.
+            {medidas.some(Boolean) &&
+              ' Lo que se vende por peso, pésalo: lo que marque la báscula es lo que entra al inventario.'}
           </p>
           <ul className="divide-y divide-line rounded-xl border border-line">
             {compra.lineas.map((l, i) => (
@@ -129,6 +142,17 @@ export function CompraPorRecibir({ companyId, compra }: { companyId: number; com
                     aria-label={`Cantidad recibida de ${l.descripcion}`}
                   />
                 </label>
+                {medidas[i] && nums[i] > 0 && (
+                  <CampoPeso
+                    id={`peso-${compra.id}-${l.id}`}
+                    unidad={l.unidad}
+                    medida={medidas[i]!}
+                    valor={pesos[i]}
+                    sugerido={Number.isFinite(nums[i]) ? nums[i] : null}
+                    alCambiar={(v) => setPesos(pesos.map((x, k) => (k === i ? v : x)))}
+                    nombre={l.descripcion}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -195,22 +219,42 @@ export function CompraRecibida({ compra }: { compra: CompraVista }) {
         </span>
       </div>
       <ul className="mt-2 space-y-0.5 text-sm">
-        {compra.lineas.map((l) => (
-          <li key={l.id} className="flex justify-between gap-3">
-            <span className="text-ink-2">{l.descripcion}</span>
-            <span className={cn('tabular', l.recibido !== l.cantidad && 'font-semibold text-bad')}>
-              {cantidad(l.recibido ?? 0)}
-              {l.recibido !== l.cantidad ? ` de ${cantidad(l.cantidad)}` : ''} {l.unidad}
-            </span>
-          </li>
-        ))}
+        {compra.lineas.map((l) => {
+          const peso = textoPeso(l.pesado, l.recibido, l.unidad);
+          return (
+            <li key={l.id} className="flex flex-wrap justify-between gap-x-3">
+              <span className="text-ink-2">{l.descripcion}</span>
+              <span className={cn('tabular', l.recibido !== l.cantidad && 'font-semibold text-bad')}>
+                {cantidad(l.recibido ?? 0)}
+                {l.recibido !== l.cantidad ? ` de ${cantidad(l.cantidad)}` : ''} {l.unidad}
+              </span>
+              {peso && (
+                <span className="w-full text-right text-xs text-warn first-letter:uppercase">{peso}</span>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </li>
   );
 }
 
-type Renglon = { insumo: string; descripcion: string; unidad: string; cantidad: string; precio: string };
-const vacio = (): Renglon => ({ insumo: '', descripcion: '', unidad: '', cantidad: '', precio: '' });
+type Renglon = {
+  insumo: string;
+  descripcion: string;
+  unidad: string;
+  cantidad: string;
+  precio: string;
+  pesado: string;
+};
+const vacio = (): Renglon => ({
+  insumo: '',
+  descripcion: '',
+  unidad: '',
+  cantidad: '',
+  precio: '',
+  pesado: '',
+});
 
 /** Llegó algo sin solicitud (pan, hielo…): proveedor, qué llegó y cuánto. La gerencia puede poner precio. */
 export function SinSolicitud({
@@ -231,11 +275,18 @@ export function SinSolicitud({
   const [hecho, setHecho] = useState(false);
   const activos = insumos.filter((i) => i.activo).sort((x, y) => x.orden - y.orden);
   const lista = new Map(activos.map((i) => [String(i.id), i]));
+  const medidaFila = (f: Renglon) => {
+    const ins = lista.get(f.insumo);
+    return ins ? medidaDe(ins.unidad) : null;
+  };
+  const pesoFila = (f: Renglon) =>
+    medidaFila(f) ? leerPeso(f.pesado, Number(f.cantidad.replace(',', '.')) || null) : null;
   const listo =
     !!proveedor &&
     filas.every(
       (f) =>
         Number(f.cantidad.replace(',', '.')) > 0 &&
+        !Number.isNaN(pesoFila(f)) &&
         (f.insumo ? true : f.descripcion.trim().length >= 2 && f.unidad.trim().length >= 1),
     );
   if (!proveedores.length)
@@ -263,6 +314,7 @@ export function SinSolicitud({
                 unidad: f.insumo ? null : f.unidad,
                 cantidad: Number(f.cantidad.replace(',', '.')),
                 precio: gestor && f.precio.trim() ? Number(f.precio.replace(',', '.')) : null,
+                pesado: pesoFila(f),
               })),
             }),
           () => {
@@ -276,7 +328,8 @@ export function SinSolicitud({
       <div>
         <h2 className="text-lg">Llegó sin solicitud</h2>
         <p className="text-sm text-ink-2">
-          Pan, hielo o algo que trajo un proveedor sin compra previa. Entra al inventario al registrarlo.
+          Pan, hielo o algo que trajo un proveedor sin compra previa. Entra al inventario al registrarlo; lo
+          que se vende por peso, pésalo y escribe lo que marque la báscula.
           {gestor ? ' Si tienes el ticket, pon el precio unitario.' : ' La gerencia completa el precio.'}
         </p>
       </div>
@@ -306,7 +359,7 @@ export function SinSolicitud({
                   aria-label="Qué llegó"
                   className={campo}
                   value={f.insumo}
-                  onChange={(e) => cambia({ insumo: e.target.value })}
+                  onChange={(e) => cambia({ insumo: e.target.value, pesado: '' })}
                 >
                   <option value="">Otro (escribir)</option>
                   {activos.map((x) => (
@@ -343,6 +396,21 @@ export function SinSolicitud({
                   onChange={(e) => cambia({ cantidad: e.target.value })}
                 />
               </label>
+              {ins && medidaFila(f) && (
+                <div className="sm:col-span-4">
+                  <CampoPeso
+                    id={`peso-directa-${i}`}
+                    unidad={ins.unidad}
+                    medida={medidaFila(f)!}
+                    valor={f.pesado}
+                    sugerido={
+                      Number(f.cantidad.replace(',', '.')) > 0 ? Number(f.cantidad.replace(',', '.')) : null
+                    }
+                    alCambiar={(v) => cambia({ pesado: v })}
+                    nombre={ins.nombre}
+                  />
+                </div>
+              )}
               {gestor ? (
                 <label className="text-xs text-ink-2">
                   Precio unitario

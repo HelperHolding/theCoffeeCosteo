@@ -4,7 +4,9 @@ import { baristaElegido, leerBaristas } from '@/lib/franquiciatarios/servidor';
 import { leerPedidosSucursal } from '@/lib/franquiciatarios/pedidos-servidor';
 import { armarPedidos, DIAS_RECEPCION } from '@/lib/franquiciatarios/pedidos';
 import { leerComprasRecepcion, leerNombresProveedores } from '@/lib/franquiciatarios/compras-servidor';
-import { leerEntradasHoy } from '@/lib/franquiciatarios/existencias-servidor';
+import { equivalenciasLista, leerEntradasHoy } from '@/lib/franquiciatarios/existencias-servidor';
+import { pesablesDePedido, type Pesable } from '@/lib/franquiciatarios/existencias';
+import type { FranqInsumo } from '@/lib/franquiciatarios/tipos';
 import { diaOperacion, sumarDias } from '@/lib/franquiciatarios/dia';
 import { Encabezado } from '@/components/portal/piezas';
 import { PedidosFranq } from '@/components/franquiciatarios/pedidos';
@@ -61,6 +63,20 @@ export default async function PaginaRecepciones({
   const pedidosRecibidos = pedidos.filter(
     (p) => p.recepcion && p.recepcion.registrado_en.slice(0, 10) >= desde,
   );
+  // Lo que se pesa al recibir (migración 113): SKUs que van a un solo insumo en kg, gramos, litros o ml.
+  let pesables: Record<string, Pesable> = {};
+  if (vista === 'por-recibir' && pedidosPorRecibir.length) {
+    const ins = await c.db.from('franq_insumos').select('*').eq('company_id', c.companyId);
+    const lista = (ins.data ?? []) as FranqInsumo[];
+    const eq = ins.error ? null : await equivalenciasLista(lista);
+    if (eq)
+      pesables = pesablesDePedido({
+        skus: pedidosPorRecibir.flatMap((p) => p.lineas.map((l) => l.sku)),
+        equivalencias: eq.equivalencias,
+        insumos: lista,
+        presentaciones: eq.presentaciones,
+      });
+  }
   const comprasPorRecibir = (compras ?? []).filter((x) => !x.recepcion);
   const comprasRecibidas = (compras ?? []).filter((x) => x.recepcion);
   const base = `/franquiciatarios/${c.companyId}/recepciones`;
@@ -147,6 +163,7 @@ export default async function PaginaRecepciones({
               pedidos={pedidosPorRecibir}
               conMontos={false}
               cifras={false}
+              pesables={pesables}
               vacio="No hay pedidos de la Comercializadora por recibir."
             />
           </section>

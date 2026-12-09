@@ -19,6 +19,7 @@ import type { FranqEntrada, FranqInsumo, OrigenEntrada } from '@/lib/franquiciat
 import { Vacio } from '@/components/portal/piezas';
 import { diaCorto, hora } from './formato';
 import { TONO, type Tono } from './colores';
+import { textoPeso } from './peso';
 
 const campo =
   'h-10 w-full rounded-[10px] border border-line-strong bg-surface px-3 text-sm text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-crema/35';
@@ -298,6 +299,11 @@ function Entrada({
             {e.sku ? ` · ${e.sku}` : ''}
             {e.nota ? ` · ${e.nota}` : ''}
           </p>
+          {e.cantidad_nominal !== null && e.cantidad_nominal !== undefined && (
+            <p className="text-xs font-medium text-warn first-letter:uppercase">
+              {textoPeso(Number(e.cantidad), Number(e.cantidad_nominal), insumo?.unidad ?? '')}
+            </p>
+          )}
           <p className="mt-1 text-xs text-muted-foreground">
             {e.nombre} ·{' '}
             {e.dia === hoy ? hora(e.registrado_en) : `${diaCorto(e.dia)}, ${hora(e.registrado_en)}`}
