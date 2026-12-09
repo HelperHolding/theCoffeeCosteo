@@ -150,6 +150,8 @@ export interface FranqInsumo {
   origen: 'sugerido' | 'manual' | 'importado';
   /** Categoría para agrupar el conteo y el inventario (migración 111). */
   categoria?: string | null;
+  /** Entra al conteo diario de apertura y medio turno (migración 112: vasos, leche y café en grano). */
+  conteo_diario?: boolean;
   creado_por: string;
   creado_en: string;
   actualizado_por: string | null;
@@ -575,6 +577,7 @@ export interface FuncionesFranq {
       p_orden: number | null;
       p_activo: boolean;
       p_categoria?: string | null;
+      p_conteo_diario?: boolean | null;
     };
     Returns: number;
   };

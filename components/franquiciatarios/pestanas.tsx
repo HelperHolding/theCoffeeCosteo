@@ -24,7 +24,7 @@ export function Pestanas({
             className={cn(
               'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold',
               activo
-                ? 'border-ink bg-ink text-surface'
+                ? 'border-ink bg-ink text-white'
                 : 'border-line-strong bg-surface text-ink-2 hover:text-ink',
             )}
           >

@@ -162,7 +162,7 @@ function Chip({
         activo
           ? tono
             ? cn(TONO[tono].suave, TONO[tono].borde, 'text-ink')
-            : 'border-ink bg-ink text-surface'
+            : 'border-ink bg-ink text-white'
           : 'border-line-strong bg-surface text-ink-2 hover:text-ink',
       )}
     >

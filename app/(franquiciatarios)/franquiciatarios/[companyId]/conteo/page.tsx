@@ -9,7 +9,7 @@ import { diaLargo } from '@/components/franquiciatarios/formato';
 
 export const dynamic = 'force-dynamic';
 
-/** Conteo de insumos críticos del día (apertura o medio turno). Todos los roles cuentan; las cantidades solo las ve la gerencia. */
+/** Conteo de insumos críticos del día (apertura o medio turno): solo los del conteo diario (vasos, leche y café). Todos los roles cuentan; las cantidades solo las ve la gerencia. */
 export default async function PaginaConteo({
   params,
   searchParams,
@@ -47,6 +47,7 @@ export default async function PaginaConteo({
       .select('id,nombre,unidad,orden')
       .eq('company_id', c.companyId)
       .eq('activo', true)
+      .eq('conteo_diario', true)
       .order('orden'),
     c.db.rpc('franq_conteo_estado', { p_company: c.companyId, p_dia: hoy }),
   ]);

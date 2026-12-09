@@ -1,6 +1,6 @@
 'use client';
 import { useState, useTransition } from 'react';
-import { ChevronDown, CircleAlert, Link2Off, LoaderCircle } from 'lucide-react';
+import { ChevronDown, CircleAlert, LoaderCircle } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { guardarCostoInsumo, type Resultado } from '@/app/(franquiciatarios)/franquiciatarios/acciones';
@@ -20,6 +20,7 @@ const TONOS: Tono[] = ['ventas', 'apertura', 'durante', 'cambio', 'cierre', 'tir
 
 /** Valor del inventario por categoría y cotejo del costo de la sucursal contra Costeo (solo gerencia). */
 export function ValorInventarioFranq({ companyId, datos }: { companyId: number; datos: ValorInventario }) {
+  const conPrecio = datos.grupos.reduce((s, g) => s + g.filas.filter((f) => f.costo !== null).length, 0);
   return (
     <div className="space-y-5">
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -30,13 +31,13 @@ export function ValorInventarioFranq({ companyId, datos }: { companyId: number; 
           tono="ventas"
         />
         <Cifra
-          titulo="Ligados a Costeo"
-          valor={`${datos.ligados} de ${datos.insumos}`}
-          detalle="Sin liga no entran al consumo teórico"
+          titulo="En el costeo de la sucursal"
+          valor={`${conPrecio} de ${datos.insumos}`}
+          detalle="Con precio propio de la sucursal"
           tono="durante"
         />
         <Cifra
-          titulo="Costo distinto a Costeo"
+          titulo="Distinto al Costeo general"
           valor={String(datos.conDiferencia)}
           detalle={`Más de ${Math.round(UMBRAL_DIFERENCIA * 100)} % de diferencia`}
           tono={datos.conDiferencia ? 'alerta' : 'cierre'}
@@ -44,7 +45,7 @@ export function ValorInventarioFranq({ companyId, datos }: { companyId: number; 
         <Cifra
           titulo="Sin costo"
           valor={String(datos.sinCosto)}
-          detalle="Ni de la sucursal ni de Costeo"
+          detalle="Captúralo en su renglón"
           tono="apertura"
         />
       </dl>
@@ -54,9 +55,10 @@ export function ValorInventarioFranq({ companyId, datos }: { companyId: number; 
         ))}
       </ul>
       <p className="text-xs text-muted-foreground">
-        Costos con IVA por unidad de conteo. El costo de Costeo se convierte a la unidad en que cuenta la
-        sucursal (1 kg = 1,000 gr; 1 litro = 1,000 ml; paquete = su presentación). Lo que Costeo deba corregir
-        lo ve el equipo de Costeo.
+        Costos con IVA por unidad de conteo. El precio de la sucursal es su costeo: con él se costean sus
+        productos en Sucursales (en Guadalajara, el de Essentia para todas). El Costeo general queda solo como
+        referencia, convertido a la unidad en que cuenta la sucursal (1 kg = 1,000 gr; 1 litro = 1,000 ml;
+        paquete = su presentación); los insumos que no están en él viven solo en la sucursal.
       </p>
     </div>
   );
@@ -95,7 +97,7 @@ function Grupo({
   const [abierto, setAbierto] = useState(false);
   const t = TONO[tono];
   const avisos = g.filas.filter(
-    (f) => !f.costeo || (f.diferencia !== null && Math.abs(f.diferencia) > UMBRAL_DIFERENCIA),
+    (f) => f.costo === null || (f.diferencia !== null && Math.abs(f.diferencia) > UMBRAL_DIFERENCIA),
   ).length;
   return (
     <li className={cn('overflow-hidden rounded-2xl border bg-surface shadow-card', t.borde)}>
@@ -127,8 +129,8 @@ function Grupo({
               <tr className="text-left text-xs text-muted-foreground">
                 <th className="px-4 py-2 font-medium">Insumo</th>
                 <th className="px-3 py-2 text-right font-medium">Último conteo</th>
-                <th className="px-3 py-2 text-right font-medium">Costo sucursal</th>
-                <th className="px-3 py-2 text-right font-medium">Costo Costeo</th>
+                <th className="px-3 py-2 text-right font-medium">Costo de la sucursal</th>
+                <th className="px-3 py-2 text-right font-medium">Costeo general</th>
                 <th className="px-4 py-2 text-right font-medium">Valor</th>
               </tr>
             </thead>
@@ -158,11 +160,9 @@ function Fila({ companyId, f }: { companyId: number; f: FilaValor }) {
         <span className="flex flex-wrap items-center gap-x-2 text-xs text-ink-2">
           {f.unidad}
           {f.costeo ? (
-            <span className="text-muted-foreground">· Costeo: {f.costeo}</span>
+            <span className="text-muted-foreground">· General: {f.costeo}</span>
           ) : (
-            <span className="inline-flex items-center gap-1 font-semibold text-warn">
-              <Link2Off size={12} aria-hidden="true" /> Sin liga a Costeo
-            </span>
+            <span className="text-muted-foreground">· Solo en la sucursal</span>
           )}
           {f.unidadDudosa && <span className="font-semibold text-warn">· Revisar unidad</span>}
         </span>

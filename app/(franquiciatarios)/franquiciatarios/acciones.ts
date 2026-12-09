@@ -345,6 +345,7 @@ export async function guardarInsumo(datos: {
   orden: number | null;
   activo: boolean;
   categoria?: string | null;
+  conteoDiario?: boolean | null;
 }): Promise<Resultado> {
   const c = await contexto(datos.companyId);
   if (!c || !esGestorFranq(c.rol)) return { error: 'Solo el gerente o el franquiciatario ajustan la lista.' };
@@ -357,6 +358,7 @@ export async function guardarInsumo(datos: {
       p_orden: datos.orden,
       p_activo: datos.activo,
       p_categoria: typeof datos.categoria === 'string' ? datos.categoria.slice(0, 60) : null,
+      p_conteo_diario: typeof datos.conteoDiario === 'boolean' ? datos.conteoDiario : null,
     }),
   );
 }
