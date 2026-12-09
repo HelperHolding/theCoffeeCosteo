@@ -4,6 +4,7 @@
     { "path": "/thecoffee/api/sucursales/corte", "schedule": "*/10 * * * *" },
     { "path": "/thecoffee/api/sucursales/corte?dias=8", "schedule": "30 11 * * *" },
     { "path": "/thecoffee/api/comercializadora/ov-sugerida", "schedule": "0 12 * * 1" },
-    { "path": "/thecoffee/api/comercializadora/alerta-stock", "schedule": "0 13 * * 1-6" }
+    { "path": "/thecoffee/api/comercializadora/alerta-stock", "schedule": "0 13 * * 1-6" },
+    { "path": "/thecoffee/api/bi/metas", "schedule": "0 13 * * *" }
   ]
 }

@@ -47,6 +47,8 @@ describe('lib/bi/metas', () => {
     expect(() => aCentavos('')).toThrow(/no válido/);
     expect(() => aCentavos('N/A')).toThrow(/no válido/);
     expect(() => leerMetas(leerCsv(CSV_ZOHO.replace(',2026,2,', ',2026,13,')))).toThrow(/Mes no válido/);
+    // Con filtro de meses, los renglones de otros meses no se validan.
+    expect(() => leerMetas(leerCsv(CSV_ZOHO.replace(',2026,2,', ',2026,13,')), ['2026-01-01'])).not.toThrow();
     expect(() => fechaApertura('31-02-2026x')).toThrow(/no válida/);
   });
 
