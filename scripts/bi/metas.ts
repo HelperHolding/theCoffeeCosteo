@@ -14,7 +14,7 @@ import {
 /**
  * Metas y punto de equilibrio del BI (F5). Sin --aplicar solo muestra lo que haría (no escribe nada).
  *
- *   npx.cmd tsx --conditions=react-server scripts/bi/metas.ts metas [--csv archivo.csv] [--aplicar]
+ *   npx.cmd tsx --conditions=react-server scripts/bi/metas.ts metas [--csv archivo.csv] [--mes AAAA-MM] [--aplicar]
  *     Lee «Metas Mensuales 2026 (Ventas Tickets TP)» de Zoho Analytics (o el CSV con las mismas columnas), cruza la
  *     sucursal por nombre con bi_tiendas, guarda bi_metas y reparte cada mes por día (bi_recalcular_metas).
  *   npx.cmd tsx --conditions=react-server scripts/bi/metas.ts pe --csv archivo.csv [--aplicar]
@@ -64,7 +64,10 @@ async function cargarMetas() {
   const texto = opcion('--csv')
     ? decodificar(await readFile(opcion('--csv')!))
     : await exportarZoho(env, `select * from "${TABLA_METAS}"`);
-  const metas = leerMetas(leerCsv(texto));
+  // --mes AAAA-MM: solo ese mes (no reescribe ni vuelve a repartir los meses ya cargados).
+  const soloMes = opcion('--mes');
+  if (soloMes && !/^\d{4}-\d{2}$/.test(soloMes)) throw new Error('--mes va como AAAA-MM');
+  const metas = leerMetas(leerCsv(texto)).filter((m) => !soloMes || m.mes.startsWith(soloMes));
   // Zoho a veces entrega un export vacío: nunca se toma como «sin metas».
   if (metas.length === 0)
     throw new Error('El archivo de metas llegó vacío; no se guardó nada. Vuelve a intentarlo.');
