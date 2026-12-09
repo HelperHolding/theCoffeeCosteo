@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
-import { leerEnvLocal, type Env } from '../zoho/cliente';
+import { leerEnvLocal } from '../zoho/cliente';
+import { exportarAnalytics } from '../../lib/bi/zoho-analytics';
+import { TABLA_METAS } from '../../lib/bi/metas-sincronizar';
 import {
   cruzarTiendas,
   decodificar,
@@ -28,7 +30,6 @@ const args = process.argv.slice(2);
 const accion = args[0];
 const opcion = (n: string) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
 const aplicar = args.includes('--aplicar');
-const TABLA_METAS = 'Metas Mensuales 2026 (Ventas Tickets TP)';
 
 const env = await leerEnvLocal();
 const db = createClient(env.get('NEXT_PUBLIC_SUPABASE_URL')!, env.get('SUPABASE_SECRET_KEY')!, {
@@ -63,7 +64,7 @@ function resumen<T extends { mes: string }>(filas: T[], sinTienda: string[]) {
 async function cargarMetas() {
   const texto = opcion('--csv')
     ? decodificar(await readFile(opcion('--csv')!))
-    : await exportarZoho(env, `select * from "${TABLA_METAS}"`);
+    : await exportarAnalytics(`select * from "${TABLA_METAS}"`, (k) => env.get(k));
   // --mes AAAA-MM: solo ese mes (no reescribe ni vuelve a repartir los meses ya cargados).
   const soloMes = opcion('--mes');
   if (soloMes && !/^\d{4}-\d{2}$/.test(soloMes)) throw new Error('--mes va como AAAA-MM');
@@ -111,54 +112,6 @@ async function cargarPe() {
   );
   if (r.error) throw r.error;
   console.log(`Guardados ${cruzadas.length} P.E.`);
-}
-
-/** Export asíncrono por SQL de Zoho Analytics (solo SELECT; tres rutas GET). */
-async function exportarZoho(e: Env, sql: string): Promise<string> {
-  if (!/^\s*select\s/i.test(sql)) throw new Error('Solo SELECT');
-  for (const k of ['ZOHO_CLIENT_ID', 'ZOHO_CLIENT_SECRET', 'ZOHO_ANALYTICS_REFRESH_TOKEN'])
-    if (!e.get(k)) throw new Error(`Falta ${k} en .env.local`);
-  const token = (await (
-    await fetch(`${e.get('ZOHO_ACCOUNTS_URL') || 'https://accounts.zoho.com'}/oauth/v2/token`, {
-      method: 'POST',
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: e.get('ZOHO_ANALYTICS_REFRESH_TOKEN')!,
-        client_id: e.get('ZOHO_CLIENT_ID')!,
-        client_secret: e.get('ZOHO_CLIENT_SECRET')!,
-      }),
-    })
-  ).json()) as { access_token?: string; error?: string };
-  if (!token.access_token)
-    throw new Error(`No se pudo renovar el token de Analytics (${token.error ?? 'sin respuesta'})`);
-  const base = 'https://analyticsapi.zoho.com/restapi/v2/bulk/workspaces/2958916000000074002';
-  const get = async (ruta: string, config?: object) => {
-    await new Promise((ok) => setTimeout(ok, 1100)); // < 60 llamadas por minuto
-    const res = await fetch(
-      `${base}${ruta}${config ? `?CONFIG=${encodeURIComponent(JSON.stringify(config))}` : ''}`,
-      {
-        headers: { Authorization: `Zoho-oauthtoken ${token.access_token}`, 'ZANALYTICS-ORGID': '862256713' },
-      },
-    );
-    if (!res.ok) throw new Error(`Zoho ${res.status} en ${ruta}: ${(await res.text()).slice(0, 300)}`);
-    return res;
-  };
-  const job = (
-    (await (await get('/data', { sqlQuery: sql, responseFormat: 'csv' })).json()) as {
-      data?: { jobId?: string };
-    }
-  ).data?.jobId;
-  if (!job) throw new Error('Zoho no devolvió jobId');
-  for (let i = 0; i < 90; i++) {
-    const estado =
-      ((await (await get(`/exportjobs/${job}`)).json()) as { data?: { jobStatus?: string } }).data
-        ?.jobStatus ?? '';
-    if (/COMPLETED/i.test(estado))
-      return decodificar(await (await get(`/exportjobs/${job}/data`)).arrayBuffer());
-    if (/ERROR|FAIL/i.test(estado)) throw new Error(`El export de Zoho falló: ${estado}`);
-    await new Promise((ok) => setTimeout(ok, 2000));
-  }
-  throw new Error('El export de Zoho no terminó a tiempo');
 }
 
 if (accion === 'metas') await cargarMetas();

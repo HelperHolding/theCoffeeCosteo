@@ -58,12 +58,26 @@ function columna(fila: Record<string, string>, ...nombres: (string | RegExp)[]):
   throw new Error(`Falta la columna ${nombres.map(String).join(' / ')}`);
 }
 
-/** Filas de «Metas Mensuales 2026 (Ventas Tickets TP)». Una sucursal repetida en el mismo mes es error. */
-export function leerMetas(filas: Record<string, string>[]): MetaMensual[] {
+/**
+ * Filas de «Metas Mensuales 2026 (Ventas Tickets TP)». Una sucursal repetida en el mismo mes es error. Con `soloMeses`
+ * (AAAA-MM-01) solo se leen y validan esos meses: un renglón roto de otro mes no detiene la carga.
+ */
+export function leerMetas(filas: Record<string, string>[], soloMeses?: readonly string[]): MetaMensual[] {
   const vistas = new Set<string>();
-  return filas.map((f) => {
+  const mesDeFila = (f: Record<string, string>) =>
+    mesDe(columna(f, 'Año', /^a.{1,2}o$/i), columna(f, 'MesNum'));
+  const elegidas = soloMeses
+    ? filas.filter((f) => {
+        try {
+          return soloMeses.includes(mesDeFila(f));
+        } catch {
+          return false;
+        }
+      })
+    : filas;
+  return elegidas.map((f) => {
     const sucursal = columna(f, 'Sucursal').trim();
-    const mes = mesDe(columna(f, 'Año', /^a.{1,2}o$/i), columna(f, 'MesNum'));
+    const mes = mesDeFila(f);
     const clave = `${normalizarNombre(sucursal)}|${mes}`;
     if (vistas.has(clave)) throw new Error(`Meta repetida: ${sucursal} ${mes.slice(0, 7)}`);
     vistas.add(clave);
