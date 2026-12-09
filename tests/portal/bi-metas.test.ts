@@ -82,4 +82,23 @@ describe('lib/bi/metas', () => {
     expect(decodificar(new TextEncoder().encode('Juárez'))).toBe('Juárez');
     expect(decodificar(new Uint8Array([0x4a, 0x75, 0xe1, 0x72, 0x65, 0x7a]))).toBe('Juárez');
   });
+
+  describe('cruzarTiendas: alias de Zoho', () => {
+    it('«San Felipe CUU» de Zoho es «San Felipe» del portal; acentos y mayúsculas no importan', () => {
+      const r = cruzarTiendas(
+        [
+          { sucursal: 'San Felipe CUU' },
+          { sucursal: 'Parque Las Antenas' },
+          { sucursal: 'Via San Angel Puebla' },
+        ],
+        [
+          { company_id: 795, nombre: 'San Felipe' },
+          { company_id: 800, nombre: 'Parque las Antenas' },
+          { company_id: 797, nombre: 'Vía San Ángel Puebla' },
+        ],
+      );
+      expect(r.cruzadas.map((c) => c.companyId)).toEqual([795, 800, 797]);
+      expect(r.sinTienda).toEqual([]);
+    });
+  });
 });

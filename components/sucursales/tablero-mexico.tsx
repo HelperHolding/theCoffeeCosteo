@@ -72,6 +72,7 @@ export const ESTADO_DE_CIUDAD: Record<string, string> = {
   Guadalajara: 'JAL',
   'Puerto Vallarta': 'JAL',
   Tepatitlán: 'JAL',
+  'San Juan de los Lagos': 'JAL',
   'Ciudad de México': 'CDMX',
   Toluca: 'MEX',
   Metepec: 'MEX',
