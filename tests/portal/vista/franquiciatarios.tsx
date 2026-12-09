@@ -1409,6 +1409,17 @@ function sembrar109() {
   prov(8003, 'Hielo Polar', null, null);
   const leche = tienda.insumos.find((i) => /leche entera/i.test(i.nombre)) ?? tienda.insumos[0];
   const croissant = tienda.insumos.find((i) => /croissant/i.test(i.nombre)) ?? tienda.insumos[1];
+  // Peso real (migración 113): un perecedero en kg que se pesa al recibir.
+  const jitomate = {
+    ...tienda.insumos[0],
+    id: 8900,
+    insumo_id: null,
+    nombre: 'Jitomate saladet',
+    unidad: 'kg',
+    orden: 999,
+    categoria: 'PERECEDEROS',
+  };
+  tienda.insumos.push(jitomate);
   const compra = (id: number, proveedor: number, dias: number, sin = false) =>
     tienda.compras.push({
       id,
@@ -1438,10 +1449,12 @@ function sembrar109() {
   compra(8101, 8002, 0);
   linea(8111, 8101, 1, leche, 12, 26.5);
   linea(8112, 8101, 2, null, 2, 80, 'Crema para batir', 'litro');
+  linea(8113, 8101, 3, jitomate, 3, 32);
   // Recibida con diferencias.
   compra(8102, 8001, 2);
   linea(8121, 8102, 1, croissant, 30, 18);
   linea(8122, 8102, 2, null, 2, 45, 'Bolsas kraft', 'paquete');
+  linea(8123, 8102, 3, jitomate, 2, 32);
   tienda.compraRecepciones.push({
     id: 8201,
     compra_id: 8102,
@@ -1456,6 +1469,7 @@ function sembrar109() {
   tienda.compraRecibido.push(
     { recepcion_id: 8201, linea_id: 8121, company_id: 514, recibido: 26 },
     { recepcion_id: 8201, linea_id: 8122, company_id: 514, recibido: 2 },
+    { recepcion_id: 8201, linea_id: 8123, company_id: 514, recibido: 2, pesado: 1.85 },
   );
   // Entrada directa sin precio (la gerencia lo completa).
   compra(8103, 8003, 0, true);

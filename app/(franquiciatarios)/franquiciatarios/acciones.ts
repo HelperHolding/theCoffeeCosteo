@@ -235,6 +235,8 @@ export async function recibirPedido(datos: {
   pedido: string;
   /** Cantidad recibida por renglón, en el orden en que se mostraron las líneas del pedido. */
   recibidos: number[];
+  /** Lo que pesó cada renglón en báscula (null = no se pesó), en la unidad del insumo de la lista. */
+  pesados?: (number | null)[];
   observacion?: string | null;
 }): Promise<Resultado> {
   const c = await contexto(datos.companyId);
@@ -270,6 +272,14 @@ export async function recibirPedido(datos: {
     rec.some((x) => typeof x !== 'number' || !Number.isFinite(x) || x < 0)
   )
     return { error: 'Revisa las cantidades recibidas.' };
+  const pesados = Array.isArray(datos.pesados) ? datos.pesados : [];
+  if (
+    pesados.length > pedido.lineas.length ||
+    pesados.some((x) => x !== null && (typeof x !== 'number' || !Number.isFinite(x) || x <= 0))
+  )
+    return { error: 'Revisa lo que pesó cada producto.' };
+  if (pesados.some((x, i) => x !== null && !(rec[i] > 0)))
+    return { error: 'El peso en báscula solo va en lo que llegó.' };
   const diferencias = pedido.lineas
     .map((l, i) => ({ nombre: l.nombre, sku: l.sku, pedido: l.cantidad, recibido: rec[i] }))
     .filter((d) => d.pedido !== d.recibido);
@@ -279,7 +289,12 @@ export async function recibirPedido(datos: {
   const eq = insumos.error ? null : await equivalenciasLista(insumos.data ?? []);
   if (!eq) return { error: 'No se pudo preparar la entrada al inventario. Intenta de nuevo.' };
   const { entradas } = entradasDePedido({
-    lineas: pedido.lineas.map((l, i) => ({ nombre: l.nombre, sku: l.sku, recibido: rec[i] })),
+    lineas: pedido.lineas.map((l, i) => ({
+      nombre: l.nombre,
+      sku: l.sku,
+      recibido: rec[i],
+      pesado: pesados[i] ?? null,
+    })),
     equivalencias: eq.equivalencias,
     insumos: insumos.data ?? [],
     presentaciones: eq.presentaciones,
@@ -364,12 +379,20 @@ export async function guardarInsumo(datos: {
 }
 
 /** Costo por unidad de conteo de un insumo (para valuar el inventario). Solo gerencia. */
-export async function guardarCostoInsumo(companyId: number, insumo: number, costo: number): Promise<Resultado> {
+export async function guardarCostoInsumo(
+  companyId: number,
+  insumo: number,
+  costo: number,
+): Promise<Resultado> {
   const c = await contexto(companyId);
   if (!c || !esGestorFranq(c.rol)) return { error: 'Solo el gerente o el franquiciatario capturan costos.' };
   if (!Number.isFinite(costo) || costo < 0) return { error: 'Escribe un costo válido.' };
   return ejecutar(() =>
-    c.db.rpc('franq_insumo_costo_guardar', { p_company: companyId, p_insumo: Number(insumo), p_costo: costo }),
+    c.db.rpc('franq_insumo_costo_guardar', {
+      p_company: companyId,
+      p_insumo: Number(insumo),
+      p_costo: costo,
+    }),
   );
 }
 
@@ -516,7 +539,8 @@ export async function guardarTurno(datos: {
 }): Promise<Resultado> {
   const c = await contexto(datos.companyId);
   if (!c || !esGestorFranq(c.rol)) return { error: SOLO_GESTOR_ROLES };
-  if (!HORA.test(datos.entrada) || !HORA.test(datos.salida)) return { error: 'Escribe las horas como 07:00.' };
+  if (!HORA.test(datos.entrada) || !HORA.test(datos.salida))
+    return { error: 'Escribe las horas como 07:00.' };
   return ejecutar(() =>
     c.db.rpc('franq_turno_guardar', {
       p_company: datos.companyId,
@@ -581,7 +605,8 @@ export async function registrarMerma(datos: {
   if (c.rol === 'barista' && !b) return { error: 'Elige tu nombre antes de registrar.' };
   if (!datos.anular) {
     if (!datos.insumo) return { error: 'Elige el insumo.' };
-    if (!Number.isFinite(datos.cantidad) || (datos.cantidad ?? 0) <= 0) return { error: 'Escribe la cantidad.' };
+    if (!Number.isFinite(datos.cantidad) || (datos.cantidad ?? 0) <= 0)
+      return { error: 'Escribe la cantidad.' };
     if (!datos.motivo || !MOTIVOS_MERMA.includes(datos.motivo)) return { error: 'Elige el motivo.' };
   }
   const disp = await dispositivo();
@@ -621,7 +646,8 @@ export async function registrarEntrada(datos: {
   if (c.rol === 'barista' && !b) return { error: 'Elige tu nombre antes de registrar.' };
   if (!datos.anular) {
     if (!datos.insumo) return { error: 'Elige el insumo.' };
-    if (!Number.isFinite(datos.cantidad) || (datos.cantidad ?? 0) <= 0) return { error: 'Escribe la cantidad.' };
+    if (!Number.isFinite(datos.cantidad) || (datos.cantidad ?? 0) <= 0)
+      return { error: 'Escribe la cantidad.' };
   }
   const disp = await dispositivo();
   return ejecutar(() =>
@@ -642,14 +668,16 @@ export async function registrarEntrada(datos: {
 
 export async function cerrarMermas(companyId: number, dia: string): Promise<Resultado> {
   const c = await contexto(companyId);
-  if (!c || !esGestorFranq(c.rol)) return { error: 'Solo el gerente o el franquiciatario cierran las mermas.' };
+  if (!c || !esGestorFranq(c.rol))
+    return { error: 'Solo el gerente o el franquiciatario cierran las mermas.' };
   if (!FECHA.test(dia)) return { error: 'Fecha inválida.' };
   return ejecutar(() => c.db.rpc('franq_cerrar_mermas', { p_company: companyId, p_dia: dia }));
 }
 
 export async function guardarTolerancia(companyId: number, insumo: number, pct: number): Promise<Resultado> {
   const c = await contexto(companyId);
-  if (!c || !esGestorFranq(c.rol)) return { error: 'Solo el gerente o el franquiciatario ajustan la tolerancia.' };
+  if (!c || !esGestorFranq(c.rol))
+    return { error: 'Solo el gerente o el franquiciatario ajustan la tolerancia.' };
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) return { error: 'La tolerancia va de 0 a 100 %.' };
   return ejecutar(() =>
     c.db.rpc('franq_tolerancia_guardar', { p_company: companyId, p_insumo: insumo, p_pct: pct }),
@@ -665,15 +693,20 @@ const renglones = (xs: unknown): RenglonCompra[] | null => {
   for (const x of xs as Record<string, unknown>[]) {
     const cantidad = Number(x?.cantidad);
     if (!Number.isFinite(cantidad) || cantidad <= 0) return null;
-    const precio = x?.precio === null || x?.precio === undefined || x?.precio === '' ? null : Number(x.precio);
+    const precio =
+      x?.precio === null || x?.precio === undefined || x?.precio === '' ? null : Number(x.precio);
     if (precio !== null && (!Number.isFinite(precio) || precio < 0)) return null;
     const insumo = Number(x?.insumo);
+    const pesado =
+      x?.pesado === null || x?.pesado === undefined || x?.pesado === '' ? null : Number(x.pesado);
+    if (pesado !== null && (!Number.isFinite(pesado) || pesado <= 0)) return null;
     out.push({
       insumo: Number.isSafeInteger(insumo) && insumo > 0 ? insumo : null,
       descripcion: texto(x?.descripcion, 160),
       unidad: texto(x?.unidad, 60),
       cantidad,
       precio,
+      ...(pesado !== null ? { pesado } : {}),
     });
   }
   return out;
@@ -757,7 +790,8 @@ export async function precioCompra(companyId: number, linea: number, precio: num
 export async function recibirCompra(datos: {
   companyId: number;
   compra: number;
-  recibido: { linea: number; recibido: number }[];
+  /** pesado: lo que pesó en báscula (opcional); entra al inventario en lugar de lo recibido. */
+  recibido: { linea: number; recibido: number; pesado?: number | null }[];
   observacion?: string | null;
 }): Promise<Resultado> {
   const c = await contexto(datos.companyId);
@@ -765,14 +799,30 @@ export async function recibirCompra(datos: {
   const b = await barista(datos.companyId, c.rol);
   if (c.rol === 'barista' && !b) return { error: 'Elige tu nombre antes de registrar.' };
   const rec = Array.isArray(datos.recibido) ? datos.recibido : [];
-  if (!rec.length || rec.some((x) => !Number.isFinite(Number(x?.recibido)) || Number(x.recibido) < 0))
+  const pesoDe = (x: { pesado?: unknown }) =>
+    x?.pesado === null || x?.pesado === undefined ? null : Number(x.pesado);
+  if (
+    !rec.length ||
+    rec.some((x) => {
+      const p = pesoDe(x);
+      return (
+        !Number.isFinite(Number(x?.recibido)) ||
+        Number(x.recibido) < 0 ||
+        (p !== null && !(Number.isFinite(p) && p > 0))
+      );
+    })
+  )
     return { error: 'Revisa las cantidades recibidas.' };
   const disp = await dispositivo();
   return ejecutar(() =>
     c.db.rpc('franq_recibir_compra', {
       p_company: datos.companyId,
       p_compra: Number(datos.compra),
-      p_recibido: rec.map((x) => ({ linea: Number(x.linea), recibido: Number(x.recibido) })),
+      p_recibido: rec.map((x) => ({
+        linea: Number(x.linea),
+        recibido: Number(x.recibido),
+        pesado: pesoDe(x),
+      })),
       p_observacion: texto(datos.observacion, 1000),
       p_barista: b,
       p_dispositivo: disp,

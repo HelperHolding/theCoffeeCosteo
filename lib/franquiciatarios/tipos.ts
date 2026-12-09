@@ -331,6 +331,8 @@ export interface FranqEntrada {
   recepcion_id: number | null;
   /** Recepción de una compra a proveedor (origen 'compra', migración 109). */
   compra_recepcion_id?: number | null;
+  /** Lo que decía el ticket o el pedido cuando pesó distinto; cantidad es lo que pesó (migración 113). */
+  cantidad_nominal?: number | null;
   sku: string | null;
   proveedor: string | null;
   nota: string | null;
@@ -345,7 +347,10 @@ export interface FranqEntrada {
 /** Entrada de un pedido, ya convertida a la unidad de la lista (la arma el servidor al recibir). */
 export interface EntradaPedido {
   insumo: number;
+  /** Lo que entra al inventario: lo que pesó si se pesó; si no, lo del pedido por equivalencia. */
   cantidad: number;
+  /** Solo si se pesó: lo que daba el pedido por equivalencia (migración 113). */
+  nominal?: number;
   sku: string | null;
 }
 
@@ -422,6 +427,8 @@ export interface FranqCompraRecibido {
   linea_id: number;
   company_id: number;
   recibido: number;
+  /** Lo que pesó en báscula (migración 113); null = no se pesó. */
+  pesado?: number | null;
 }
 /** Renglón de compra para recibir (franq_compras_recepcion): sin precio. */
 export interface RenglonCompra {
@@ -430,6 +437,8 @@ export interface RenglonCompra {
   unidad?: string | null;
   cantidad: number;
   precio?: number | null;
+  /** Lo que pesó en báscula (migración 113): entra al inventario en lugar de la cantidad. */
+  pesado?: number | null;
 }
 
 export interface FuncionesFranq {
@@ -458,13 +467,16 @@ export interface FuncionesFranq {
     };
     Returns: number;
   };
-  franq_compra_cancelar: { Args: { p_company: number; p_compra: number; p_motivo: string }; Returns: undefined };
+  franq_compra_cancelar: {
+    Args: { p_company: number; p_compra: number; p_motivo: string };
+    Returns: undefined;
+  };
   franq_compra_precio: { Args: { p_company: number; p_linea: number; p_precio: number }; Returns: number };
   franq_recibir_compra: {
     Args: {
       p_company: number;
       p_compra: number;
-      p_recibido: { linea: number; recibido: number }[];
+      p_recibido: { linea: number; recibido: number; pesado?: number | null }[];
       p_observacion: string | null;
       p_barista: number | null;
       p_dispositivo: string | null;
@@ -487,7 +499,13 @@ export interface FuncionesFranq {
   franq_nivel_servicio: { Args: { p_company: number; p_desde: string; p_hasta: string }; Returns: unknown };
   franq_roles_base: { Args: { p_company: number }; Returns: number };
   franq_posicion_guardar: {
-    Args: { p_company: number; p_id: number | null; p_nombre: string; p_orden: number | null; p_activo: boolean };
+    Args: {
+      p_company: number;
+      p_id: number | null;
+      p_nombre: string;
+      p_orden: number | null;
+      p_activo: boolean;
+    };
     Returns: number;
   };
   franq_turno_guardar: {

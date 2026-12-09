@@ -5,6 +5,8 @@ import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { recibirPedido, type Resultado } from '@/app/(franquiciatarios)/franquiciatarios/acciones';
 import type { PedidoFranq } from '@/lib/franquiciatarios/pedidos';
+import type { Pesable } from '@/lib/franquiciatarios/existencias';
+import { CampoPeso, leerPeso } from './peso';
 import { Franja } from './colores';
 import { hora } from './formato';
 
@@ -35,10 +37,13 @@ export function PedidosFranq({
   recibir = true,
   cifras = true,
   vacio = 'No hay pedidos en los últimos 120 días.',
+  pesables = {},
 }: {
   companyId: number;
   pedidos: PedidoFranq[];
   conMontos: boolean;
+  /** SKUs que se pesan o se miden al recibir (van a un solo insumo en kg, gramos, litros o ml). */
+  pesables?: Record<string, Pesable>;
   /** false: solo registro (Compras); la recepción se captura en Recepciones. */
   recibir?: boolean;
   cifras?: boolean;
@@ -63,7 +68,14 @@ export function PedidosFranq({
       ) : (
         <ul className="space-y-3">
           {pedidos.map((p) => (
-            <Pedido key={p.id} companyId={companyId} pedido={p} conMontos={conMontos} recibir={recibir} />
+            <Pedido
+              key={p.id}
+              companyId={companyId}
+              pedido={p}
+              conMontos={conMontos}
+              recibir={recibir}
+              pesables={pesables}
+            />
           ))}
         </ul>
       )}
@@ -85,11 +97,13 @@ function Pedido({
   pedido,
   conMontos,
   recibir,
+  pesables,
 }: {
   companyId: number;
   pedido: PedidoFranq;
   conMontos: boolean;
   recibir: boolean;
+  pesables: Record<string, Pesable>;
 }) {
   const [abierto, setAbierto] = useState(pedido.recibible && recibir);
   const [recibiendo, setRecibiendo] = useState(false);
@@ -163,7 +177,12 @@ function Pedido({
           Ver productos
         </summary>
         {recibiendo ? (
-          <Recepcion companyId={companyId} pedido={pedido} alTerminar={() => setRecibiendo(false)} />
+          <Recepcion
+            companyId={companyId}
+            pedido={pedido}
+            pesables={pesables}
+            alTerminar={() => setRecibiendo(false)}
+          />
         ) : (
           <table className="mt-2 w-full text-sm">
             <thead>
@@ -217,18 +236,25 @@ function Pedido({
 function Recepcion({
   companyId,
   pedido,
+  pesables,
   alTerminar,
 }: {
   companyId: number;
   pedido: PedidoFranq;
+  pesables: Record<string, Pesable>;
   alTerminar: () => void;
 }) {
   const [recibidos, setRecibidos] = useState(pedido.lineas.map((l) => String(l.cantidad)));
+  const [pesos, setPesos] = useState(pedido.lineas.map(() => ''));
   const [obs, setObs] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
   const numeros = recibidos.map((x) => (x.trim() === '' ? NaN : Number(x)));
-  const invalidos = numeros.some((x) => !Number.isFinite(x) || x < 0);
+  // Peso real (migración 113): solo en renglones que se pesan y que llegaron; vacío = entra lo del pedido.
+  const porLinea = pedido.lineas.map((l) => (l.sku ? (pesables[l.sku] ?? null) : null));
+  const pesados = pesos.map((p, i) => (porLinea[i] && numeros[i] > 0 ? leerPeso(p) : null));
+  const invalidos =
+    numeros.some((x) => !Number.isFinite(x) || x < 0) || pesados.some((p) => p !== null && Number.isNaN(p));
   const diferencias = useMemo(
     () => pedido.lineas.filter((l, i) => Number.isFinite(numeros[i]) && numeros[i] !== l.cantidad).length,
     [numeros, pedido.lineas],
@@ -241,7 +267,13 @@ function Recepcion({
         res =
           typeof navigator !== 'undefined' && navigator.onLine === false
             ? { error: SIN_RED }
-            : await recibirPedido({ companyId, pedido: pedido.id, recibidos: numeros, observacion: obs });
+            : await recibirPedido({
+                companyId,
+                pedido: pedido.id,
+                recibidos: numeros,
+                pesados,
+                observacion: obs,
+              });
       } catch {
         res = { error: SIN_RED };
       }
@@ -253,12 +285,14 @@ function Recepcion({
     <div className="mt-3 space-y-3">
       <p className="text-sm text-ink-2">
         Cuenta lo que llegó. Si algo no coincide, cambia la cantidad recibida.
+        {porLinea.some(Boolean) &&
+          ' Lo que se vende por peso, pésalo: lo que marque la báscula entra al inventario.'}
       </p>
       <ul className="divide-y divide-line rounded-xl border border-line">
         {pedido.lineas.map((l, i) => {
           const distinto = Number.isFinite(numeros[i]) && numeros[i] !== l.cantidad;
           return (
-            <li key={`${l.sku ?? l.nombre}-${i}`} className="flex items-center gap-3 px-3 py-2">
+            <li key={`${l.sku ?? l.nombre}-${i}`} className="flex flex-wrap items-center gap-3 px-3 py-2">
               <span className="min-w-0 flex-1 text-sm">
                 {l.nombre}
                 {l.variante && <span className="text-muted-foreground"> · {l.variante}</span>}
@@ -277,6 +311,19 @@ function Recepcion({
                   distinto ? 'border-bad text-bad' : 'border-line-strong text-ink',
                 )}
               />
+              {porLinea[i] && numeros[i] > 0 && (
+                <div className="w-full sm:w-auto sm:basis-full sm:pl-0">
+                  <CampoPeso
+                    id={`peso-${pedido.id}-${i}`}
+                    unidad={porLinea[i]!.unidad}
+                    medida={porLinea[i]!.medida}
+                    valor={pesos[i]}
+                    sugerido={Math.round(numeros[i] * porLinea[i]!.porUnidad * 1000) / 1000}
+                    alCambiar={(v) => setPesos((x) => x.map((y, j) => (j === i ? v : y)))}
+                    nombre={l.nombre}
+                  />
+                </div>
+              )}
             </li>
           );
         })}

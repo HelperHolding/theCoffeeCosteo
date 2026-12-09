@@ -824,6 +824,7 @@ type Renglon109 = {
   unidad?: string | null;
   cantidad: number;
   precio?: number | null;
+  pesado?: number | null;
 };
 const renglones109 = (xs: Renglon109[], conPrecio: boolean) => {
   if (!xs.length) return 'La compra lleva de 1 a 100 renglones.';
@@ -845,12 +846,15 @@ const entradasCompra = (compraId: number, recepcionId: number, q: { barista_id: 
   for (const l of tienda.compraLineas.filter((x) => x.compra_id === compraId && x.insumo_id !== null)) {
     const r = tienda.compraRecibido.find((x) => x.recepcion_id === recepcionId && x.linea_id === l.id);
     if (!r || r.recibido <= 0) continue;
+    // Peso real (migración 113): entra lo que pesó; lo recibido queda como nominal si pesó distinto.
+    const pesado = r.pesado ?? null;
     tienda.entradas.push({
       ...base(q),
       id: ++id,
       dia: tienda.dia,
       insumo_id: l.insumo_id!,
-      cantidad: r.recibido,
+      cantidad: pesado ?? r.recibido,
+      cantidad_nominal: pesado !== null && pesado !== r.recibido ? r.recibido : null,
       origen: 'compra',
       recepcion_id: null,
       compra_recepcion_id: recepcionId,
@@ -973,7 +977,7 @@ export async function precioCompra(_c: number, linea: number, precio: number): P
 
 export async function recibirCompra(d: {
   compra: number;
-  recibido: { linea: number; recibido: number }[];
+  recibido: { linea: number; recibido: number; pesado?: number | null }[];
   observacion?: string | null;
 }): Promise<Resultado> {
   await espera();
@@ -1001,7 +1005,13 @@ export async function recibirCompra(d: {
   };
   tienda.compraRecepciones.push(r);
   lineas.forEach((l, i) =>
-    tienda.compraRecibido.push({ recepcion_id: r.id, linea_id: l.id, company_id: 514, recibido: rec[i]! }),
+    tienda.compraRecibido.push({
+      recepcion_id: r.id,
+      linea_id: l.id,
+      company_id: 514,
+      recibido: rec[i]!,
+      pesado: d.recibido.find((x) => x.linea === l.id)?.pesado ?? null,
+    }),
   );
   entradasCompra(d.compra, r.id, q);
   avisar();
@@ -1054,7 +1064,13 @@ export async function entradaDirecta(d: {
   };
   tienda.compraRecepciones.push(rec);
   for (const l of tienda.compraLineas.filter((x) => x.compra_id === c.id))
-    tienda.compraRecibido.push({ recepcion_id: rec.id, linea_id: l.id, company_id: 514, recibido: l.cantidad });
+    tienda.compraRecibido.push({
+      recepcion_id: rec.id,
+      linea_id: l.id,
+      company_id: 514,
+      recibido: l.cantidad,
+      pesado: d.lineas[l.orden - 1]?.pesado ?? null,
+    });
   entradasCompra(c.id, rec.id, q);
   avisar();
   return { ok: true };

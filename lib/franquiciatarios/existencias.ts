@@ -13,7 +13,7 @@ export const DIAS_EXISTENCIAS = 14;
 
 /** Conversión de la unidad de conteo a la unidad base de Costeo (ver unidades.ts). */
 export { factorConteo } from './unidades';
-import { factorConteo } from './unidades';
+import { factorConteo, medidaDe } from './unidades';
 
 export const vigentesEntrada = (es: FranqEntrada[]) => {
   const corregidas = new Set(es.map((e) => e.corrige_id).filter((x) => x !== null));
@@ -33,7 +33,8 @@ export interface EquivalenciaSku {
  * lista) se devuelve aparte para decirlo en pantalla.
  */
 export function entradasDePedido(a: {
-  lineas: { nombre: string; sku: string | null; recibido: number }[];
+  /** pesado: lo que pesó en báscula, en la unidad del insumo; solo cuenta si el SKU va a UN insumo que se pesa. */
+  lineas: { nombre: string; sku: string | null; recibido: number; pesado?: number | null }[];
   equivalencias: EquivalenciaSku[];
   insumos: Pick<FranqInsumo, 'id' | 'insumo_id' | 'unidad' | 'activo'>[];
   presentaciones: Map<string, number>;
@@ -42,7 +43,7 @@ export function entradasDePedido(a: {
   for (const e of a.equivalencias) porSku.set(e.sku, [...(porSku.get(e.sku) ?? []), e]);
   const porInsumo = new Map<string, Pick<FranqInsumo, 'id' | 'unidad'>>();
   for (const i of a.insumos) if (i.activo && i.insumo_id) porInsumo.set(i.insumo_id, i);
-  const suma = new Map<number, { cantidad: number; sku: string }>();
+  const suma = new Map<number, { cantidad: number; nominal: number; pesada: boolean; sku: string }>();
   const sinSeguir: string[] = [];
   for (const l of a.lineas) {
     if (!(l.recibido > 0)) continue;
@@ -53,18 +54,70 @@ export function entradasDePedido(a: {
       sinSeguir.push(l.nombre);
       continue;
     }
+    const pesada =
+      destinos.length === 1 &&
+      medidaDe(destinos[0].i!.unidad) !== null &&
+      typeof l.pesado === 'number' &&
+      Number.isFinite(l.pesado) &&
+      l.pesado > 0;
     for (const { e, i } of destinos) {
-      const cantidad = (l.recibido * e.factor) / factorConteo(i!.unidad, a.presentaciones.get(e.insumoId));
+      const nominal = (l.recibido * e.factor) / factorConteo(i!.unidad, a.presentaciones.get(e.insumoId));
       const previa = suma.get(i!.id);
-      suma.set(i!.id, { cantidad: (previa?.cantidad ?? 0) + cantidad, sku: previa?.sku ?? l.sku! });
+      suma.set(i!.id, {
+        cantidad: (previa?.cantidad ?? 0) + (pesada ? l.pesado! : nominal),
+        nominal: (previa?.nominal ?? 0) + nominal,
+        pesada: (previa?.pesada ?? false) || pesada,
+        sku: previa?.sku ?? l.sku!,
+      });
     }
   }
-  const entradas = [...suma].map(([insumo, v]) => ({
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const entradas: EntradaPedido[] = [...suma].map(([insumo, v]) => ({
     insumo,
-    cantidad: Math.round(v.cantidad * 1000) / 1000,
+    cantidad: r3(v.cantidad),
+    ...(v.pesada && r3(v.nominal) > 0 ? { nominal: r3(v.nominal) } : {}),
     sku: v.sku,
   }));
   return { entradas: entradas.filter((e) => e.cantidad > 0), sinSeguir };
+}
+
+/**
+ * Renglón de un pedido que se puede pesar al recibir: su SKU va a UN solo insumo de la lista y ese insumo se cuenta en
+ * kg, gramos, litros o ml. porUnidad = lo que da cada paquete del SKU en la unidad del insumo (para sugerir el peso).
+ */
+export function pesablesDePedido(a: {
+  skus: (string | null)[];
+  equivalencias: EquivalenciaSku[];
+  insumos: Pick<FranqInsumo, 'id' | 'insumo_id' | 'unidad' | 'activo'>[];
+  presentaciones: Map<string, number>;
+}): Record<string, Pesable> {
+  const porInsumo = new Map<string, Pick<FranqInsumo, 'id' | 'unidad'>>();
+  for (const i of a.insumos) if (i.activo && i.insumo_id) porInsumo.set(i.insumo_id, i);
+  const out: Record<string, Pesable> = {};
+  for (const sku of new Set(a.skus.filter((s): s is string => !!s))) {
+    const destinos = a.equivalencias
+      .filter((e) => e.sku === sku)
+      .map((e) => ({ e, i: porInsumo.get(e.insumoId) }))
+      .filter((x) => x.i);
+    if (destinos.length !== 1) continue;
+    const { e, i } = destinos[0];
+    const medida = medidaDe(i!.unidad);
+    if (!medida) continue;
+    out[sku] = {
+      unidad: i!.unidad,
+      medida,
+      porUnidad:
+        Math.round((e.factor / factorConteo(i!.unidad, a.presentaciones.get(e.insumoId))) * 1000) / 1000,
+    };
+  }
+  return out;
+}
+
+/** Un SKU que se pesa o se mide al recibir: en qué unidad y cuánto da cada paquete. */
+export interface Pesable {
+  unidad: string;
+  medida: 'peso' | 'volumen';
+  porUnidad: number;
 }
 
 export interface ConteoBase {

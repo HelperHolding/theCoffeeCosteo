@@ -5,6 +5,21 @@
  * - Cualquier otra (pieza, gr, ml…): 1, la unidad base.
  * La misma regla para Existencias, Mermas y las entradas de pedidos.
  */
+/**
+ * Lo que se pesa o se mide al recibir (migración 113): kg y gramos se pesan; litros y ml se miden. En lo demás (piezas,
+ * paquetes) no aplica el peso real. Misma lectura de la unidad que factorConteo.
+ */
+export function medidaDe(unidad: string): 'peso' | 'volumen' | null {
+  const u = unidad
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (/^(kg|kgs|kilo|kilos|kilogramo|kilogramos|g|gr|grs|gramo|gramos)\b/.test(u)) return 'peso';
+  if (/^(l|lt|lts|litro|litros|ml|mililitro|mililitros)\b/.test(u)) return 'volumen';
+  return null;
+}
+
 export function factorConteo(unidad: string, presentacion: number | null | undefined): number {
   const u = unidad.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   if (/^paquete/.test(u)) return presentacion && presentacion > 1 ? presentacion : 1;
