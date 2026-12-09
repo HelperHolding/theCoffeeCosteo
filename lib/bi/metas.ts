@@ -109,6 +109,9 @@ export function leerPuntoEquilibrio(filas: Record<string, string>[]): PuntoEquil
 }
 
 /** Cruza por nombre con bi_tiendas. Devuelve las filas con company_id y los nombres que no cruzan. */
+/** Nombres de Zoho que no coinciden con el del portal (ya normalizados). */
+const ALIAS_ZOHO: Record<string, string> = { 'san felipe cuu': 'san felipe' };
+
 export function cruzarTiendas<T extends { sucursal: string }>(
   filas: T[],
   tiendas: { company_id: number; nombre: string }[],
@@ -122,7 +125,8 @@ export function cruzarTiendas<T extends { sucursal: string }>(
   const cruzadas: (T & { companyId: number })[] = [];
   const sinTienda = new Set<string>();
   for (const f of filas) {
-    const c = porNombre.get(normalizarNombre(f.sucursal));
+    const n = normalizarNombre(f.sucursal);
+    const c = porNombre.get(ALIAS_ZOHO[n] ?? n);
     if (c === undefined) sinTienda.add(f.sucursal);
     else cruzadas.push({ ...f, companyId: c });
   }

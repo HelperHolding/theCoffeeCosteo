@@ -150,7 +150,7 @@ describe('generarSemillas', () => {
  * La 41 es una foto ya aplicada: se compara contra las sucursales configuradas de entonces, y las nuevas entran a
  * bi_tiendas por el corte (asegurarTiendasBi), no por la semilla.
  */
-const ALTAS_DESPUES_DE_LA_41 = [681, 690, 777, 795, 790];
+const ALTAS_DESPUES_DE_LA_41 = [681, 690, 777, 795, 790, 778, 797, 800];
 
 describe('migración 41 contra la evidencia', () => {
   it('coincide con lo que genera el script desde docs/bi/zoho/ (sin desvíos a mano)', () => {

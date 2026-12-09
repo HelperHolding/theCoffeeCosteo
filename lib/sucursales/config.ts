@@ -272,7 +272,9 @@ const configuradas: ConfigSucursal[] = [
   // Aeropuerto Chiapas: sin tienda en la cuenta del portal de Rappi (2026-11-15), queda solo con el POS.
   delPos('Tuxtla Gutiérrez')(781, 496, 'Aeropuerto Chiapas', 'Aeropuerto'),
   conPortal(durango(632, 547, 'Durango', 'Juan de la Barrera')),
-  conPortal(delPos('Torreón', 'America/Monterrey')(558, 451, 'Distrito Independencia', 'Blvd. Independencia')),
+  conPortal(
+    delPos('Torreón', 'America/Monterrey')(558, 451, 'Distrito Independencia', 'Blvd. Independencia'),
+  ),
   // UTC−7 fijo, como Cd. Juárez: el POS no cambió de horario el 1 de noviembre (3-nov: último pedido 16:47 a las 16:04
   // de Tijuana). En verano es la hora local.
   conPortal(delPos('Tijuana', 'Etc/GMT+7')(613, 482, 'Tijuana', 'Las Américas')),
@@ -320,6 +322,13 @@ const configuradas: ConfigSucursal[] = [
   // Rappi del portal desde el 2026-12-03 (migración 100): su tienda «The Coffee - Costera Acapulco» (MX1930500864, sin
   // Turbo) ya aparece en la cuenta del portal; su historial se carga desde el 25 de noviembre.
   conPortal(delPos('Acapulco')(790, 698, 'Costera Acapulco', 'Magallanes')),
+  // Altas de diciembre (2026-12-09): de las 10 sucursales con meta en Zoho y sin alta en el portal, solo estas 3 venden;
+  // las otras 7 no tienen un solo pedido del 9-nov al 9-dic y se dan de alta cuando vendan. Validadas con el 8 de diciembre: venta = suma por productos (0 ¢) y horario posible en hora del
+  // centro. San Juan de los Lagos y Vía San Ángel venden desde el 17-nov; Parque las Antenas desde el 1-dic (abre a las
+  // 10). Entran solo con el POS: sin tiendas en el portal de Rappi todavía.
+  delPos('San Juan de los Lagos')(778, 685, 'San Juan de los Lagos', 'San Juan de los Lagos'),
+  delPos('Puebla')(797, 708, 'Vía San Ángel Puebla', 'Atlixcáyotl'),
+  cdmx(800, 711, 'Parque las Antenas', 'Iztapalapa · La Esperanza'),
 ];
 
 export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) =>

@@ -300,3 +300,31 @@ noviembre.
    ```
    npx.cmd tsx --conditions=react-server scripts/sucursales/corte.ts --companias 790 --desde 2026-11-25 --hasta <ayer>
    ```
+
+## Altas de diciembre: las que ya venden (2026-12-09)
+
+La carga automática de metas de Zoho (#270) encontró 11 sucursales con meta y sin tienda en el BI. Carlos pidió dar de
+alta solo las que ya venden.
+
+- **San Felipe CUU** ya estaba dada de alta como «San Felipe» (795). Ahora `lib/bi/metas.ts` tiene un alias para que reciba su
+  meta.
+- **Solo 3 de las otras 10 venden**, según la API, del 9 de noviembre al 9 de diciembre:
+
+| Sucursal (company_id / Jestor) | Ciudad | Desde | Pedidos 30 días | 8-dic (validación) |
+| --- | --- | --- | --- | --- |
+| San Juan de los Lagos (778 / 685) | San Juan de los Lagos (Jalisco) | 17-nov | 947 · ≈$148,171 | 28 · $2,868.00 · APTA |
+| Vía San Ángel Puebla (797 / 708) | Puebla | 17-nov | 1,263 · ≈$189,297 | 71 · $11,884.00 · APTA |
+| Parque las Antenas (800 / 711) | Ciudad de México (Iztapalapa) | 1-dic | 317 · ≈$62,849 | 26 · $4,519.32 · REVISAR¹ |
+
+¹ La única alerta es «primer pedido a las 10h (atípico)»: la tienda abre a esa hora. La venta es igual a la suma por
+productos (0 ¢).
+
+- **Sin pedidos en 30 días** (se dan de alta cuando vendan): Campestre Morelia (814), Kauma Cumbres MTY (805), Mercado
+  Romina (843), Montes Urales CDMX (847), Paseo Tabasco (823), Plaza Sania GDL (808), Sonata Puebla (802).
+- **Identidad:** coincide con el CRM: «San Juan de los Lagos - 685», «Via San Angel Puebla - 708» y «Parque las Antenas
+  -711».
+- **Rappi:** entran solo con el POS.
+- **Tablero:** San Juan de los Lagos se agregó al mapa (Jalisco).
+- **Accesos:** los mismos que en Costera Acapulco, para quien ve todas (`having count(*) >= 84`), con 778, 797 y 800.
+- **BI y metas:** el corte de la noche las da de alta en `bi_tiendas` y, desde el día siguiente, el cron de metas
+  carga y reparte su meta de diciembre.
