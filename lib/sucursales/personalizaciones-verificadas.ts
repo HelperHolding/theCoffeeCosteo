@@ -65,6 +65,10 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
     'Cold brew - Black', // grano BLACK, el de la receta
     'No Milk (Americano)', // la receta no lleva leche
   ],
+  // Coconut Matcha Latte (alta 2026-12-09, recetario de Canva)
+  '58fff580-f38b-45f8-a14d-dfff4c2e8ad1': [
+    'Milk', // leche entera, la de la receta
+  ],
   // Croissant filled with cheese
   '49a02218-0eb3-4a49-8742-c4b6c6c0da9c': [
     'Chipotle Mayo', // extra sin costo: se costea en $0 (Carlo, 2026-11-02)
@@ -88,6 +92,14 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
     'Milk', // leche entera, la de la receta
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
   ],
+  // Foam Coconut Matcha (alta 2026-12-09, recetario de Canva)
+  '00c5e340-933f-44fa-a7f1-fc0ab38fc713': [
+    'Milk', // leche entera, la de la receta
+  ],
+  // Félix Schorle: la receta es el de frambuesa (FELIX SCHORLE FRAMBUESA 1, MARACUYA 0)
+  'fb4ffbc7-8a31-4261-8534-c9885f51fc58': [
+    'Raspberry Jalisco', // frambuesa, la de la receta
+  ],
   // Gelato Frappé Chai
   '0252e4e5-3d19-49c1-9f01-2b0f72c1e21b': [
     'Milk uht (Gelato)', // leche entera, la de la receta
@@ -104,6 +116,18 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '22e7e73c-3f8e-471d-b86a-63a35fcfcb64': [
     'Milk uht (Gelato)', // leche entera, la de la receta
     'Tradicional Gelato', // helado de la receta
+  ],
+  // Gingerbread Iced Latte (alta 2026-12-09, recetario de Canva)
+  'b0e6edcd-a1ac-4c53-ac20-7b7c4dd339db': [
+    'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
+    'Milk', // leche entera, la de la receta
+    'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
+  ],
+  // Gingerbread Latte (alta 2026-12-09, recetario de Canva)
+  '7e2f7ab3-908a-478e-b6b2-a2afdb043ae0': [
+    'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
+    'Milk', // leche entera, la de la receta
+    'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
   ],
   // Grilled Cheese Sandwich
   '9c5f7529-8809-464a-a61a-911d507e2d03': [
@@ -146,12 +170,16 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '480a3080-d543-4540-adfc-d4e64ba06248': [
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
+    'Without Honey', // la receta no lleva miel
   ],
   // Iced Latte + Ham & Cheese Sandwich
   'e95e45e9-b5fc-4d10-ab5c-170e13cedf15': [
+    'Chipotle Mayo', // extra sin costo: se costea en $0 (Carlo, 2026-11-02)
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Milk', // leche entera, la de la receta
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
+    'Without Chipotle Mayo', // la receta no lleva mayonesa
+    'Without Honey', // la receta no lleva miel
   ],
   // Iced Vanilla
   '15556232-34f4-490e-a9b7-0c01998bc4c1': [
@@ -180,6 +208,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   ],
   // Kraft edition 250g
   '8359cad0-fe26-402b-9389-70775647164c': [
+    'Ground (V60)', // grano o molido, misma bolsa
     'In Grains', // grano o molido, misma bolsa
   ],
   // Macchiato
@@ -222,6 +251,10 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '3f7f8456-b0a4-49fd-be25-32c1f4b0e17c': [
     'Average Vanilla (10ml)', // la receta lleva 10 ml de vainilla
     'Milk', // leche entera, la de la receta
+  ],
+  // Mug: la receta es la taza blanca (COFFEE MUG 300 ML WHITE 1, BLACK 0); «Mug Black» va como ajuste.
+  'cef677b4-0976-4640-8bc7-2ce82337466f': [
+    'Mug White', // = receta
   ],
   // Nutty Latte (Signature)
   '28d68f0b-1896-491a-9350-02ca52d7d1bd': [
@@ -309,6 +342,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   ],
   // Totebags
   '96e85958-1f5a-44cf-98d7-acd7c7d8102c': [
+    'Totebags Black', // = receta: BOLSA TOTE BAG NEGRA THE COFFEE
     'Totebags Cru', // color; todas las tote bags cuestan igual
   ],
   // True White
@@ -325,9 +359,12 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   ],
   // True White + Croissant filled with cheese and ham
   'fd4c5628-6681-47dd-ab01-2d0de8ae6d28': [
+    'Chipotle Mayo', // extra sin costo: se costea en $0 (Carlo, 2026-11-02)
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Milk', // leche entera, la de la receta
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
+    'Without Chipotle Mayo', // la receta no lleva mayonesa
+    'Without Honey', // la receta no lleva miel
   ],
   // True White + Grilled Ham & Cheese Sandwich
   'd950794b-23cf-4f1c-a775-ee71f5001eff': [
@@ -373,6 +410,12 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '2f38f651-98ba-4937-b541-b060854f45a7': [
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
+  ],
+  // Zoe Water Twist: la receta ya es mitad y mitad de los dos sabores (ZOE WATER TWIST LIMÓN Y JENGIBRE 0.5, FRUTOS
+  // ROJOS 0.5) y los dos cuestan $22 (insumos, 2026-11-27), como en Rappi («Elige el sabor de tu zoe»).
+  '902a845f-5a02-4ac7-a424-e64ce036bc9f': [
+    'Lemon Ginger', // sabor; mismo costo, la receta es mitad y mitad
+    'Mixed Berries', // sabor; mismo costo, la receta es mitad y mitad
   ],
   // White bag 250g
   '5ce9b244-40e2-4153-92b8-7c5dc38968d4': [
@@ -793,6 +836,43 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
   '2f38f651-98ba-4937-b541-b060854f45a7': {
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
   },
+  // Recetas del 2026-12-09 (recetario de Canva) con la misma regla que las demás: leche entera directa en sus dos
+  // tamaños → leches vegetales y deslactosada en lugar de la entera (Carlo, 2026-10-30); café White 18 g en los dos
+  // tamaños → Extra Double = 36 g.
+  // Coconut Matcha Latte (alta 2026-12-09): 250 / 170 ml de leche entera
+  '58fff580-f38b-45f8-a14d-dfff4c2e8ad1': {
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
+  },
+  // Foam Coconut Matcha (alta 2026-12-09): 280 / 200 ml de leche entera
+  '00c5e340-933f-44fa-a7f1-fc0ab38fc713': {
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
+  },
+  // Gingerbread Iced Latte (alta 2026-12-09): 290 / 170 ml de leche entera y 18 g de café White
+  'b0e6edcd-a1ac-4c53-ac20-7b7c4dd339db': {
+    'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
+  },
+  // Gingerbread Latte (alta 2026-12-09): 250 / 170 ml de leche entera y 18 g de café White
+  '7e2f7ab3-908a-478e-b6b2-a2afdb043ae0': {
+    'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
+  },
+  // Mug: la receta es la taza blanca (COFFEE MUG 300 ML WHITE 1, BLACK 0); la negra cuesta lo suyo.
+  'cef677b4-0976-4640-8bc7-2ce82337466f': {
+    'Mug Black': { cambia: { de: 'COFFEE MUG 300 ML WHITE', a: 'COFFEE MUG 300 ML BLACK' } },
+  },
 };
 
 /**
@@ -817,6 +897,10 @@ const RECETAS_CON_MIEL = [
   '5153b158-4329-4ffd-9e79-9cc9d4f06a2a', // Chai Latte (6CM)
   '130033f6-dd70-4178-8366-945ea9674199', // Chai Iced Latte (1ICHAI)
   '07382fb6-ea6e-4c4e-bd98-a112daf1d62f', // Chai Latte + Lemon Cake (CHALEMAPP)
+  // Combos cuya bebida es el Iced Latte o el True White, que la llevan en el recetario:
+  'e95e45e9-b5fc-4d10-ab5c-170e13cedf15', // Iced Latte + Ham & Cheese Sandwich (MISICEDAPP)
+  '480a3080-d543-4540-adfc-d4e64ba06248', // Iced Latte + Cookie Tradicional
+  'fd4c5628-6681-47dd-ab01-2d0de8ae6d28', // True White + Croissant filled with cheese and ham (TRWCROAPP)
 ];
 /**
  * Jarabes con Más/Menos sin ml en el nombre (los de vainilla ya traen los ml): Menos y Más = receta ∓ 5 ml. Calientes
