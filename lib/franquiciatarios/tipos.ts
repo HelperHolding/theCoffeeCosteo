@@ -147,11 +147,24 @@ export interface FranqInsumo {
   unidad: string;
   orden: number;
   activo: boolean;
-  origen: 'sugerido' | 'manual';
+  origen: 'sugerido' | 'manual' | 'importado';
+  /** Categoría para agrupar el conteo y el inventario (migración 110). */
+  categoria?: string | null;
   creado_por: string;
   creado_en: string;
   actualizado_por: string | null;
   actualizado_en: string | null;
+}
+/** Costo por unidad de conteo de un insumo de la lista (migración 110). Solo gerencia; el último manda. */
+export interface FranqInsumoCosto {
+  id: number;
+  company_id: number;
+  insumo_id: number;
+  costo: number;
+  fuente: 'manual' | 'importado';
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
 }
 export type MomentoConteo = 'apertura' | 'medio';
 /** Solo la gerencia lee los conteos (RLS). */
@@ -561,7 +574,12 @@ export interface FuncionesFranq {
       p_unidad: string;
       p_orden: number | null;
       p_activo: boolean;
+      p_categoria?: string | null;
     };
+    Returns: number;
+  };
+  franq_insumo_costo_guardar: {
+    Args: { p_company: number; p_insumo: number; p_costo: number };
     Returns: number;
   };
   franq_contar: {

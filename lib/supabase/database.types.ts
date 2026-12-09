@@ -203,6 +203,7 @@ export interface Database {
       franq_incidencias: Tabla<Franq.FranqIncidencia>;
       franq_recepciones: Tabla<Franq.FranqRecepcion>;
       franq_insumos: Tabla<Franq.FranqInsumo>;
+      franq_insumo_costos: Tabla<Franq.FranqInsumoCosto>;
       franq_conteos: Tabla<Franq.FranqConteo>;
       franq_caja_config: Tabla<Franq.FranqCajaConfig>;
       franq_arqueos: Tabla<Franq.FranqArqueo>;
@@ -307,6 +308,7 @@ export interface Database {
       franq_compras_recepcion: Franq.FuncionesFranq['franq_compras_recepcion'];
       franq_sugerir_insumos: Franq.FuncionesFranq['franq_sugerir_insumos'];
       franq_insumo_guardar: Franq.FuncionesFranq['franq_insumo_guardar'];
+      franq_insumo_costo_guardar: Franq.FuncionesFranq['franq_insumo_costo_guardar'];
       franq_contar: Franq.FuncionesFranq['franq_contar'];
       franq_conteo_estado: Franq.FuncionesFranq['franq_conteo_estado'];
       franq_arquear: Franq.FuncionesFranq['franq_arquear'];

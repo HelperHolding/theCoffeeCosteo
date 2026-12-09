@@ -1,4 +1,5 @@
 import type { FranqInsumo, FranqMerma, FranqMermaTolerancia, MotivoMerma } from './tipos';
+import { factorConteo } from './unidades';
 
 /**
  * Mermas con tolerancia (F6, migración 92). La merma se registra en la unidad de CONTEO del insumo (franq_insumos);
@@ -73,7 +74,7 @@ export function compararMermas(a: {
       const propias = vig.filter((m) => m.insumo_id === i.id);
       const merma = propias.reduce((s, m) => s + Number(m.cantidad), 0);
       const c = i.insumo_id ? a.costeo.get(i.insumo_id) : undefined;
-      const factor = c && c.presentacion > 1 && /^paquete/i.test(i.unidad.trim()) ? c.presentacion : 1;
+      const factor = c ? factorConteo(i.unidad, c.presentacion) : 1;
       const base = i.insumo_id && a.consumo ? (a.consumo.get(i.insumo_id) ?? 0) : null;
       const teorico = base === null || !c ? null : base / factor;
       const pct = teorico && teorico > 0 ? merma / teorico : null;
