@@ -2,7 +2,7 @@ import { factorConteo } from './unidades';
 import type { FranqConteo, FranqInsumo, FranqInsumoCosto } from './tipos';
 
 /**
- * Valor del inventario y cotejo con Costeo (migración 110; inventario de Essentia, 2026-12-09). Todo en la unidad de
+ * Valor del inventario y cotejo con Costeo (migración 111; inventario de Essentia, 2026-12-09). Todo en la unidad de
  * CONTEO del insumo (kg, litros, piezas, paquete…):
  * - Cantidad: el último conteo de apertura vigente.
  * - Costo de la sucursal: el último capturado (franq_insumo_costos), con IVA como su inventario.

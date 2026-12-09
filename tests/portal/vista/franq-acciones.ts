@@ -1060,7 +1060,7 @@ export async function entradaDirecta(d: {
   return { ok: true };
 }
 
-// ── Costo por unidad de conteo (migración 110) ───────────────────────────────────────────────────────────────────
+// ── Costo por unidad de conteo (migración 111) ───────────────────────────────────────────────────────────────────
 export const costosInsumo = new Map<number, number>();
 export async function guardarCostoInsumo(_c: number, insumo: number, costo: number): Promise<Resultado> {
   await espera();
