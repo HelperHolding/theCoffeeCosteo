@@ -65,15 +65,10 @@ beforeAll(async () => {
 afterAll(async () => db.close());
 
 describe('migraciones 80 y 82 · recepciones', () => {
-  it('migración 82: la cuenta de baristas no registra recepciones (ni con nombre declarado)', async () => {
+  it('migración 109: la cuenta de baristas recibe, pero solo con su nombre declarado', async () => {
     expect(
-      await falla(tienda, 'select public.franq_recibir(514,$1,null,$2::jsonb,null,$3,$4)', [
-        P1,
-        '[]',
-        ana,
-        'x',
-      ]),
-    ).toMatch(/Solo el gerente o el franquiciatario/);
+      await falla(tienda, 'select public.franq_recibir(514,$1,null,$2::jsonb,null,null,$3)', [P1, '[]', 'x']),
+    ).toMatch(/Elige tu nombre/);
   });
 
   it('el gerente registra una recepción completa con el nombre de su perfil y la hora del servidor', async () => {
@@ -146,13 +141,13 @@ describe('migraciones 80 y 82 · recepciones', () => {
         '[]',
         'x',
       ]),
-    ).toMatch(/Solo el gerente o el franquiciatario/);
+    ).toMatch(/No tienes acceso/);
   });
 
   it('se leen solo por sucursal; nadie las edita ni las borra; escritura directa cerrada', async () => {
     expect((await filas(gerente, 'select id from franq_recepciones')).length).toBe(2);
-    // Migración 82: la cuenta de baristas de la misma sucursal tampoco las lee.
-    expect(await filas(tienda, 'select id from franq_recepciones')).toEqual([]);
+    // Migración 109: la cuenta de baristas de la misma sucursal también las lee (no tienen montos).
+    expect((await filas(tienda, 'select id from franq_recepciones')).length).toBe(2);
     expect(await filas(gerenteOtra, 'select id from franq_recepciones')).toEqual([]);
     expect(await filas(costeo, 'select id from franq_recepciones')).toEqual([]);
     expect(await falla(null, 'delete from franq_recepciones')).toMatch(/no se editan ni se borran/);

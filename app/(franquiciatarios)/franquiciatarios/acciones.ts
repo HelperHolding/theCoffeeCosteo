@@ -18,6 +18,7 @@ import type {
   MomentoArqueo,
   MomentoConteo,
   MotivoMerma,
+  RenglonCompra,
   SeccionClave,
   TipoFirma,
 } from '@/lib/franquiciatarios/tipos';
@@ -237,9 +238,10 @@ export async function recibirPedido(datos: {
   observacion?: string | null;
 }): Promise<Resultado> {
   const c = await contexto(datos.companyId);
-  // Pedidos y recepciones son de gerencia (la base también lo exige: migración 82).
-  if (!c || !esGestorFranq(c.rol))
-    return { error: 'Solo el gerente o el franquiciatario registran recepciones.' };
+  // Cualquier rol recibe (migración 109); la cuenta de baristas con su nombre declarado.
+  if (!c) return { error: SIN_ACCESO };
+  const b = await barista(datos.companyId, c.rol);
+  if (c.rol === 'barista' && !b) return { error: 'Elige tu nombre antes de registrar.' };
   const cfg = configDe(datos.companyId);
   if (!cfg) return { error: SIN_ACCESO };
   const lectura = await leerPedidosSucursal(cfg);
@@ -290,7 +292,7 @@ export async function recibirPedido(datos: {
       p_folio: pedido.folio,
       p_diferencias: diferencias,
       p_observacion: datos.observacion ?? null,
-      p_barista: null,
+      p_barista: b,
       p_dispositivo: disp,
       p_entradas: entradas,
     }),
@@ -637,5 +639,155 @@ export async function guardarTolerancia(companyId: number, insumo: number, pct: 
   if (!Number.isFinite(pct) || pct < 0 || pct > 100) return { error: 'La tolerancia va de 0 a 100 %.' };
   return ejecutar(() =>
     c.db.rpc('franq_tolerancia_guardar', { p_company: companyId, p_insumo: insumo, p_pct: pct }),
+  );
+}
+
+// ── Proveedores, compras y recepciones de compras (migración 109) ────────────────────────────────────────────────
+const SOLO_GESTOR_COMPRAS = 'Solo el gerente o el franquiciatario hacen compras y administran proveedores.';
+const texto = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '') || null;
+const renglones = (xs: unknown): RenglonCompra[] | null => {
+  if (!Array.isArray(xs) || xs.length < 1 || xs.length > 100) return null;
+  const out: RenglonCompra[] = [];
+  for (const x of xs as Record<string, unknown>[]) {
+    const cantidad = Number(x?.cantidad);
+    if (!Number.isFinite(cantidad) || cantidad <= 0) return null;
+    const precio = x?.precio === null || x?.precio === undefined || x?.precio === '' ? null : Number(x.precio);
+    if (precio !== null && (!Number.isFinite(precio) || precio < 0)) return null;
+    const insumo = Number(x?.insumo);
+    out.push({
+      insumo: Number.isSafeInteger(insumo) && insumo > 0 ? insumo : null,
+      descripcion: texto(x?.descripcion, 160),
+      unidad: texto(x?.unidad, 60),
+      cantidad,
+      precio,
+    });
+  }
+  return out;
+};
+
+export async function guardarProveedor(datos: {
+  companyId: number;
+  id: number | null;
+  nombre: string;
+  contacto?: string | null;
+  telefono?: string | null;
+  correo?: string | null;
+  notas?: string | null;
+  activo: boolean;
+}): Promise<Resultado> {
+  const c = await contexto(datos.companyId);
+  if (!c || !esGestorFranq(c.rol)) return { error: SOLO_GESTOR_COMPRAS };
+  return ejecutar(() =>
+    c.db.rpc('franq_proveedor_guardar', {
+      p_company: datos.companyId,
+      p_id: datos.id,
+      p_nombre: String(datos.nombre ?? ''),
+      p_contacto: texto(datos.contacto, 120),
+      p_telefono: texto(datos.telefono, 40),
+      p_correo: texto(datos.correo, 160),
+      p_notas: texto(datos.notas, 500),
+      p_activo: datos.activo,
+    }),
+  );
+}
+
+/** Solicitud de compra a un proveedor de la sucursal (con precio por renglón). */
+export async function crearCompra(datos: {
+  companyId: number;
+  proveedor: number;
+  fechaEsperada?: string | null;
+  nota?: string | null;
+  lineas: RenglonCompra[];
+}): Promise<Resultado> {
+  const c = await contexto(datos.companyId);
+  if (!c || !esGestorFranq(c.rol)) return { error: SOLO_GESTOR_COMPRAS };
+  const lineas = renglones(datos.lineas);
+  if (!lineas) return { error: 'Revisa los renglones: cantidad y precio en cada uno.' };
+  if (datos.fechaEsperada && !FECHA.test(datos.fechaEsperada)) return { error: 'Fecha inválida.' };
+  const disp = await dispositivo();
+  return ejecutar(() =>
+    c.db.rpc('franq_compra_crear', {
+      p_company: datos.companyId,
+      p_proveedor: Number(datos.proveedor),
+      p_fecha_esperada: datos.fechaEsperada || null,
+      p_nota: texto(datos.nota, 500),
+      p_lineas: lineas,
+      p_dispositivo: disp,
+    }),
+  );
+}
+
+export async function cancelarCompra(companyId: number, compra: number, motivo: string): Promise<Resultado> {
+  const c = await contexto(companyId);
+  if (!c || !esGestorFranq(c.rol)) return { error: SOLO_GESTOR_COMPRAS };
+  return ejecutar(() =>
+    c.db.rpc('franq_compra_cancelar', {
+      p_company: companyId,
+      p_compra: Number(compra),
+      p_motivo: String(motivo ?? ''),
+    }),
+  );
+}
+
+/** Completar o corregir el precio de un renglón (entradas directas sin precio). */
+export async function precioCompra(companyId: number, linea: number, precio: number): Promise<Resultado> {
+  const c = await contexto(companyId);
+  if (!c || !esGestorFranq(c.rol)) return { error: SOLO_GESTOR_COMPRAS };
+  if (!Number.isFinite(precio) || precio < 0) return { error: 'Escribe un precio válido.' };
+  return ejecutar(() =>
+    c.db.rpc('franq_compra_precio', { p_company: companyId, p_linea: Number(linea), p_precio: precio }),
+  );
+}
+
+/** Recepción de una compra a proveedor: lo que llegó de cada renglón. Cualquier rol. */
+export async function recibirCompra(datos: {
+  companyId: number;
+  compra: number;
+  recibido: { linea: number; recibido: number }[];
+  observacion?: string | null;
+}): Promise<Resultado> {
+  const c = await contexto(datos.companyId);
+  if (!c) return { error: SIN_ACCESO };
+  const b = await barista(datos.companyId, c.rol);
+  if (c.rol === 'barista' && !b) return { error: 'Elige tu nombre antes de registrar.' };
+  const rec = Array.isArray(datos.recibido) ? datos.recibido : [];
+  if (!rec.length || rec.some((x) => !Number.isFinite(Number(x?.recibido)) || Number(x.recibido) < 0))
+    return { error: 'Revisa las cantidades recibidas.' };
+  const disp = await dispositivo();
+  return ejecutar(() =>
+    c.db.rpc('franq_recibir_compra', {
+      p_company: datos.companyId,
+      p_compra: Number(datos.compra),
+      p_recibido: rec.map((x) => ({ linea: Number(x.linea), recibido: Number(x.recibido) })),
+      p_observacion: texto(datos.observacion, 1000),
+      p_barista: b,
+      p_dispositivo: disp,
+    }),
+  );
+}
+
+/** Llegó algo sin solicitud (pan, hielo…): se registra y entra al inventario. El barista no captura precio. */
+export async function entradaDirecta(datos: {
+  companyId: number;
+  proveedor: number;
+  lineas: RenglonCompra[];
+  nota?: string | null;
+}): Promise<Resultado> {
+  const c = await contexto(datos.companyId);
+  if (!c) return { error: SIN_ACCESO };
+  const b = await barista(datos.companyId, c.rol);
+  if (c.rol === 'barista' && !b) return { error: 'Elige tu nombre antes de registrar.' };
+  const lineas = renglones(datos.lineas);
+  if (!lineas) return { error: 'Revisa los renglones: qué llegó y cuánto.' };
+  const disp = await dispositivo();
+  return ejecutar(() =>
+    c.db.rpc('franq_entrada_directa', {
+      p_company: datos.companyId,
+      p_proveedor: Number(datos.proveedor),
+      p_lineas: c.rol === 'barista' ? lineas.map((l) => ({ ...l, precio: null })) : lineas,
+      p_nota: texto(datos.nota, 500),
+      p_barista: b,
+      p_dispositivo: disp,
+    }),
   );
 }

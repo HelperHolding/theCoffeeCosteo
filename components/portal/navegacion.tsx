@@ -91,7 +91,7 @@ export function gruposFranquicia(f: Franquicia): Grupo[] {
         { href: `${b}/ventas`, nombre: 'Ventas y pedidos', icono: Activity },
         { href: `${b}/tira`, nombre: 'Tira de venta', icono: ReceiptText },
         { href: `${b}/conteo`, nombre: 'Conteo de insumos', icono: ClipboardList },
-        { href: `${b}/entradas`, nombre: 'Entradas', icono: ArrowDownToLine },
+        { href: `${b}/recepciones`, nombre: 'Recepciones', icono: ArrowDownToLine },
         { href: `${b}/caja`, nombre: 'Caja', icono: Banknote },
         { href: `${b}/mermas`, nombre: 'Mermas', icono: Trash2 },
         { href: `${b}/roles`, nombre: 'Roles', icono: Users },
@@ -103,7 +103,8 @@ export function gruposFranquicia(f: Franquicia): Grupo[] {
     g.push({
       titulo: 'Gerencia',
       enlaces: [
-        { href: `${b}/pedidos`, nombre: 'Pedidos', icono: Truck },
+        { href: `${b}/compras`, nombre: 'Compras', icono: Truck },
+        { href: `${b}/proveedores`, nombre: 'Proveedores', icono: Store },
         { href: `${b}/inventario`, nombre: 'Inventario', icono: Boxes },
         { href: `${b}/existencias`, nombre: 'Existencias', icono: Scale },
         { href: `${b}/pyl`, nombre: 'P&L y metas', icono: BarChart3 },

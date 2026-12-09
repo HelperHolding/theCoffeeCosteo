@@ -8,6 +8,8 @@ import { sumarDias } from './dia';
 import { fuentesFranq } from './ventas';
 import { leerPedidosSucursal } from './pedidos-servidor';
 import { armarPedidos } from './pedidos';
+import { leerComprasGestor } from './compras-servidor';
+import { comprasProveedoresPeriodo } from './compras';
 import { gastosVigentes } from './caja';
 import { armarPyl, fijosVigentes, lunesDe, metasDe, type FijoVigente, type Metas, type Pyl } from './pyl';
 import type { FranqGasto } from './tipos';
@@ -98,6 +100,18 @@ export async function leerPyl(db: Db, cfg: ConfigSucursal, mes: string): Promise
       .filter((p) => !p.estado.startsWith('cancela'))
       .reduce((s, p) => s + (p.total ?? 0), 0);
   else avisos.push(`Compras: ${compras.error}`);
+  // Compras a proveedores de la sucursal (migración 109): lo recibido en el mes × precio. Se leen las solicitadas
+  // hasta 60 días antes porque cuenta la fecha de recepción, no la de la solicitud.
+  const proveedores = await leerComprasGestor(db, cfg.companyId, `${sumarDias(desde, -60)}T00:00:00-06:00`);
+  if (proveedores === null) avisos.push('No se pudieron leer las compras a proveedores.');
+  else {
+    const p = comprasProveedoresPeriodo(proveedores, desde, hasta);
+    comprasMonto += p.monto;
+    if (p.sinPrecio)
+      avisos.push(
+        `${p.sinPrecio} ${p.sinPrecio === 1 ? 'renglón recibido' : 'renglones recibidos'} de proveedores sin precio: complétalos en Compras.`,
+      );
+  }
 
   const iva = Number(params?.[0].data?.iva ?? 0.16);
   const comisionRappi = Number(params?.[1].data?.comision_pct ?? 0.18);
