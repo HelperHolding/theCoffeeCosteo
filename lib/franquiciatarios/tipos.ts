@@ -148,14 +148,14 @@ export interface FranqInsumo {
   orden: number;
   activo: boolean;
   origen: 'sugerido' | 'manual' | 'importado';
-  /** Categoría para agrupar el conteo y el inventario (migración 110). */
+  /** Categoría para agrupar el conteo y el inventario (migración 111). */
   categoria?: string | null;
   creado_por: string;
   creado_en: string;
   actualizado_por: string | null;
   actualizado_en: string | null;
 }
-/** Costo por unidad de conteo de un insumo de la lista (migración 110). Solo gerencia; el último manda. */
+/** Costo por unidad de conteo de un insumo de la lista (migración 111). Solo gerencia; el último manda. */
 export interface FranqInsumoCosto {
   id: number;
   company_id: number;

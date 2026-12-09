@@ -3,7 +3,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { crearDbLocal } from '../../scripts/db/pglite';
 import { comoUsuario, crearUsuario, darModulo } from './utilidades';
 
-// Migración 110: categoría de los insumos de la lista, origen 'importado' y costos por unidad de conteo (solo gerencia).
+// Migración 111 (antes 110): categoría de los insumos de la lista, origen 'importado' y costos por unidad de conteo (solo gerencia).
 let db: PGlite;
 let gerente: string;
 let tienda: string;
@@ -41,7 +41,7 @@ beforeAll(async () => {
 });
 afterAll(async () => db.close());
 
-describe('migración 110 · categoría y costos de la lista', () => {
+describe('migración 111 · categoría y costos de la lista', () => {
   it('alta y edición con categoría (en mayúsculas); una edición sin categoría la conserva', async () => {
     leche = Number(
       (

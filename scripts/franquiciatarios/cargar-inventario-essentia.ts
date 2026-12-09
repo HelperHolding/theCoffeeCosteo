@@ -6,7 +6,7 @@
 // 2) El conteo del 2026-12-06 queda como conteo de APERTURA de ese día (base de Existencias), a nombre de Carlos.
 // 3) El costo por unidad de conteo de cada artículo (franq_insumo_costos, fuente 'importado'; solo lo ve la gerencia).
 // Fuente revisada: docs/franquiciatarios/datos/inventario-essentia-2026-12-06.csv (ligas a Costeo verificadas).
-// Requiere la migración 110 aplicada. En seco por omisión; --aplicar escribe (con respaldo previo). No se aplica dos
+// Requiere la migración 111 aplicada. En seco por omisión; --aplicar escribe (con respaldo previo). No se aplica dos
 // veces: si ya hay conteos del 2026-12-06 o costos importados, se detiene.
 //   npx tsx scripts/franquiciatarios/cargar-inventario-essentia.ts [--aplicar]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -106,7 +106,7 @@ const resumen = {
 };
 console.log(JSON.stringify(resumen, null, 1));
 if (!aplicar) process.exit(0);
-if (!resumen.migracion110) throw new Error('Falta la migración 110 (franq_insumos.categoria).');
+if (!resumen.migracion110) throw new Error('Falta la migración 111 (franq_insumos.categoria).');
 if (resumen.conteosDelDia > 0) throw new Error(`Ya hay conteos del ${DIA}: no se vuelve a cargar.`);
 const importados = await db
   .from('franq_insumo_costos')

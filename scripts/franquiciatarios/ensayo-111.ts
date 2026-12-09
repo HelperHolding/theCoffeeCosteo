@@ -1,4 +1,4 @@
-// Control previo de la migración 110 (categoría y costos de la lista de insumos) por la API de administración, como
+// Control previo de la migración 111 (antes 110; renombrada por choque con oc_lineas_facturada) (categoría y costos de la lista de insumos) por la API de administración, como
 // ensayo-109.ts: estado previo, ensayo del archivo EXACTO dentro de BEGIN con una excepción a propósito al final
 // (aborta siempre) y verificación en una consulta nueva. Dentro del ensayo, como Carlos en Essentia: alta con
 // categoría, edición de categoría y captura de costo; los insumos existentes siguen cumpliendo el origen.
@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { leerEnvLocal } from '../zoho/cliente';
 
-const VERSION = '20261209000110';
+const VERSION = '20261209000111';
 const ARCHIVO = `supabase/migrations/${VERSION}_franquiciatarios_inventario_categorias_costos.sql`;
 const CARLOS = '63e994a6-5cbc-4605-b0d0-78bde4264890';
 const ESSENTIA = 514;
