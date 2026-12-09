@@ -54,7 +54,12 @@ import { armarPyl, fijosVigentes, metasDe } from '../../../lib/franquiciatarios/
 import type { PylMes } from '../../../lib/franquiciatarios/pyl-servidor';
 import { armarPedidos } from '../../../lib/franquiciatarios/pedidos';
 import { EntradasFranq, ExistenciasFranq } from '../../../components/franquiciatarios/existencias';
-import { armarExistencias, vigentesEntrada, type ConsumoPorDia } from '../../../lib/franquiciatarios/existencias';
+import {
+  armarExistencias,
+  pesablesDePedido,
+  vigentesEntrada,
+  type ConsumoPorDia,
+} from '../../../lib/franquiciatarios/existencias';
 import { CompraPorRecibir, CompraRecibida, SinSolicitud } from '../../../components/franquiciatarios/recepciones';
 import { CompraGestor, NuevaCompra } from '../../../components/franquiciatarios/compras';
 import { ProveedoresFranq } from '../../../components/franquiciatarios/proveedores';
@@ -1545,6 +1550,12 @@ function RecepcionesArnes() {
             pedidos={pedidos.filter((x) => x.recibible)}
             conMontos={false}
             cifras={false}
+            pesables={pesablesDePedido({
+              skus: pedidos.flatMap((x) => x.lineas.map((l) => l.sku)),
+              equivalencias: tienda.equivalencias,
+              insumos: tienda.insumos,
+              presentaciones: tienda.presentaciones,
+            })}
             vacio="No hay pedidos de la Comercializadora por recibir."
           />
           <ul className="space-y-3">

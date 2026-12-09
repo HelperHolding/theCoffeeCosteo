@@ -252,7 +252,9 @@ function Recepcion({
   const numeros = recibidos.map((x) => (x.trim() === '' ? NaN : Number(x)));
   // Peso real (migración 113): solo en renglones que se pesan y que llegaron; vacío = entra lo del pedido.
   const porLinea = pedido.lineas.map((l) => (l.sku ? (pesables[l.sku] ?? null) : null));
-  const pesados = pesos.map((p, i) => (porLinea[i] && numeros[i] > 0 ? leerPeso(p) : null));
+  const pesados = pesos.map((p, i) =>
+    porLinea[i] && numeros[i] > 0 ? leerPeso(p, numeros[i] * porLinea[i]!.porUnidad) : null,
+  );
   const invalidos =
     numeros.some((x) => !Number.isFinite(x) || x < 0) || pesados.some((p) => p !== null && Number.isNaN(p));
   const diferencias = useMemo(

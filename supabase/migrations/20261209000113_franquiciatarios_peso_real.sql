@@ -5,6 +5,9 @@
 -- - Lo que pesó en báscula: es lo que entra al inventario, para que el consumo de las recetas se reste de lo que de
 --   verdad hay. Es opcional: sin peso, entra lo recibido, como antes.
 -- La diferencia de peso no exige observación (es normal que varíe); queda registrada en la entrada.
+-- Candados en la base (no solo en la pantalla): el peso solo va en insumos que se cuentan en kg, gramos, litros o ml,
+-- y debe quedar entre la mitad y vez y media de lo recibido (un dedazo de mil veces, p. ej. «1,850» leído como 1.85,
+-- no entra al inventario).
 
 -- 1. Entradas: la cantidad es la real; cantidad_nominal guarda lo que decía el ticket o el pedido cuando pesó distinto.
 alter table public.franq_entradas
@@ -31,6 +34,32 @@ begin
   return v;
 end $$;
 revoke all on function public.franq_peso_de(jsonb) from public, anon, authenticated;
+
+-- Misma regla que medidaDe (lib/franquiciatarios/unidades.ts): kg y gramos se pesan; litros y ml se miden.
+create function public.franq_unidad_pesable(p_unidad text) returns boolean
+language sql immutable set search_path = public, pg_temp as $$
+  select lower(translate(btrim(coalesce(p_unidad, '')), 'ÁÉÍÓÚáéíóú', 'AEIOUaeiou'))
+    ~ '^(kg|kgs|kilo|kilos|kilogramo|kilogramos|g|gr|grs|gramo|gramos|l|lt|lts|litro|litros|ml|mililitro|mililitros)([^a-z]|$)'
+$$;
+revoke all on function public.franq_unidad_pesable(text) from public, anon, authenticated;
+
+-- Valida un peso contra el insumo y lo recibido (en la misma unidad). Error si no aplica o está fuera de rango.
+create function public.franq_peso_valido(p_insumo bigint, p_peso numeric, p_recibido numeric) returns void
+language plpgsql stable set search_path = public, pg_temp as $$
+begin
+  if p_peso is null then return; end if;
+  if p_insumo is null or coalesce(p_recibido, 0) <= 0 then
+    raise exception 'El peso en báscula solo va en lo que llegó y se cuenta en inventario.' using errcode = 'P0001';
+  end if;
+  if not exists (select 1 from public.franq_insumos where id = p_insumo and public.franq_unidad_pesable(unidad)) then
+    raise exception 'El peso en báscula solo va en lo que se cuenta en kg, gramos, litros o ml.' using errcode = 'P0001';
+  end if;
+  if p_peso < p_recibido * 0.5 or p_peso > p_recibido * 1.5 then
+    raise exception 'El peso en báscula está muy lejos de lo recibido (más de la mitad de diferencia): revisa el número.'
+      using errcode = 'P0001';
+  end if;
+end $$;
+revoke all on function public.franq_peso_valido(bigint, numeric, numeric) from public, anon, authenticated;
 
 -- 3. Recibir una compra: igual que en la 109, más el peso opcional por renglón ({linea, recibido, pesado?}).
 create or replace function public.franq_recibir_compra(p_company integer, p_compra bigint, p_recibido jsonb,
@@ -63,9 +92,7 @@ begin
       raise exception 'Escribe lo que llegó de cada renglón (0 si no llegó).' using errcode = 'P0001';
     end if;
     v_peso := public.franq_peso_de(v_el);
-    if v_peso is not null and (lin.insumo_id is null or v_rec = 0) then
-      raise exception 'El peso en báscula solo va en lo que llegó y se cuenta en inventario.' using errcode = 'P0001';
-    end if;
+    perform public.franq_peso_valido(lin.insumo_id, v_peso, v_rec);
     if v_rec <> lin.cantidad then v_dif := true; end if;
     v_filas := v_filas || jsonb_build_object('linea_id', lin.id, 'recibido', v_rec, 'pesado', v_peso);
   end loop;
@@ -110,11 +137,9 @@ begin
   select v_id, p_company, r.orden, r.insumo_id, r.descripcion, r.unidad, r.cantidad,
          case when q.o_rol = 'barista' then null else r.precio end
   from public.franq_compra_renglones(p_company, p_lineas, false) r;
-  if exists (select 1 from jsonb_array_elements(p_lineas) with ordinality x(e, n)
-             join public.franq_compra_lineas l on l.compra_id = v_id and l.orden = x.n
-             where public.franq_peso_de(x.e) is not null and l.insumo_id is null) then
-    raise exception 'El peso en báscula solo va en lo que se cuenta en inventario.' using errcode = 'P0001';
-  end if;
+  perform public.franq_peso_valido(l.insumo_id, public.franq_peso_de(x.e), l.cantidad)
+  from jsonb_array_elements(p_lineas) with ordinality x(e, n)
+  join public.franq_compra_lineas l on l.compra_id = v_id and l.orden = x.n;
   insert into public.franq_compra_recepciones (compra_id, company_id, completo, observacion, barista_id, nombre,
                                                registrado_por, sesion, dispositivo)
   values (v_id, p_company, true, 'Llegó sin solicitud', q.o_barista, q.o_nombre, auth.uid(),
@@ -204,6 +229,11 @@ begin
       raise exception 'Cada entrada lleva un insumo de la lista y una cantidad mayor que 0.' using errcode = 'P0001';
     end if;
   end loop;
+  for e in select * from jsonb_array_elements(v_ent) loop
+    if jsonb_typeof(e->'nominal') = 'number' then
+      perform public.franq_peso_valido((e->>'insumo')::bigint, (e->>'cantidad')::numeric, (e->>'nominal')::numeric);
+    end if;
+  end loop;
   if jsonb_array_length(v_dif) > 0 and char_length(coalesce(v_obs, '')) < 3 then
     raise exception 'Explica qué pasó con lo que llegó distinto.' using errcode = 'P0001';
   end if;
@@ -223,6 +253,79 @@ begin
          'pedido', v_id, left(x->>'sku', 60), q.o_nombre, q.o_barista, auth.uid(), auth.jwt()->>'session_id',
          left(p_dispositivo, 300)
   from jsonb_array_elements(v_ent) x;
+  return v_id;
+end $$;
+
+-- 7. Corregir o anular una entrada (igual que en la 109): la de un renglón pesado conserva lo que decía el ticket o
+--    el pedido, para que el historial siga mostrando la diferencia de peso.
+create or replace function public.franq_registrar_entrada(p_company integer, p_insumo bigint, p_cantidad numeric,
+                                                          p_proveedor text, p_nota text, p_barista bigint,
+                                                          p_dispositivo text, p_corrige bigint, p_anular boolean,
+                                                          p_motivo_correccion text)
+returns bigint
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare q record; v_dia date := public.franq_dia_operacion(now()); v_id bigint; o record;
+  v_gestor boolean := public.franq_es_gestor(p_company);
+  v_motivo_corr text := nullif(btrim(coalesce(p_motivo_correccion, '')), '');
+  v_prov text := nullif(btrim(coalesce(p_proveedor, '')), '');
+  v_ligada boolean := false;
+begin
+  select * into q from public.franq_quien(p_company, p_barista);
+  if p_corrige is not null then
+    select * into o from public.franq_entradas e where e.id = p_corrige and e.company_id = p_company and not e.anulada
+      and not exists (select 1 from public.franq_entradas x where x.corrige_id = e.id);
+    if o.id is null then
+      raise exception 'Ese registro ya no está vigente.' using errcode = 'P0001';
+    end if;
+    v_ligada := o.origen in ('pedido', 'compra');
+    if (o.dia <> v_dia or v_ligada) and not v_gestor then
+      raise exception 'Solo la gerencia corrige entradas de otro día, de un pedido o de una compra.'
+        using errcode = '42501';
+    end if;
+    if (o.dia <> v_dia or v_ligada) and v_motivo_corr is null then
+      raise exception 'Escribe el motivo de la corrección.' using errcode = 'P0001';
+    end if;
+    v_dia := o.dia;
+  end if;
+  if coalesce(p_anular, false) then
+    if p_corrige is null then raise exception 'Indica qué registro se anula.' using errcode = 'P0001'; end if;
+    insert into public.franq_entradas (company_id, dia, insumo_id, cantidad, cantidad_nominal, origen, recepcion_id,
+                                       compra_recepcion_id, sku, proveedor, nota, anulada, corrige_id,
+                                       motivo_correccion, barista_id, nombre, registrado_por, sesion, dispositivo)
+    values (p_company, v_dia, o.insumo_id, o.cantidad, o.cantidad_nominal, o.origen, o.recepcion_id,
+            o.compra_recepcion_id, o.sku,
+            o.proveedor, o.nota, true, p_corrige, v_motivo_corr, q.o_barista, q.o_nombre, auth.uid(),
+            auth.jwt()->>'session_id', left(p_dispositivo, 300))
+    returning id into v_id;
+    return v_id;
+  end if;
+  if not exists (select 1 from public.franq_insumos where id = p_insumo and company_id = p_company and activo) then
+    raise exception 'Ese insumo no está en la lista de esta sucursal.' using errcode = 'P0001';
+  end if;
+  if p_cantidad is null or p_cantidad <= 0 or p_cantidad > 100000 then
+    raise exception 'La cantidad va de más de 0 en adelante.' using errcode = 'P0001';
+  end if;
+  if v_ligada then
+    insert into public.franq_entradas (company_id, dia, insumo_id, cantidad, cantidad_nominal, origen, recepcion_id,
+                                       compra_recepcion_id, sku, proveedor, nota, corrige_id, motivo_correccion,
+                                       barista_id, nombre, registrado_por, sesion, dispositivo)
+    values (p_company, v_dia, p_insumo, p_cantidad,
+            case when o.cantidad_nominal is not null and o.cantidad_nominal <> p_cantidad then o.cantidad_nominal end,
+            o.origen, o.recepcion_id, o.compra_recepcion_id, o.sku, null,
+            nullif(btrim(coalesce(p_nota, '')), ''), p_corrige, v_motivo_corr, q.o_barista, q.o_nombre, auth.uid(),
+            auth.jwt()->>'session_id', left(p_dispositivo, 300))
+    returning id into v_id;
+    return v_id;
+  end if;
+  if char_length(coalesce(v_prov, '')) < 2 then
+    raise exception 'Escribe de qué proveedor llegó.' using errcode = 'P0001';
+  end if;
+  insert into public.franq_entradas (company_id, dia, insumo_id, cantidad, origen, proveedor, nota, corrige_id,
+                                     motivo_correccion, barista_id, nombre, registrado_por, sesion, dispositivo)
+  values (p_company, v_dia, p_insumo, p_cantidad, 'proveedor', left(v_prov, 120),
+          nullif(btrim(coalesce(p_nota, '')), ''), p_corrige, v_motivo_corr, q.o_barista, q.o_nombre, auth.uid(),
+          auth.jwt()->>'session_id', left(p_dispositivo, 300))
+  returning id into v_id;
   return v_id;
 end $$;
 

@@ -100,6 +100,15 @@ describe('captura y textos', () => {
     expect(leerPeso(' 1,85 ')).toBe(1.85);
     expect(leerPeso('0')).toBeNaN();
     expect(leerPeso('abc')).toBeNaN();
+    // Coma de miles (es-MX): «1,850» son 1,850, no 1.85.
+    expect(leerPeso('1,850')).toBe(1850);
+    expect(leerPeso('12,500.5')).toBe(12500.5);
+    expect(leerPeso('1.2.3')).toBeNaN();
+    // Contra la referencia: de la mitad a vez y media.
+    expect(leerPeso('1,85', 2)).toBe(1.85);
+    expect(leerPeso('1,850', 2000)).toBe(1850);
+    expect(leerPeso('1,85', 2000)).toBeNaN(); // mil veces menos: dedazo
+    expect(leerPeso('0.9', 2)).toBeNaN();
   });
 
   it('textoPeso: diferencia contra lo del ticket o el pedido', () => {
@@ -107,6 +116,7 @@ describe('captura y textos', () => {
     expect(textoPeso(1.1, 1, 'litros')).toBe('midió 1.1 de 1 litros (+10 %)');
     expect(textoPeso(2, 2, 'kg')).toBeNull();
     expect(textoPeso(null, 2, 'kg')).toBeNull();
+    expect(textoPeso(4999, 5000, 'gr')).toBe('pesó 4,999 de 5,000 gr'); // sin «−0 %»
   });
 
   it('Recepciones lee el peso de cada renglón sin precios', () => {

@@ -272,6 +272,7 @@ export async function verComo(rol: string): Promise<Resultado> {
 export async function recibirPedido(d: {
   pedido: string;
   recibidos: number[];
+  pesados?: (number | null)[];
   observacion?: string | null;
 }): Promise<Resultado> {
   await espera();
@@ -301,7 +302,12 @@ export async function recibirPedido(d: {
   });
   const recepcion = id;
   const { entradas } = entradasDePedido({
-    lineas: p.lineas.map((l, i) => ({ nombre: l.nombre, sku: l.sku, recibido: d.recibidos[i] })),
+    lineas: p.lineas.map((l, i) => ({
+      nombre: l.nombre,
+      sku: l.sku,
+      recibido: d.recibidos[i],
+      pesado: d.pesados?.[i] ?? null,
+    })),
     equivalencias: tienda.equivalencias,
     insumos: tienda.insumos,
     presentaciones: tienda.presentaciones,
@@ -313,6 +319,7 @@ export async function recibirPedido(d: {
       dia: tienda.dia,
       insumo_id: e.insumo,
       cantidad: e.cantidad,
+      cantidad_nominal: e.nominal ?? null,
       origen: 'pedido',
       recepcion_id: recepcion,
       sku: e.sku,

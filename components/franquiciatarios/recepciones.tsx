@@ -66,7 +66,7 @@ export function CompraPorRecibir({ companyId, compra }: { companyId: number; com
   const nums = rec.map((x) => Number(x.replace(',', '.')));
   // Lo que se pesa: renglones de la lista en kg, gramos, litros o ml. Vacío = no se pesó (entra lo recibido).
   const medidas = compra.lineas.map((l) => (l.insumoId !== null ? medidaDe(l.unidad) : null));
-  const pesados = pesos.map((p, i) => (medidas[i] && nums[i] > 0 ? leerPeso(p) : null));
+  const pesados = pesos.map((p, i) => (medidas[i] && nums[i] > 0 ? leerPeso(p, nums[i]) : null));
   const validos =
     nums.every((n) => Number.isFinite(n) && n >= 0) && pesados.every((p) => p === null || !Number.isNaN(p));
   const dif = compra.lineas.some((l, i) => nums[i] !== l.cantidad);
@@ -279,7 +279,8 @@ export function SinSolicitud({
     const ins = lista.get(f.insumo);
     return ins ? medidaDe(ins.unidad) : null;
   };
-  const pesoFila = (f: Renglon) => (medidaFila(f) ? leerPeso(f.pesado) : null);
+  const pesoFila = (f: Renglon) =>
+    medidaFila(f) ? leerPeso(f.pesado, Number(f.cantidad.replace(',', '.')) || null) : null;
   const listo =
     !!proveedor &&
     filas.every(
@@ -358,7 +359,7 @@ export function SinSolicitud({
                   aria-label="Qué llegó"
                   className={campo}
                   value={f.insumo}
-                  onChange={(e) => cambia({ insumo: e.target.value })}
+                  onChange={(e) => cambia({ insumo: e.target.value, pesado: '' })}
                 >
                   <option value="">Otro (escribir)</option>
                   {activos.map((x) => (

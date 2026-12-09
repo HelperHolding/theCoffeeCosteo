@@ -11,6 +11,7 @@ let tienda: string;
 let ana: number;
 let jitomate: number;
 let leche: number;
+let pan: number;
 let prov: number;
 const E = 514;
 const P1 = '04598135-cfcd-428c-96f8-4f9e8627bab4';
@@ -72,6 +73,10 @@ beforeAll(async () => {
   );
   leche = Number(
     (await uno(gerente, `select public.franq_insumo_guardar($1,null,'Leche entera','litros',2,true) id`, [E]))
+      .id,
+  );
+  pan = Number(
+    (await uno(gerente, `select public.franq_insumo_guardar($1,null,'Croissant','piezas',3,true) id`, [E]))
       .id,
   );
   prov = Number(
@@ -189,7 +194,88 @@ describe('migración 113 · peso real en entrada directa', () => {
         JSON.stringify([{ descripcion: 'Hielo', unidad: 'bolsa', cantidad: 2, pesado: 9 }]),
         ana,
       ]),
-    ).rejects.toThrow(/solo va en lo que se cuenta/);
+    ).rejects.toThrow(/solo va en lo que llegó y se cuenta/);
+  });
+});
+
+describe('migración 113 · candados de la base', () => {
+  it('el peso solo va en insumos en kg, gramos, litros o ml', async () => {
+    const compra = await crear([{ insumo: pan, cantidad: 12, precio: 18 }]);
+    const [l] = await lineasDe(compra);
+    await expect(recibir(compra, [{ linea: l, recibido: 12, pesado: 12.5 }])).rejects.toThrow(
+      /kg, gramos, litros o ml/,
+    );
+    await expect(
+      uno(tienda, 'select public.franq_entrada_directa($1,$2,$3::jsonb,null,$4,null) id', [
+        E,
+        prov,
+        JSON.stringify([{ insumo: pan, cantidad: 10, pesado: 11 }]),
+        ana,
+      ]),
+    ).rejects.toThrow(/kg, gramos, litros o ml/);
+  });
+
+  it('un peso de mil veces (coma de miles mal leída) o de la mitad o menos no entra', async () => {
+    const compra = await crear([{ insumo: jitomate, cantidad: 2, precio: 30 }]);
+    const [l] = await lineasDe(compra);
+    for (const pesado of [0.002, 0.99, 3.01, 2000])
+      await expect(recibir(compra, [{ linea: l, recibido: 2, pesado }])).rejects.toThrow(/muy lejos/);
+    await recibir(compra, [{ linea: l, recibido: 2, pesado: 1 }]); // la mitad exacta sí entra
+    expect(await ultimaEntrada(jitomate)).toEqual({ c: 1, n: 2, origen: 'compra' });
+  });
+
+  it('pedido: el nominal solo en insumos que se pesan y en rango', async () => {
+    const llamar = (pedido: string, entradas: unknown[]) =>
+      uno(tienda, 'select public.franq_recibir($1,$2,$3,$4::jsonb,null,$5,null,$6::jsonb) id', [
+        E,
+        pedido,
+        'CMS9',
+        '[]',
+        ana,
+        JSON.stringify(entradas),
+      ]);
+    await expect(
+      llamar('2b4f6a1e-3c5d-4e7f-8a9b-0c1d2e3f4a5b', [{ insumo: pan, cantidad: 5, nominal: 500 }]),
+    ).rejects.toThrow(/kg, gramos, litros o ml/);
+    await expect(
+      llamar('2b4f6a1e-3c5d-4e7f-8a9b-0c1d2e3f4a5b', [{ insumo: jitomate, cantidad: 0.005, nominal: 5 }]),
+    ).rejects.toThrow(/muy lejos/);
+  });
+
+  it('corregir o anular una entrada pesada conserva lo que decía el ticket', async () => {
+    const compra = await crear([{ insumo: jitomate, cantidad: 2, precio: 30 }]);
+    const [l] = await lineasDe(compra);
+    await recibir(compra, [{ linea: l, recibido: 2, pesado: 1.8 }]);
+    const [e] = await filas(
+      gerente,
+      `select id from franq_entradas where company_id = $1 and insumo_id = $2 order by id desc limit 1`,
+      [E, jitomate],
+    );
+    await uno(gerente, 'select public.franq_registrar_entrada($1,$2,1.75,null,null,null,null,$3,false,$4)', [
+      E,
+      jitomate,
+      e.id,
+      'Se volvió a pesar',
+    ]);
+    expect(await ultimaEntrada(jitomate)).toEqual({ c: 1.75, n: 2, origen: 'compra' });
+    const [c] = await filas(
+      gerente,
+      `select id from franq_entradas where company_id = $1 and insumo_id = $2 order by id desc limit 1`,
+      [E, jitomate],
+    );
+    await uno(gerente, 'select public.franq_registrar_entrada($1,$2,null,null,null,null,null,$3,true,$4)', [
+      E,
+      jitomate,
+      c.id,
+      'Prueba',
+    ]);
+    const anulada = (
+      await db.query<F>(
+        'select anulada, cantidad_nominal::float8 n from franq_entradas where corrige_id = $1',
+        [c.id],
+      )
+    ).rows[0];
+    expect(anulada).toEqual({ anulada: true, n: 2 });
   });
 });
 

@@ -18,6 +18,7 @@ import {
 import type { FranqInsumo } from '@/lib/franquiciatarios/tipos';
 import { Franja, type Tono } from './colores';
 import { hora } from './formato';
+import { textoPeso } from './peso';
 
 const SIN_RED = 'No se guardó: no hay conexión. Lo capturado sigue aquí; reintenta cuando vuelva la red.';
 const campo =
@@ -415,6 +416,11 @@ function Renglon({ companyId, l, recibida }: { companyId: number; l: LineaCompra
           )}
         >
           {cantidad(l.recibido ?? 0)}
+          {textoPeso(l.pesado, l.recibido, l.unidad) && (
+            <span className="block text-xs font-normal text-warn first-letter:uppercase">
+              {textoPeso(l.pesado, l.recibido, l.unidad)}
+            </span>
+          )}
         </td>
       )}
       <td className="py-2 pl-3 text-right">
