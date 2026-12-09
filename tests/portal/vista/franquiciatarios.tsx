@@ -55,6 +55,10 @@ import type { PylMes } from '../../../lib/franquiciatarios/pyl-servidor';
 import { armarPedidos } from '../../../lib/franquiciatarios/pedidos';
 import { EntradasFranq, ExistenciasFranq } from '../../../components/franquiciatarios/existencias';
 import { armarExistencias, vigentesEntrada, type ConsumoPorDia } from '../../../lib/franquiciatarios/existencias';
+import { CompraPorRecibir, CompraRecibida, SinSolicitud } from '../../../components/franquiciatarios/recepciones';
+import { CompraGestor, NuevaCompra } from '../../../components/franquiciatarios/compras';
+import { ProveedoresFranq } from '../../../components/franquiciatarios/proveedores';
+import { armarComprasGestor } from '../../../lib/franquiciatarios/compras';
 
 /**
  * Franquiciatarios con DATOS SINTÉTICOS (sin Auth ni base): las acciones corren contra un estado en memoria con las
@@ -835,6 +839,12 @@ export function VistaFranquiciatarios() {
           rappi
           dias={Array.from({ length: 7 }, (_, i) => sumarDias(hoyVentas, -i))}
         />
+      ) : vista === 'recepciones' ? (
+        <RecepcionesArnes />
+      ) : vista === 'compras' ? (
+        <ComprasArnes />
+      ) : vista === 'proveedores' ? (
+        <ProveedoresFranq companyId={514} proveedores={tienda.proveedores} />
       ) : vista === 'pedidos' ? (
         <PedidosFranq
           companyId={514}
@@ -1370,3 +1380,181 @@ if (GRABAR)
       }),
     ),
   ).observe(document.body, { childList: true });
+
+// ── Recepciones, Compras y Proveedores (migración 109) con datos sintéticos ─────────────────────────────────────
+function sembrar109() {
+  if (estado === 'vacio') return;
+  const prov = (id: number, nombre: string, contacto: string | null, telefono: string | null) =>
+    tienda.proveedores.push({
+      id,
+      company_id: 514,
+      nombre,
+      contacto,
+      telefono,
+      correo: null,
+      notas: null,
+      activo: true,
+      creado_por: 'g',
+      creado_en: '2026-12-01T15:00:00Z',
+      actualizado_por: null,
+      actualizado_en: null,
+    });
+  prov(8001, 'Panadería Sol', 'Don Memo', '33 1234 5678');
+  prov(8002, 'Lácteos del Norte', 'Ruth', '33 8765 4321');
+  prov(8003, 'Hielo Polar', null, null);
+  const leche = tienda.insumos.find((i) => /leche entera/i.test(i.nombre)) ?? tienda.insumos[0];
+  const croissant = tienda.insumos.find((i) => /croissant/i.test(i.nombre)) ?? tienda.insumos[1];
+  const compra = (id: number, proveedor: number, dias: number, sin = false) =>
+    tienda.compras.push({
+      id,
+      company_id: 514,
+      proveedor_id: proveedor,
+      sin_solicitud: sin,
+      fecha_esperada: sin ? null : sumarDias(tienda.dia, 1),
+      nota: sin ? null : 'Dejar en bodega',
+      barista_id: sin ? 1 : null,
+      nombre: sin ? 'Ana López' : tienda.perfil,
+      registrado_por: 'g',
+      registrado_en: `${sumarDias(tienda.dia, -dias)}T15:00:00Z`,
+    });
+  const linea = (id: number, compraId: number, orden: number, ins: (typeof tienda.insumos)[number] | null, cant: number, precio: number | null, desc?: string, unidad?: string) =>
+    tienda.compraLineas.push({
+      id,
+      compra_id: compraId,
+      company_id: 514,
+      orden,
+      insumo_id: ins?.id ?? null,
+      descripcion: ins?.nombre ?? desc!,
+      unidad: ins?.unidad ?? unidad!,
+      cantidad: cant,
+      precio,
+    });
+  // Por recibir.
+  compra(8101, 8002, 0);
+  linea(8111, 8101, 1, leche, 12, 26.5);
+  linea(8112, 8101, 2, null, 2, 80, 'Crema para batir', 'litro');
+  // Recibida con diferencias.
+  compra(8102, 8001, 2);
+  linea(8121, 8102, 1, croissant, 30, 18);
+  linea(8122, 8102, 2, null, 2, 45, 'Bolsas kraft', 'paquete');
+  tienda.compraRecepciones.push({
+    id: 8201,
+    compra_id: 8102,
+    company_id: 514,
+    completo: false,
+    observacion: 'Llegaron 26 croissants',
+    barista_id: 1,
+    nombre: 'Ana López',
+    registrado_por: 'cuenta',
+    registrado_en: `${sumarDias(tienda.dia, -1)}T14:10:00Z`,
+  });
+  tienda.compraRecibido.push(
+    { recepcion_id: 8201, linea_id: 8121, company_id: 514, recibido: 26 },
+    { recepcion_id: 8201, linea_id: 8122, company_id: 514, recibido: 2 },
+  );
+  // Entrada directa sin precio (la gerencia lo completa).
+  compra(8103, 8003, 0, true);
+  linea(8131, 8103, 1, null, 4, null, 'Hielo', 'bolsa 5 kg');
+  tienda.compraRecepciones.push({
+    id: 8202,
+    compra_id: 8103,
+    company_id: 514,
+    completo: true,
+    observacion: 'Llegó sin solicitud',
+    barista_id: 1,
+    nombre: 'Ana López',
+    registrado_por: 'cuenta',
+    registrado_en: `${tienda.dia}T13:05:00Z`,
+  });
+  tienda.compraRecibido.push({ recepcion_id: 8202, linea_id: 8131, company_id: 514, recibido: 4 });
+}
+sembrar109();
+
+const comprasArnes = () =>
+  armarComprasGestor({
+    compras: tienda.compras,
+    lineas: tienda.compraLineas,
+    precios: tienda.compraPrecios,
+    cancelaciones: tienda.compraCancelaciones,
+    recepciones: tienda.compraRecepciones,
+    recibido: tienda.compraRecibido,
+    proveedores: tienda.proveedores,
+  });
+/** Lo que ve Recepciones: lo mismo, sin precios ni canceladas (como franq_compras_recepcion). */
+const comprasRecepcionArnes = () =>
+  comprasArnes()
+    .filter((c) => c.estado !== 'cancelada')
+    .map((c) => ({ ...c, lineas: c.lineas.map(({ precio: _p, ...l }) => l), totalPedido: undefined, totalRecibido: undefined }));
+
+function RecepcionesArnes() {
+  const gestor = tienda.rol !== 'barista';
+  const pedidos = armarPedidos(tienda.pedidos, tienda.recepciones, { conMontos: false });
+  const compras = comprasRecepcionArnes();
+  const sub = p.get('sub') ?? 'por-recibir';
+  return (
+    <div className="space-y-6">
+      <p className="text-xs text-ink-2">Arnés: &sub=por-recibir | sin-solicitud | recibido (en el portal son pestañas).</p>
+      {sub === 'sin-solicitud' ? (
+        <SinSolicitud
+          companyId={514}
+          proveedores={tienda.proveedores.filter((x) => x.activo).map((x) => ({ id: x.id, nombre: x.nombre }))}
+          insumos={tienda.insumos}
+          gestor={gestor}
+        />
+      ) : sub === 'recibido' ? (
+        <>
+          <PedidosFranq
+            companyId={514}
+            pedidos={pedidos.filter((x) => x.recepcion)}
+            conMontos={false}
+            recibir={false}
+            cifras={false}
+            vacio="Sin pedidos recibidos."
+          />
+          <ul className="grid gap-3 md:grid-cols-2">
+            {compras
+              .filter((c) => c.recepcion)
+              .map((c) => (
+                <CompraRecibida key={c.id} compra={c} />
+              ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <PedidosFranq
+            companyId={514}
+            pedidos={pedidos.filter((x) => x.recibible)}
+            conMontos={false}
+            cifras={false}
+            vacio="No hay pedidos de la Comercializadora por recibir."
+          />
+          <ul className="space-y-3">
+            {compras
+              .filter((c) => !c.recepcion)
+              .map((c) => (
+                <CompraPorRecibir key={c.id} companyId={514} compra={c} />
+              ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ComprasArnes() {
+  const compras = comprasArnes();
+  return (
+    <div className="space-y-5">
+      <NuevaCompra
+        companyId={514}
+        proveedores={tienda.proveedores.filter((x) => x.activo).map((x) => ({ id: x.id, nombre: x.nombre }))}
+        insumos={tienda.insumos}
+      />
+      <ul className="space-y-3">
+        {compras.map((c) => (
+          <CompraGestor key={c.id} companyId={514} compra={c} />
+        ))}
+      </ul>
+    </div>
+  );
+}

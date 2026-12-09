@@ -32,29 +32,38 @@ export function PedidosFranq({
   companyId,
   pedidos,
   conMontos,
+  recibir = true,
+  cifras = true,
+  vacio = 'No hay pedidos en los últimos 120 días.',
 }: {
   companyId: number;
   pedidos: PedidoFranq[];
   conMontos: boolean;
+  /** false: solo registro (Compras); la recepción se captura en Recepciones. */
+  recibir?: boolean;
+  cifras?: boolean;
+  vacio?: string;
 }) {
   const porRecibir = pedidos.filter((p) => p.recibible).length;
   const conDif = pedidos.filter((p) => p.recepcion && !p.recepcion.completo).length;
   const enCamino = pedidos.filter((p) => p.estado === 'enviado').length;
   return (
     <div className="space-y-5">
-      <dl className="grid grid-cols-3 gap-3">
-        <Cifra titulo="Por recibir" valor={porRecibir} tono={porRecibir ? 'text-warn' : undefined} />
-        <Cifra titulo="En camino" valor={enCamino} />
-        <Cifra titulo="Con diferencias" valor={conDif} tono={conDif ? 'text-bad' : undefined} />
-      </dl>
+      {cifras && (
+        <dl className="grid grid-cols-3 gap-3">
+          <Cifra titulo="Por recibir" valor={porRecibir} tono={porRecibir ? 'text-warn' : undefined} />
+          <Cifra titulo="En camino" valor={enCamino} />
+          <Cifra titulo="Con diferencias" valor={conDif} tono={conDif ? 'text-bad' : undefined} />
+        </dl>
+      )}
       {pedidos.length === 0 ? (
         <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-ink-2 shadow-card">
-          No hay pedidos en los últimos 120 días.
+          {vacio}
         </p>
       ) : (
         <ul className="space-y-3">
           {pedidos.map((p) => (
-            <Pedido key={p.id} companyId={companyId} pedido={p} conMontos={conMontos} />
+            <Pedido key={p.id} companyId={companyId} pedido={p} conMontos={conMontos} recibir={recibir} />
           ))}
         </ul>
       )}
@@ -75,12 +84,14 @@ function Pedido({
   companyId,
   pedido,
   conMontos,
+  recibir,
 }: {
   companyId: number;
   pedido: PedidoFranq;
   conMontos: boolean;
+  recibir: boolean;
 }) {
-  const [abierto, setAbierto] = useState(pedido.recibible);
+  const [abierto, setAbierto] = useState(pedido.recibible && recibir);
   const [recibiendo, setRecibiendo] = useState(false);
   const r = pedido.recepcion;
   const cancelado = pedido.estado.startsWith('cancela');
@@ -186,7 +197,7 @@ function Pedido({
           </table>
         )}
       </details>
-      {pedido.recibible && !recibiendo && (
+      {recibir && pedido.recibible && !recibiendo && (
         <Button
           size="lg"
           className="mt-3 w-full sm:w-auto"

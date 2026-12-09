@@ -2,6 +2,13 @@
 // migraciones 75 y 79 (observación en «No», dato en el «Sí» si el punto lo pide, rondas = renglón propio, firma con los
 // puntos únicos respondidos, recibe ≠ entrega, visto bueno solo gestores, firmada = solo gestores con motivo).
 import type {
+  FranqCompra,
+  FranqCompraCancelacion,
+  FranqCompraLinea,
+  FranqCompraPrecio,
+  FranqCompraRecepcion,
+  FranqCompraRecibido,
+  FranqProveedor,
   FranqBarista,
   FranqFirma,
   FranqArqueo,
@@ -58,6 +65,13 @@ export const tienda = {
   tolerancias: [] as FranqMermaTolerancia[],
   cierres: [] as FranqMermasCierre[],
   entradas: [] as FranqEntrada[],
+  proveedores: [] as FranqProveedor[],
+  compras: [] as FranqCompra[],
+  compraLineas: [] as FranqCompraLinea[],
+  compraPrecios: [] as FranqCompraPrecio[],
+  compraCancelaciones: [] as FranqCompraCancelacion[],
+  compraRecepciones: [] as FranqCompraRecepcion[],
+  compraRecibido: [] as FranqCompraRecibido[],
   /** Equivalencia SKU → insumo (OV sugerida) y presentaciones; las arma el arnés. */
   equivalencias: [] as EquivalenciaSku[],
   presentaciones: new Map<string, number>(),
@@ -261,8 +275,7 @@ export async function recibirPedido(d: {
   observacion?: string | null;
 }): Promise<Resultado> {
   await espera();
-  if (tienda.rol === 'barista')
-    return { error: 'Solo el gerente o el franquiciatario registran recepciones.' };
+  // Migración 109: cualquier rol recibe (la cuenta de baristas con su nombre declarado).
   const q = quien();
   if (typeof q === 'string') return { error: q };
   const p = armarPedidos(
@@ -801,3 +814,248 @@ export function restaurarEstado(): boolean {
 
 /** Guarda la siembra inicial para que la siguiente pantalla la encuentre. */
 export const sembrado = () => guardarEstado();
+
+// ── Proveedores, compras y recepciones de compras (reglas de la migración 109) ───────────────────────────────────
+const SOLO_COMPRAS = 'Solo el gerente o el franquiciatario hacen compras y administran proveedores.';
+const esGestor = () => tienda.rol !== 'barista';
+type Renglon109 = {
+  insumo?: number | null;
+  descripcion?: string | null;
+  unidad?: string | null;
+  cantidad: number;
+  precio?: number | null;
+};
+const renglones109 = (xs: Renglon109[], conPrecio: boolean) => {
+  if (!xs.length) return 'La compra lleva de 1 a 100 renglones.';
+  const out: Omit<FranqCompraLinea, 'id' | 'compra_id' | 'company_id'>[] = [];
+  for (const [i, x] of xs.entries()) {
+    if (!(Number(x.cantidad) > 0)) return 'Las cantidades van de más de 0 en adelante.';
+    const ins = x.insumo ? tienda.insumos.find((y) => y.id === x.insumo && y.activo) : undefined;
+    if (x.insumo && !ins) return 'Un renglón trae un insumo que no está en la lista de esta sucursal.';
+    const descripcion = ins ? ins.nombre : (x.descripcion ?? '').trim();
+    const unidad = ins ? ins.unidad : (x.unidad ?? '').trim();
+    if (descripcion.length < 2 || !unidad) return 'Cada renglón lleva qué es y en qué unidad.';
+    const precio = x.precio === null || x.precio === undefined ? null : Number(x.precio);
+    if (conPrecio && (precio === null || !(precio >= 0))) return 'Cada renglón lleva su precio unitario.';
+    out.push({ orden: i + 1, insumo_id: ins?.id ?? null, descripcion, unidad, cantidad: Number(x.cantidad), precio });
+  }
+  return out;
+};
+const entradasCompra = (compraId: number, recepcionId: number, q: { barista_id: number | null; nombre: string }) => {
+  for (const l of tienda.compraLineas.filter((x) => x.compra_id === compraId && x.insumo_id !== null)) {
+    const r = tienda.compraRecibido.find((x) => x.recepcion_id === recepcionId && x.linea_id === l.id);
+    if (!r || r.recibido <= 0) continue;
+    tienda.entradas.push({
+      ...base(q),
+      id: ++id,
+      dia: tienda.dia,
+      insumo_id: l.insumo_id!,
+      cantidad: r.recibido,
+      origen: 'compra',
+      recepcion_id: null,
+      compra_recepcion_id: recepcionId,
+      sku: null,
+      proveedor: null,
+      nota: null,
+      anulada: false,
+      corrige_id: null,
+      motivo_correccion: null,
+    });
+  }
+};
+
+export async function guardarProveedor(d: {
+  id: number | null;
+  nombre: string;
+  contacto?: string | null;
+  telefono?: string | null;
+  correo?: string | null;
+  notas?: string | null;
+  activo: boolean;
+}): Promise<Resultado> {
+  await espera();
+  if (!esGestor()) return { error: SOLO_COMPRAS };
+  const nombre = d.nombre.trim().replace(/\s+/g, ' ');
+  if (nombre.length < 2) return { error: 'Escribe el nombre del proveedor.' };
+  if (
+    d.activo &&
+    tienda.proveedores.some((p) => p.activo && p.id !== d.id && p.nombre.toLowerCase() === nombre.toLowerCase())
+  )
+    return { error: 'Ya hay un proveedor activo con ese nombre.' };
+  const datos = {
+    nombre,
+    contacto: d.contacto?.trim() || null,
+    telefono: d.telefono?.trim() || null,
+    correo: d.correo?.trim() || null,
+    notas: d.notas?.trim() || null,
+    activo: d.activo,
+  };
+  if (d.id === null)
+    tienda.proveedores.push({
+      id: ++id,
+      company_id: 514,
+      ...datos,
+      creado_por: 'g',
+      creado_en: ahora(),
+      actualizado_por: null,
+      actualizado_en: null,
+    });
+  else Object.assign(tienda.proveedores.find((p) => p.id === d.id)!, datos);
+  avisar();
+  return { ok: true };
+}
+
+export async function crearCompra(d: {
+  proveedor: number;
+  fechaEsperada?: string | null;
+  nota?: string | null;
+  lineas: Renglon109[];
+}): Promise<Resultado> {
+  await espera();
+  if (!esGestor()) return { error: SOLO_COMPRAS };
+  if (!tienda.proveedores.some((p) => p.id === d.proveedor && p.activo))
+    return { error: 'Elige un proveedor activo de esta sucursal.' };
+  const r = renglones109(d.lineas, true);
+  if (typeof r === 'string') return { error: r };
+  const c = {
+    id: ++id,
+    company_id: 514,
+    proveedor_id: d.proveedor,
+    sin_solicitud: false,
+    fecha_esperada: d.fechaEsperada || null,
+    nota: d.nota?.trim() || null,
+    barista_id: null,
+    nombre: tienda.perfil,
+    registrado_por: 'g',
+    registrado_en: ahora(),
+  };
+  tienda.compras.push(c);
+  for (const l of r) tienda.compraLineas.push({ ...l, id: ++id, compra_id: c.id, company_id: 514 });
+  avisar();
+  return { ok: true };
+}
+
+export async function cancelarCompra(_c: number, compra: number, motivo: string): Promise<Resultado> {
+  await espera();
+  if (!esGestor()) return { error: SOLO_COMPRAS };
+  if (tienda.compraRecepciones.some((r) => r.compra_id === compra))
+    return { error: 'Esa compra ya se recibió; no se cancela.' };
+  if (motivo.trim().length < 3) return { error: 'Escribe el motivo de la cancelación.' };
+  if (!tienda.compraCancelaciones.some((k) => k.compra_id === compra))
+    tienda.compraCancelaciones.push({
+      compra_id: compra,
+      company_id: 514,
+      motivo: motivo.trim(),
+      nombre: tienda.perfil,
+      registrado_por: 'g',
+      registrado_en: ahora(),
+    });
+  avisar();
+  return { ok: true };
+}
+
+export async function precioCompra(_c: number, linea: number, precio: number): Promise<Resultado> {
+  await espera();
+  if (!esGestor()) return { error: SOLO_COMPRAS };
+  if (!(precio >= 0)) return { error: 'Escribe un precio válido.' };
+  tienda.compraPrecios.push({
+    id: ++id,
+    linea_id: linea,
+    company_id: 514,
+    precio,
+    nombre: tienda.perfil,
+    registrado_por: 'g',
+    registrado_en: ahora(),
+  });
+  avisar();
+  return { ok: true };
+}
+
+export async function recibirCompra(d: {
+  compra: number;
+  recibido: { linea: number; recibido: number }[];
+  observacion?: string | null;
+}): Promise<Resultado> {
+  await espera();
+  const q = quien();
+  if (typeof q === 'string') return { error: q };
+  if (tienda.compraCancelaciones.some((k) => k.compra_id === d.compra)) return { error: 'Esa compra se canceló.' };
+  if (tienda.compraRecepciones.some((r) => r.compra_id === d.compra))
+    return { error: 'Esta compra ya tiene su recepción registrada.' };
+  const lineas = tienda.compraLineas.filter((l) => l.compra_id === d.compra);
+  const rec = lineas.map((l) => d.recibido.find((x) => x.linea === l.id)?.recibido);
+  if (rec.some((x) => x === undefined || !(x >= 0)))
+    return { error: 'Escribe lo que llegó de cada renglón (0 si no llegó).' };
+  const dif = lineas.some((l, i) => rec[i] !== l.cantidad);
+  if (dif && (d.observacion ?? '').trim().length < 3) return { error: 'Explica qué pasó con lo que llegó distinto.' };
+  const r = {
+    id: ++id,
+    compra_id: d.compra,
+    company_id: 514,
+    completo: !dif,
+    observacion: dif ? d.observacion!.trim() : null,
+    barista_id: q.barista_id,
+    nombre: q.nombre,
+    registrado_por: 'cuenta',
+    registrado_en: ahora(),
+  };
+  tienda.compraRecepciones.push(r);
+  lineas.forEach((l, i) =>
+    tienda.compraRecibido.push({ recepcion_id: r.id, linea_id: l.id, company_id: 514, recibido: rec[i]! }),
+  );
+  entradasCompra(d.compra, r.id, q);
+  avisar();
+  return { ok: true };
+}
+
+export async function entradaDirecta(d: {
+  proveedor: number;
+  lineas: Renglon109[];
+  nota?: string | null;
+}): Promise<Resultado> {
+  await espera();
+  const q = quien();
+  if (typeof q === 'string') return { error: q };
+  if (!tienda.proveedores.some((p) => p.id === d.proveedor && p.activo))
+    return { error: 'Elige el proveedor que lo trajo.' };
+  const r = renglones109(d.lineas, false);
+  if (typeof r === 'string') return { error: r };
+  const c = {
+    id: ++id,
+    company_id: 514,
+    proveedor_id: d.proveedor,
+    sin_solicitud: true,
+    fecha_esperada: null,
+    nota: d.nota?.trim() || null,
+    barista_id: q.barista_id,
+    nombre: q.nombre,
+    registrado_por: 'cuenta',
+    registrado_en: ahora(),
+  };
+  tienda.compras.push(c);
+  for (const l of r)
+    tienda.compraLineas.push({
+      ...l,
+      precio: tienda.rol === 'barista' ? null : l.precio,
+      id: ++id,
+      compra_id: c.id,
+      company_id: 514,
+    });
+  const rec = {
+    id: ++id,
+    compra_id: c.id,
+    company_id: 514,
+    completo: true,
+    observacion: 'Llegó sin solicitud',
+    barista_id: q.barista_id,
+    nombre: q.nombre,
+    registrado_por: 'cuenta',
+    registrado_en: ahora(),
+  };
+  tienda.compraRecepciones.push(rec);
+  for (const l of tienda.compraLineas.filter((x) => x.compra_id === c.id))
+    tienda.compraRecibido.push({ recepcion_id: rec.id, linea_id: l.id, company_id: 514, recibido: l.cantidad });
+  entradasCompra(c.id, rec.id, q);
+  avisar();
+  return { ok: true };
+}

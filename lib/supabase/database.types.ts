@@ -215,6 +215,13 @@ export interface Database {
       franq_merma_tolerancias: Tabla<Franq.FranqMermaTolerancia>;
       franq_mermas_cierre: Tabla<Franq.FranqMermasCierre>;
       franq_entradas: Tabla<Franq.FranqEntrada>;
+      franq_proveedores: Tabla<Franq.FranqProveedor>;
+      franq_compras: Tabla<Franq.FranqCompra>;
+      franq_compra_lineas: Tabla<Franq.FranqCompraLinea>;
+      franq_compra_precios: Tabla<Franq.FranqCompraPrecio>;
+      franq_compra_cancelaciones: Tabla<Franq.FranqCompraCancelacion>;
+      franq_compra_recepciones: Tabla<Franq.FranqCompraRecepcion>;
+      franq_compra_recibido: Tabla<Franq.FranqCompraRecibido>;
       recetas: Tabla<Receta>;
       insumos: Tabla<Insumo>;
       proveedores: Tabla<Catalogo>;
@@ -290,6 +297,14 @@ export interface Database {
       franq_avisos: Franq.FuncionesFranq['franq_avisos'];
       franq_recibir: Franq.FuncionesFranq['franq_recibir'];
       franq_registrar_entrada: Franq.FuncionesFranq['franq_registrar_entrada'];
+      franq_proveedor_guardar: Franq.FuncionesFranq['franq_proveedor_guardar'];
+      franq_proveedores_nombres: Franq.FuncionesFranq['franq_proveedores_nombres'];
+      franq_compra_crear: Franq.FuncionesFranq['franq_compra_crear'];
+      franq_compra_cancelar: Franq.FuncionesFranq['franq_compra_cancelar'];
+      franq_compra_precio: Franq.FuncionesFranq['franq_compra_precio'];
+      franq_recibir_compra: Franq.FuncionesFranq['franq_recibir_compra'];
+      franq_entrada_directa: Franq.FuncionesFranq['franq_entrada_directa'];
+      franq_compras_recepcion: Franq.FuncionesFranq['franq_compras_recepcion'];
       franq_sugerir_insumos: Franq.FuncionesFranq['franq_sugerir_insumos'];
       franq_insumo_guardar: Franq.FuncionesFranq['franq_insumo_guardar'];
       franq_contar: Franq.FuncionesFranq['franq_contar'];

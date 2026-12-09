@@ -29,6 +29,7 @@ const conSigno = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 const ORIGEN: Record<OrigenEntrada, { nombre: string; tono: Tono; icono: LucideIcon }> = {
   pedido: { nombre: 'Pedido a la Comercializadora', tono: 'pedidos', icono: Truck },
   proveedor: { nombre: 'Otro proveedor', tono: 'apertura', icono: PackageCheck },
+  compra: { nombre: 'Compra a proveedor', tono: 'durante', icono: PackageCheck },
 };
 
 function useAccion() {
@@ -211,6 +212,11 @@ function Captura({ companyId, insumos }: { companyId: number; insumos: FranqInsu
   );
 }
 
+/** Lista de entradas (Recepciones → Recibido): anular o corregir según el origen y el rol. */
+export function ListaEntradas(p: Parameters<typeof Lista>[0]) {
+  return <Lista {...p} />;
+}
+
 function Lista({
   companyId,
   insumos,
@@ -240,9 +246,10 @@ function Lista({
               companyId={companyId}
               e={e}
               insumo={porId.get(e.insumo_id)}
-              // Lo de hoy de otro proveedor lo anula cualquiera; lo demás, la gerencia con motivo.
+              // Lo de hoy de otro proveedor lo anula cualquiera; lo de un pedido o una compra y lo de otro día, la
+              // gerencia con motivo.
               editable={gestor || (e.dia === hoy && e.origen === 'proveedor')}
-              pideMotivo={e.dia !== hoy || e.origen === 'pedido'}
+              pideMotivo={e.dia !== hoy || e.origen !== 'proveedor'}
               hoy={hoy}
             />
           ))}

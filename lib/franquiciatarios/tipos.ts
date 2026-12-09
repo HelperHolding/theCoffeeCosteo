@@ -305,7 +305,7 @@ export interface FranqMermasCierre {
   cerrado_en: string;
 }
 /** Existencias (migración 96): lo que entra a la sucursal, en la unidad de conteo del insumo. Solo inserción. */
-export type OrigenEntrada = 'pedido' | 'proveedor';
+export type OrigenEntrada = 'pedido' | 'proveedor' | 'compra';
 export interface FranqEntrada {
   id: number;
   company_id: number;
@@ -314,6 +314,8 @@ export interface FranqEntrada {
   cantidad: number;
   origen: OrigenEntrada;
   recepcion_id: number | null;
+  /** Recepción de una compra a proveedor (origen 'compra', migración 109). */
+  compra_recepcion_id?: number | null;
   sku: string | null;
   proveedor: string | null;
   nota: string | null;
@@ -332,7 +334,140 @@ export interface EntradaPedido {
   sku: string | null;
 }
 
+/** Proveedor de la sucursal (migración 109). Se desactiva, no se borra. Solo gerencia. */
+export interface FranqProveedor {
+  id: number;
+  company_id: number;
+  nombre: string;
+  contacto: string | null;
+  telefono: string | null;
+  correo: string | null;
+  notas: string | null;
+  activo: boolean;
+  creado_por: string;
+  creado_en: string;
+  actualizado_por: string | null;
+  actualizado_en: string | null;
+}
+/** Compra a un proveedor (solicitud o entrada directa `sin_solicitud`). Solo inserción. */
+export interface FranqCompra {
+  id: number;
+  company_id: number;
+  proveedor_id: number;
+  sin_solicitud: boolean;
+  fecha_esperada: string | null;
+  nota: string | null;
+  barista_id: number | null;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqCompraLinea {
+  id: number;
+  compra_id: number;
+  company_id: number;
+  orden: number;
+  insumo_id: number | null;
+  descripcion: string;
+  unidad: string;
+  cantidad: number;
+  /** Precio unitario con IVA; null en una entrada directa sin precio aún. */
+  precio: number | null;
+}
+export interface FranqCompraPrecio {
+  id: number;
+  linea_id: number;
+  company_id: number;
+  precio: number;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqCompraCancelacion {
+  compra_id: number;
+  company_id: number;
+  motivo: string;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqCompraRecepcion {
+  id: number;
+  compra_id: number;
+  company_id: number;
+  completo: boolean;
+  observacion: string | null;
+  barista_id: number | null;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqCompraRecibido {
+  recepcion_id: number;
+  linea_id: number;
+  company_id: number;
+  recibido: number;
+}
+/** Renglón de compra para recibir (franq_compras_recepcion): sin precio. */
+export interface RenglonCompra {
+  insumo?: number | null;
+  descripcion?: string | null;
+  unidad?: string | null;
+  cantidad: number;
+  precio?: number | null;
+}
+
 export interface FuncionesFranq {
+  franq_proveedor_guardar: {
+    Args: {
+      p_company: number;
+      p_id: number | null;
+      p_nombre: string;
+      p_contacto: string | null;
+      p_telefono: string | null;
+      p_correo: string | null;
+      p_notas: string | null;
+      p_activo: boolean;
+    };
+    Returns: number;
+  };
+  franq_proveedores_nombres: { Args: { p_company: number }; Returns: { id: number; nombre: string }[] };
+  franq_compra_crear: {
+    Args: {
+      p_company: number;
+      p_proveedor: number;
+      p_fecha_esperada: string | null;
+      p_nota: string | null;
+      p_lineas: RenglonCompra[];
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
+  franq_compra_cancelar: { Args: { p_company: number; p_compra: number; p_motivo: string }; Returns: undefined };
+  franq_compra_precio: { Args: { p_company: number; p_linea: number; p_precio: number }; Returns: number };
+  franq_recibir_compra: {
+    Args: {
+      p_company: number;
+      p_compra: number;
+      p_recibido: { linea: number; recibido: number }[];
+      p_observacion: string | null;
+      p_barista: number | null;
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
+  franq_entrada_directa: {
+    Args: {
+      p_company: number;
+      p_proveedor: number;
+      p_lineas: RenglonCompra[];
+      p_nota: string | null;
+      p_barista: number | null;
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
+  franq_compras_recepcion: { Args: { p_company: number; p_desde: string }; Returns: unknown };
   franq_ficha_recetas: { Args: { p_company: number }; Returns: unknown };
   franq_nivel_servicio: { Args: { p_company: number; p_desde: string; p_hasta: string }; Returns: unknown };
   franq_roles_base: { Args: { p_company: number }; Returns: number };

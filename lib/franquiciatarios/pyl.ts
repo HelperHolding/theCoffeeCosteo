@@ -65,7 +65,7 @@ export interface EntradaPyl {
   comisionPosCent: number;
   iva: number;
   comisionRappi: number;
-  /** Compras a la Comercializadora del mes, con IVA (pesos). */
+  /** Compras del mes con IVA (pesos): pedidos a la Comercializadora + lo recibido de proveedores. */
   compras: number;
   cajaChica: number;
   fijos: FijoVigente[];
@@ -148,7 +148,14 @@ export function armarPyl(e: EntradaPyl): Pyl {
       false,
       `Rappi ${Math.round(e.comisionRappi * 100)} % estimado + cobro del POS`,
     ),
-    L('compras', 'Compras a la Comercializadora', compras, 'costo', false, 'Pedidos del mes, sin IVA'),
+    L(
+      'compras',
+      'Compras',
+      compras,
+      'costo',
+      false,
+      'Comercializadora (pedidos del mes) y proveedores (lo recibido en el mes), sin IVA',
+    ),
     L('bruto', 'Margen bruto', bruto, 'subtotal'),
     L('caja', 'Caja chica', e.cajaChica, 'costo', false, 'Gastos vigentes del mes'),
     L('contribucion', 'Contribución', contribucion, 'subtotal'),

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Activity, BellRing, BookOpen, ReceiptText, Timer, Truck } from 'lucide-react';
+import { Activity, BellRing, BookOpen, ReceiptText, ShoppingCart, Timer, Truck } from 'lucide-react';
 import { contextoSucursal } from '@/lib/franquiciatarios/pagina';
 import { baristaElegido, leerBaristas, leerDia } from '@/lib/franquiciatarios/servidor';
 import { diaOperacion } from '@/lib/franquiciatarios/dia';
@@ -73,13 +73,20 @@ export default async function Hoy({ params }: { params: Promise<{ companyId: str
           titulo="Recetas"
           texto="Insumos y cantidades de cada producto por tamaño."
         />
+        <Acceso
+          href={`${base}/recepciones`}
+          icono={Truck}
+          tono="pedidos"
+          titulo="Recepciones"
+          texto="Recibe lo que llega de la Comercializadora y de los proveedores."
+        />
         {c.gestor && (
           <Acceso
-            href={`${base}/pedidos`}
-            icono={Truck}
-            tono="pedidos"
-            titulo="Pedidos"
-            texto="Lo pedido a la Comercializadora y su recepción."
+            href={`${base}/compras`}
+            icono={ShoppingCart}
+            tono="ventas"
+            titulo="Compras"
+            texto="Pedidos a la Comercializadora y compras a tus proveedores."
           />
         )}
         {c.gestor && (
