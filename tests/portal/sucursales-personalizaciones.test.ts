@@ -401,3 +401,52 @@ describe('ajustes calculados (etapa 1b)', () => {
     });
   });
 });
+
+describe('recetas del recetario de Canva (2026-12-09) y menú de Rappi de diciembre', () => {
+  const GINGERBREAD = '7e2f7ab3-908a-478e-b6b2-a2afdb043ae0';
+  const FOAM_COCONUT = '00c5e340-933f-44fa-a7f1-fc0ab38fc713';
+  const MISICEDAPP = 'e95e45e9-b5fc-4d10-ab5c-170e13cedf15';
+  const lineas = [
+    { insumo: 'LECHE ENTERA', cantidad: 250 },
+    { insumo: 'CAFÉ TOSTADO EN GRANO WHITE 1.5 KG', cantidad: 18 },
+  ];
+  it('leche entera directa: leches vegetales y deslactosada en lugar de la entera; shots como las demás', () => {
+    expect(personalizacionNeutra(GINGERBREAD, 'Milk')).toBe(true);
+    expect(personalizacionNeutra(GINGERBREAD, 'Double shot (36ml)')).toBe(true);
+    expect(cambiosPersonalizaciones(GINGERBREAD, ['Oatmilk'], lineas)).toEqual(
+      new Map([
+        ['LECHE ENTERA', -250],
+        ['LECHE AVENA', 250],
+      ]),
+    );
+    expect(cambiosPersonalizaciones(GINGERBREAD, ['Extra Double shot (36ml)'], lineas)).toEqual(
+      new Map([['CAFÉ TOSTADO EN GRANO WHITE 1.5 KG', 18]]),
+    );
+    expect(cambiosPersonalizaciones(FOAM_COCONUT, ['Lactose free'], lineas)?.get('LECHE DESLACTOSADAS')).toBe(
+      250,
+    );
+  });
+  it('combo Iced Latte + Ham & Cheese: mayonesa en $0 y miel como el Iced Latte', () => {
+    expect(personalizacionNeutra(MISICEDAPP, 'Chipotle Mayo')).toBe(true);
+    expect(cambiosPersonalizaciones(MISICEDAPP, ['Average Honey'], lineas)?.get('MIEL DE ABEJA 1 LT')).toBe(
+      10,
+    );
+  });
+  it('Mug negra: cambia la taza blanca de la receta por la negra', () => {
+    expect(
+      cambiosPersonalizaciones(
+        MUG,
+        ['Mug Black'],
+        [
+          { insumo: 'COFFEE MUG 300 ML WHITE', cantidad: 1 },
+          { insumo: 'COFFEE MUG 300 ML BLACK', cantidad: 0 },
+        ],
+      ),
+    ).toEqual(
+      new Map([
+        ['COFFEE MUG 300 ML WHITE', -1],
+        ['COFFEE MUG 300 ML BLACK', 1],
+      ]),
+    );
+  });
+});

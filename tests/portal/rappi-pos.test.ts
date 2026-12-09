@@ -81,9 +81,118 @@ describe('acompañamientos de Rappi → personalizaciones del POS', () => {
   });
 
   it('sin equivalencia conserva el texto de Rappi (no calculado); los descriptivos se omiten', () => {
-    expect(opcionPos('Coco Vainilla', 'Promedio', 'SOLAAUAPP')).toBe('Coco Vainilla: Promedio');
+    expect(opcionPos('Coco Vainilla', 'Promedio', 'CPUMLAAPP')).toBe('Coco Vainilla: Promedio');
     expect(opcionPos('Vainilla', 'Medio', 'CPUMLAAPP')).toBe('Vainilla: Medio');
+    expect(opcionPos('TAMAÑO FRIO', 'Enorme 1 L', '5IL')).toBe('TAMAÑO FRIO: Enorme 1 L');
     expect(opcionPos('Personaliza tu Iced Latte', 'Iced Latte', 'MISICEDAPP')).toBeNull();
+  });
+});
+
+describe('menú de Rappi de diciembre (desde el 2026-12-01, todas las sucursales)', () => {
+  it('tamaño: «TAMAÑO FRIO» y «TAMAÑO CALIENTE» con la palabra, como antes; la bebida da los ml', () => {
+    expect(opcionPos('TAMAÑO FRIO', 'Tradicional - 440 ml', '5IL')).toBe('Regular - 440ml');
+    expect(opcionPos('TAMAÑO FRIO', 'Grande 600 ml', '5IL')).toBe('Large - 600ml');
+    expect(opcionPos('TAMAÑO CALIENTE', 'Tradicional - 240 ml', '4TW')).toBe('Regular - 240ml');
+    expect(opcionPos('TAMAÑO CALIENTE', 'Grande 355 ml', '2VLT')).toBe('Large - 355ml');
+    expect(opcionPos('Tamaño iced', 'Grande 600 ml', '5IL')).toBe('Large - 600ml');
+    // El V60 es Único: el tamaño no es un vaso.
+    expect(opcionPos('TAMAÑO FRIO', 'Tradicional - 440 ml', '1CDV60')).toBeNull();
+  });
+
+  it('leche, café con espacios en el paréntesis, temperatura y miel', () => {
+    expect(opcionPos('ELIGE TU LECHE', 'Entera', '5IL')).toBe('Milk');
+    expect(opcionPos('ELIGE TU LECHE', 'Sin Lactosa', '5IL')).toBe('Lactose free');
+    expect(opcionPos('ELIGE TU LECHE', 'Leche de Avena', '5IL')).toBe('Oatmilk');
+    expect(opcionPos('ELIGE TU LECHE', 'Leche de Almendras', '5IL')).toBe('Almond Milk');
+    expect(opcionPos('ELIGE TU LECHE', 'Leche de Coco', '5IL')).toBe('Coconut Milk');
+    expect(opcionPos('AÑADE LECHE', 'Sin Lactosa', '2AM')).toBe('Lactose free');
+    // «Sin Leche» también sale en panes: es la receta.
+    expect(opcionPos('AÑADE LECHE', 'Sin Leche', '5CR')).toBeNull();
+    expect(opcionPos('CAFÉ', 'Double Shot ( 36ml )', '5IL')).toBe('Double shot (36ml)');
+    expect(opcionPos('CAFÉ', 'Single Shot ( 18ml )', '5IL')).toBe('Single Shot (18ml)');
+    expect(opcionPos('CAFÉ', 'Extra Double Shot ( +36ml)', '5IL')).toBe('Extra Double shot (36ml)');
+    expect(opcionPos('Cafe', 'Double Shot (36ml)', 'PCFICEAPP')).toBe('Double shot (36ml)');
+    expect(opcionPos('TEMPERATURA', 'Original ( 60°C)', '4TW')).toBe('Original (60°C)');
+    expect(opcionPos('TEMPERATURA', 'Más caliente ( 70°C)', '4TW')).toBe('Extra Hot (70°C)');
+    expect(opcionPos('TEMPERATURA', 'Menos calor ( 50°C)', '4TW')).toBe('Warm (50°C)');
+    expect(opcionPos('MIEL', 'Promedio', '4TW')).toBe('Average Honey');
+  });
+
+  it('jarabes por bebida: «Promedio» = medio; caramelo y coco vainilla dependen de la receta', () => {
+    expect(opcionPos('VAINILLA', 'Promedio', '2VLT')).toBe('Average Vanilla (10ml)');
+    expect(opcionPos('VAINILLA', 'Más', '9IMT')).toBe('More Vanilla (20ml)');
+    expect(opcionPos('CARAMELO', 'Promedio', '1FC')).toBe('Average Caramelo (hot)');
+    expect(opcionPos('CARAMELO', 'Más', '1FC')).toBe('More Caramel (hot)');
+    expect(opcionPos('CARAMELO', 'Menos', '2SC')).toBe('Less Salted Caramel (cold)');
+    expect(opcionPos('CARAMELO', 'Promedio', '2SC')).toBe('Average Salted Caramel (cold)');
+    expect(opcionPos('COCO VAINILLA', 'Promedio', 'SOLAAUAPP')).toBe('Original Coco Vanilla Flavor (10ml)');
+    expect(opcionPos('COCO VAINILLA', 'Más', 'SOICAUAPP')).toBe('More Coco Vanilla Flavor (20ml)');
+    expect(opcionPos('CHISPITAS', 'Con chispitas', '1IC')).toBe('With Sprinkles');
+    expect(opcionPos('Leche para tú Gelato Frappé', 'Entera', 'SHCO')).toBe('Milk uht (Gelato)');
+  });
+
+  it('café en el chai y el Iced Chocolate, mayonesa, agua de la Fresh Soda y opciones descriptivas', () => {
+    expect(opcionPos('AÑADE CAFÉ', 'Con café', '6CM')).toBe('With Coffee (Dirty Chai)');
+    expect(opcionPos('AÑADE CAFÉ', 'Con café', 'ICECHOAPP')).toBe('With coffee (Chocold Mint)');
+    expect(opcionPos('AÑADE CAFÉ', 'Sin café', '1ICHAI')).toBeNull();
+    expect(opcionPos('Café & Chai', 'Sin Café', '6CM')).toBeNull();
+    expect(opcionPos('SABOR', 'mayonesa chipotle', 'MQ1')).toBe('Chipotle Mayo');
+    expect(opcionPos('SABOR', 'Sin mayonesa chipotle', 'MQ1')).toBe('Without Chipotle Mayo');
+    expect(opcionPos('AGUA', 'Con agua con gas', 'FSOD2')).toBe('With Sparkling Water (Fresh Soda)');
+    expect(opcionPos('AGUA', 'Con Tónica tradicional', 'FSOD4')).toBe('With Tonic (Fresh Soda)');
+    expect(opcionPos('Agua', 'Con Tónica tradicional', '3BG')).toBe('Traditional Tonic');
+    for (const [c, d] of [
+      ['EN GRANO / MOLIDO', 'Molido'],
+      ['Tipo de Molido', 'Prensa francesa'],
+      ['ELIGE TU COLOR', 'Black'],
+      ['ELIGE TU SABOR', 'Jengibre & Limón'],
+    ])
+      expect(opcionPos(c, d, '2CBKE'), c).toBeNull();
+  });
+
+  it('con «TAMAÑO CALIENTE» no se agrega el Grande que se usa cuando Rappi no manda tamaño', () => {
+    const [l] = lineasDe(producto('Vainilla Latte', 98, [['TAMAÑO CALIENTE', 'Tradicional - 240 ml']]));
+    expect(nombres(l.customs)).toEqual(['Regular - 240ml']);
+  });
+
+  it('«Crea tu The Coffee» y «The Perfect Match» con las categorías nuevas', () => {
+    const [crea] = lineasDe(
+      producto('Crea tu The Coffee', 164, [
+        ['Elige tu bebida en tu combo', 'True White'],
+        ['TAMAÑO CALIENTE', 'Grande 355 ml', 15],
+        ['ELIGE TU LECHE', 'Sin Lactosa', 15],
+        ['TEMPERATURA', 'Original ( 60°C)'],
+        ['Elige tu Sandwich', 'Croissant relleno de queso y jamón'],
+        ['SABOR', 'mayonesa chipotle'],
+      ]),
+    );
+    expect(crea.partes?.map((p) => [p.codigo, nombres(p.customs)])).toEqual([
+      ['4TW', ['Large - 355ml', 'Lactose free', 'Original (60°C)']],
+      ['CROSTUAPP', ['Chipotle Mayo']],
+    ]);
+    const [errata] = lineasDe(
+      producto('Crea tu The Coffee', 164, [
+        ['Elige tu bebida en tu combo', 'Iced latte'],
+        ['Icedl latte', 'Grande 600 ml', 15],
+        ['Elige Tu Sandwich', 'Sándwich De jamon y queso'],
+      ]),
+    );
+    expect(errata.partes?.map((p) => [p.codigo, nombres(p.customs)])).toEqual([
+      ['5IL', ['Large - 600ml']],
+      ['MQ1', []],
+    ]);
+    const [match] = lineasDe(
+      producto('The Perfect Match', 236, [
+        ['Elige tu bebida match', 'Salted Caramel'],
+        ['TAMAÑO FRIO', 'Tradicional - 440 ml'],
+        ['CARAMELO', 'Más'],
+        ['Elige tu alimento match', 'Croissant de Jamón y Queso'],
+      ]),
+    );
+    expect(match.partes?.map((p) => [p.codigo, nombres(p.customs)])).toEqual([
+      ['2SC', ['Regular - 440ml', 'More Salted Caramel (cold)']],
+      ['CROSTUAPP', []],
+    ]);
   });
 });
 

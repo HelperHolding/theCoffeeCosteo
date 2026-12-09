@@ -121,6 +121,10 @@ export const PRODUCTOS_RAPPI: Readonly<Record<string, string>> = {
   // Partes de The Perfect Match (COMBOS_RAPPI) con otro nombre que el producto suelto.
   'croissant jamón y queso': 'CROSTUAPP',
   'iced vainilla': '1IC',
+  // Partes de los combos con el menú de Rappi de diciembre (desde el 2026-11-28): mismos productos con otro nombre.
+  'croissant de jamón y queso': 'CROSTUAPP',
+  'croissant de queso y jamón': 'CROSTUAPP',
+  'sándwich de jamon y queso': 'MQ1',
   // Con receta desde el 2026-12-09 (recetario de Canva); antes se ligaron sin receta (2026-11-27).
   'coconut matcha latte': 'COCMALAAP',
   'foam coconut matcha': 'FOACMAAPP',
@@ -148,22 +152,51 @@ const CATEGORIA_SABOR = 'elige tu favorito';
  * docs/conciliacion-brasil/37).
  */
 interface ParteCombo {
-  /** Categoría (normalizada) cuyo acompañamiento elegido ES la parte; o un producto fijo del combo. */
-  eleccion?: string;
+  /**
+   * Categorías (normalizadas) cuyo acompañamiento elegido ES la parte (Rappi la renombra: «Elige tu bebida» y, desde
+   * diciembre, «Elige tu bebida en tu combo»); o un producto fijo del combo.
+   */
+  eleccion?: readonly string[];
   fijo?: string;
   /** Categorías (normalizadas) de acompañamientos que personalizan esta parte. */
   personaliza: readonly string[];
 }
 /**
  * Rappi escribe la categoría del vaso de varias formas: «Elige el Tamaño», «Elige tu tamaño» (Pumpkin Iced Latte, True
- * White…) y «Elige el tamaño caliente» (True White).
+ * White…) y «Elige el tamaño caliente» (True White). Desde el 2026-12-01 (menú nuevo, todas las sucursales):
+ * «TAMAÑO FRIO» y «TAMAÑO CALIENTE» (y «Tamaño iced» en «Crea tu The Coffee»).
  */
-const CATEGORIAS_TAMANO = ['elige el tamaño', 'elige tu tamaño', 'elige el tamaño caliente'] as const;
-const BEBIDA = ['leche', 'café', ...CATEGORIAS_TAMANO, 'miel'] as const;
+const CATEGORIAS_TAMANO = [
+  'elige el tamaño',
+  'elige tu tamaño',
+  'elige el tamaño caliente',
+  'tamaño frio',
+  'tamaño frío',
+  'tamaño caliente',
+  'tamaño iced',
+] as const;
+/**
+ * En «Crea tu The Coffee» (diciembre) el vaso de la bebida a veces viene en una categoría con el nombre de la bebida,
+ * con erratas: «Iced latte», «Icedl latte», «True White», «Tru whrite». Solo cuentan como tamaño dentro de ese combo.
+ */
+const TAMANO_EN_COMBO = ['iced latte', 'icedl latte', 'true white', 'tru whrite'] as const;
+const BEBIDA = [
+  'leche',
+  'elige tu leche',
+  'café',
+  'cafe',
+  ...CATEGORIAS_TAMANO,
+  'miel',
+  'temperatura',
+] as const;
 export const COMBOS_RAPPI: Readonly<Record<string, readonly ParteCombo[]>> = {
+  // Desde diciembre: «Elige tu bebida en tu combo», «Elige tu Sandwich» y la mayonesa en «SABOR».
   'crea tu the coffee': [
-    { eleccion: 'elige tu bebida', personaliza: BEBIDA },
-    { eleccion: 'elige tu sandwich', personaliza: ['con mayonesa de chipotle'] },
+    {
+      eleccion: ['elige tu bebida', 'elige tu bebida en tu combo'],
+      personaliza: [...BEBIDA, ...TAMANO_EN_COMBO],
+    },
+    { eleccion: ['elige tu sandwich'], personaliza: ['con mayonesa de chipotle', 'sabor'] },
   ],
   'pan de muerto tradicional + true white': [
     { fijo: 'true white', personaliza: BEBIDA },
@@ -171,9 +204,16 @@ export const COMBOS_RAPPI: Readonly<Record<string, readonly ParteCombo[]>> = {
   ],
   // Desde el 2026-11-03 (341 unidades al 26-nov): bebida (Iced Latte, Salted Caramel, Iced Vainilla, True White o
   // Salted Caramel Frappé) + match (Cinnamon Roll o Croissant de jamón y queso), con los jarabes de cada bebida.
+  // Desde diciembre: «Elige tu bebida match» y «Elige tu alimento match»; el jarabe de la bebida en «CARAMELO».
   'the perfect match': [
-    { eleccion: 'elige tu bebida', personaliza: [...BEBIDA, 'caramelo salado', 'vainilla', 'chispitas'] },
-    { eleccion: 'elige tu match', personaliza: ['con mayonesa de chipotle'] },
+    {
+      eleccion: ['elige tu bebida', 'elige tu bebida match'],
+      personaliza: [...BEBIDA, 'caramelo salado', 'caramelo', 'vainilla', 'chispitas'],
+    },
+    {
+      eleccion: ['elige tu match', 'elige tu alimento match'],
+      personaliza: ['con mayonesa de chipotle', 'sabor'],
+    },
   ],
 };
 
@@ -261,6 +301,10 @@ const LECHES: Readonly<Record<string, string>> = {
   almendra: 'Almond Milk',
   'leche de coco': 'Coconut Milk',
   'sin leche': 'No Milk (Americano)',
+  // Menú de diciembre («ELIGE TU LECHE», «AÑADE LECHE»).
+  'sin lactosa': 'Lactose free',
+  'leche de avena': 'Oatmilk',
+  'leche de almendras': 'Almond Milk',
 };
 const MIEL: Readonly<Record<string, string>> = {
   sin: 'Without Honey',
@@ -273,6 +317,49 @@ const SHOTS: Readonly<Record<string, string>> = {
   'single shot (18ml)': 'Single Shot (18ml)',
   'extra double shot (+36ml)': 'Extra Double shot (36ml)',
 };
+/** El menú de diciembre escribe espacios dentro del paréntesis: «Double Shot ( 36ml )», «Original ( 60°C)». */
+const sinEspaciosEnParentesis = (d: string) => d.replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+/**
+ * Café en el chai y en el Iced Chocolate (menú de diciembre «AÑADE CAFÉ»; antes «Café & Chai» y «Café»): «Con café» es
+ * la personalización del POS de esa bebida (aún sin regla de costo); «Sin café» es la receta.
+ */
+const CON_CAFE: Readonly<Record<string, string>> = {
+  '6CM': 'With Coffee (Dirty Chai)', // Chai Latte
+  '1ICHAI': 'With Coffee (Dirty Chai)', // Chai Iced Latte
+  ICECHOAPP: 'With coffee (Chocold Mint)', // Iced Chocolate
+};
+const cafe = (d: string, codigo: string) =>
+  d === 'sin café' ? null : d === 'con café' ? CON_CAFE[codigo] : SHOTS[sinEspaciosEnParentesis(d)];
+/** Temperatura (menú de diciembre): neutra en todas las recetas (TEMPERATURAS), con el nombre del POS. */
+const TEMPERATURA: Readonly<Record<string, string>> = {
+  'original (60°c)': 'Original (60°C)',
+  'más caliente (70°c)': 'Extra Hot (70°C)',
+  'menos calor (50°c)': 'Warm (50°C)',
+};
+/** Jarabe de caramelo por bebida (menú de diciembre «CARAMELO»: Promedio / Más / Menos). */
+const CARAMELO: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  '1FC': { promedio: 'Average Caramelo (hot)', más: 'More Caramel (hot)', menos: 'Less Caramel (hot)' },
+  '2SC': {
+    promedio: 'Average Salted Caramel (cold)',
+    más: 'More Salted Caramel (cold)',
+    menos: 'Less Salted Caramel (cold)',
+  },
+};
+/** Coco vainilla del Sora (POS: 10 ml en el caliente, 15 ml en el frío; Más/Menos = ± 5 ml). */
+const COCO_VAINILLA: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  SOLAAUAPP: {
+    promedio: 'Original Coco Vanilla Flavor (10ml)',
+    más: 'More Coco Vanilla Flavor (15ml)',
+    menos: 'Less Coco Vanilla Flavor (5ml)',
+  },
+  SOICAUAPP: {
+    promedio: 'Original Coco Vanilla Flavor (15ml)',
+    más: 'More Coco Vanilla Flavor (20ml)',
+    menos: 'Less Coco Vanilla Flavor (10ml)',
+  },
+};
+/** «Promedio» (diciembre) = «medio» (antes). */
+const medio = (d: string) => (d === 'promedio' ? 'medio' : d);
 /** Jarabes con ml en el POS: dependen de la receta (código POS) porque la cantidad de la receta cambia. */
 const VAINILLA: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   '2VLT': { medio: 'Average Vanilla (10ml)', más: 'More Vanilla (15ml)', menos: 'Less Vanilla (5ml)' },
@@ -281,29 +368,69 @@ const VAINILLA: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   '9IMT': { medio: 'Average Vanilla (15ml)', más: 'More Vanilla (20ml)', menos: 'Less Vanilla (10ml)' },
 };
 const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string | null | undefined>> = {
-  'elige el tamaño': vasoRappi,
-  'elige tu tamaño': vasoRappi,
-  'elige el tamaño caliente': vasoRappi,
+  ...Object.fromEntries([...CATEGORIAS_TAMANO, ...TAMANO_EN_COMBO].map((c) => [c, vasoRappi])),
   leche: (d) => LECHES[d],
   'leche latte': (d) => LECHES[d],
+  'elige tu leche': (d) => LECHES[d],
+  // «Sin Leche» en «AÑADE LECHE» también aparece en panes y sándwiches: es la receta (ninguna lleva leche agregada).
+  'añade leche': (d) => (d === 'sin leche' ? null : LECHES[d]),
   'leche para tú gelato frappé': (d) =>
-    d === 'deslactosada' ? 'Lactose free (Gelato)' : d === 'avena' ? 'Oatmilk (Gelato)' : undefined,
-  café: (d) => SHOTS[d],
+    ({
+      entera: 'Milk uht (Gelato)', // la de la receta
+      deslactosada: 'Lactose free (Gelato)',
+      avena: 'Oatmilk (Gelato)',
+    })[d],
+  café: cafe,
+  cafe,
+  'añade café': cafe,
+  'café & chai': cafe,
   miel: (d) => MIEL[d],
-  vainilla: (d, codigo) => VAINILLA[codigo]?.[d],
+  temperatura: (d) => TEMPERATURA[sinEspaciosEnParentesis(d)],
+  vainilla: (d, codigo) => VAINILLA[codigo]?.[medio(d)],
   'caramelo salado': (d) =>
     ({
       medio: 'Average Salted Caramel (cold)',
       más: 'More Salted Caramel (cold)',
       menos: 'Less Salted Caramel (cold)',
-    })[d],
-  caramelo: (d) => ({ medio: 'Average Caramelo (hot)' })[d],
+    })[medio(d)],
+  caramelo: (d, codigo) =>
+    CARAMELO[codigo]?.[d] ?? ({ medio: 'Average Caramelo (hot)' } as Record<string, string>)[medio(d)],
+  'coco vainilla': (d, codigo) => COCO_VAINILLA[codigo]?.[d],
   jengibre: (d) => ({ médio: 'Average Gengibre (Black Ginger)' })[d],
   menta: (d) => ({ medio: 'Average Mint', menos: 'Less Mint', mas: 'More Mint' })[d],
-  chispitas: (d) => ({ 'con chispas': 'With Sprinkles', 'sin chispas': 'Without Sprinkles' })[d],
+  chispitas: (d) =>
+    ({
+      'con chispas': 'With Sprinkles',
+      'sin chispas': 'Without Sprinkles',
+      'con chispitas': 'With Sprinkles',
+      'sin chispitas': 'Without Sprinkles',
+    })[d],
   'con mayonesa de chipotle': (d) =>
-    ({ 'con mayonesa chipotle': 'Chipotle Mayo', 'sin mayonesa chipotle': 'Without Chipotle Mayo' })[d],
-  agua: (d) => ({ 'con tónica tradicional': 'Traditional Tonic' })[d],
+    ({
+      'con mayonesa chipotle': 'Chipotle Mayo',
+      'sin mayonesa chipotle': 'Without Chipotle Mayo',
+      'sin mayonesa de chipotle': 'Without Chipotle Mayo',
+    })[d],
+  // Menú de diciembre: la mayonesa de los sándwiches y croissants va en «SABOR».
+  sabor: (d) =>
+    ({ 'mayonesa chipotle': 'Chipotle Mayo', 'sin mayonesa chipotle': 'Without Chipotle Mayo' })[d],
+  // Agua de la Fresh Soda (personalización del POS de la Fresh Soda) o tónica de la receta (Black Ginger).
+  agua: (d, codigo) =>
+    codigo === 'FSOD2' || codigo === 'FSOD4'
+      ? {
+          'con agua con gas': 'With Sparkling Water (Fresh Soda)',
+          'con tónica tradicional': 'With Tonic (Fresh Soda)',
+        }[d]
+      : { 'con tónica tradicional': 'Traditional Tonic' }[d],
+  // Grano o molido y color: misma bolsa y mismo costo (como «Ground (V60)» e «In Grains», y los colores de la tote bag).
+  'en grano / molido': () => null,
+  'tipo de molido': () => null,
+  'elige el molido de tu café': () => null,
+  'elige el molido de tu kraft edition': () => null,
+  'elige el molido de tu white bag': () => null,
+  'elige tu color': () => null,
+  // Sabor del Zoe Twist (menú de diciembre), como «Elige el sabor de tu zoe».
+  'elige tu sabor': () => null,
   // Solo existe en Rappi (Pumpkin): cantidad total de creamer, como la vainilla con ml del POS.
   'ajusta tu creamer': (d) =>
     ({
@@ -379,7 +506,7 @@ export function lineasDe(x: ProductoRappi): (LineaNormal & { partes?: ParteLinea
       }));
     partes = combo.map((parte) => {
       const elegida = parte.eleccion
-        ? x.opciones.find((o) => normalizarRappi(o.categoria) === parte.eleccion)?.descripcion
+        ? x.opciones.find((o) => parte.eleccion!.includes(normalizarRappi(o.categoria)))?.descripcion
         : parte.fijo;
       const nombreParte = (elegida ?? '').replace(/\s+/g, ' ').trim();
       const codigoParte = PRODUCTOS_RAPPI[normalizarRappi(nombreParte)] ?? SIN_ENLACE(nombreParte || clave);
