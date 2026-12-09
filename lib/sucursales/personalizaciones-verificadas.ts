@@ -385,10 +385,14 @@ export const personalizacionNeutra = (recetaId: string, nombre: string) =>
   TEMPERATURAS.has(nombre) || (PERSONALIZACIONES_NEUTRAS[recetaId]?.includes(nombre) ?? false);
 
 /**
- * Cómo cambia la receta una personalización: un insumo por otro con la misma cantidad (`cambia`), o la cantidad final
- * de un insumo de la receta (`cantidad`; 0 = sin él). Los nombres son los de Costeo.
+ * Cómo cambia la receta una personalización: un insumo por otro con la misma cantidad (`cambia`), la cantidad final
+ * de un insumo de la receta (`cantidad`; 0 = sin él), o un insumo que la receta no trae (`agrega`, solo de la lista
+ * cerrada de sustitutos, como la miel). Los nombres son los de Costeo.
  */
-export type Ajuste = { cambia: { de: string; a: string } } | { cantidad: { insumo: string; valor: number } };
+export type Ajuste =
+  | { cambia: { de: string; a: string } }
+  | { cantidad: { insumo: string; valor: number } }
+  | { agrega: { insumo: string; valor: number } };
 
 const LECHE = 'LECHE ENTERA';
 const DESLACTOSADA = 'LECHE DESLACTOSADAS';
@@ -418,10 +422,11 @@ const COCO_POR_ENTERA: Ajuste = { cambia: { de: LECHE, a: 'LECHE COCO' } };
  * del 2026-10-30): en las recetas de espresso con 18 g de café en todos sus tamaños, «Single Shot (18ml)» y «Double shot
  * (36ml)» usan los mismos 18 g de la receta (neutras; cambia la preparación) y «Extra Double shot (36ml)» deja 36 g.
  * Fuera, a propósito: Hot Drip V60 (café filtrado), «Lactose free» en Americano y Cold brew (no llevan leche: la agrega)
- * y lo que pide datos a Operaciones/Compras (miel, More/Less de jarabes sin ml, Chipotle Mayo). Las leches vegetales
+ * y lo que pide datos a Operaciones/Compras (Chipotle Mayo; la miel y el More/Less de jarabes ya vienen del recetario
+ * de Canva, abajo en CON_MIEL y JARABES_CANVA). Las leches vegetales
  * (Oatmilk, Almond Milk, Coconut Milk) van donde va «Lactose free» (Carlo, 2026-10-30).
  */
-export const PERSONALIZACIONES_AJUSTADAS: Record<string, Readonly<Record<string, Ajuste>>> = {
+const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
   // Americano
   '500360bd-fd76-4e22-bf01-9bd3ed6e2ae7': {
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
@@ -789,6 +794,84 @@ export const PERSONALIZACIONES_AJUSTADAS: Record<string, Readonly<Record<string,
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
   },
 };
+
+/**
+ * Recetario oficial 2026 (Canva, leído el 2026-12-09; decisión 11 de Carlos, mismo día): miel y jarabes Más/Menos.
+ * Miel: Less / Average / More Honey = 5 / 10 / 15 ml. Ninguna receta la trae, así que se agrega (MIEL DE ABEJA 1 LT
+ * está en la lista cerrada de sustitutos de la RPC). Va en las bebidas donde el recetario la ofrece y el POS la vende.
+ */
+const MIEL = 'MIEL DE ABEJA 1 LT';
+const CON_MIEL: Readonly<Record<string, Ajuste>> = {
+  'Less Honey': { agrega: { insumo: MIEL, valor: 5 } },
+  'Average Honey': { agrega: { insumo: MIEL, valor: 10 } },
+  'More Honey': { agrega: { insumo: MIEL, valor: 15 } },
+};
+const RECETAS_CON_MIEL = [
+  '500360bd-fd76-4e22-bf01-9bd3ed6e2ae7', // Americano (2AM)
+  'a96339d6-80e7-440b-a33b-bca51440d8e6', // True White (4TW)
+  'c7ca994c-897c-45d7-a62f-a7ba2f66bbce', // Matcha Latte (5MC)
+  'fcf0d45d-76b2-48a4-8d96-d8abc228eca8', // Iced Latte (5IL)
+  'cb33752f-e335-46ec-b091-a8a2229eb946', // Iced Black (6ICB)
+  '9756eec9-1f09-45ee-a45b-21ac8c54bb22', // Matcha Iced Latte (4MIL)
+  '4255bb6b-1a50-42a4-896d-d3f424b6ceab', // Macchiato (MACCHIAPP)
+  '5153b158-4329-4ffd-9e79-9cc9d4f06a2a', // Chai Latte (6CM)
+  '130033f6-dd70-4178-8366-945ea9674199', // Chai Iced Latte (1ICHAI)
+  '07382fb6-ea6e-4c4e-bd98-a112daf1d62f', // Chai Latte + Lemon Cake (CHALEMAPP)
+];
+/**
+ * Jarabes con Más/Menos sin ml en el nombre (los de vainilla ya traen los ml): Menos y Más = receta ∓ 5 ml. Calientes
+ * 5 / 10 / 15 ml, fríos 10 / 15 / 20 ml (Canva). «Average» ya es neutra (= receta).
+ */
+const jarabe = (insumo: string, menos: number, mas: number, nombreMenos: string, nombreMas: string) => ({
+  [nombreMenos]: { cantidad: { insumo, valor: menos } },
+  [nombreMas]: { cantidad: { insumo, valor: mas } },
+});
+const JARABES_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
+  // Flat Caramel: 10 ml de jarabe de caramelo
+  'f33b95a8-a338-4009-8c03-42edfd81bb6a': jarabe(
+    'JARABE DE CARAMELO 1 LT (3 PZAS)',
+    5,
+    15,
+    'Less Caramel (hot)',
+    'More Caramel (hot)',
+  ),
+  // Salted Caramel: 15 ml de jarabe de caramelo salado
+  '7867787b-4957-485c-822b-3106558d33a1': jarabe(
+    'JARABE DE CARAMELO SALADO 1 LT (3 PZAS)',
+    10,
+    20,
+    'Less Salted Caramel (cold)',
+    'More Salted Caramel (cold)',
+  ),
+  // Black Ginger: 15 ml de jarabe de jengibre
+  'af7eeb7f-d1e2-4ea8-a8ab-d3c0f96b2e95': jarabe(
+    JENGIBRE,
+    10,
+    20,
+    'Less Gengibre (Black Ginger)',
+    'More Gengibre (Black Ginger)',
+  ),
+  // Matcha Iced Mint: 15 ml de jarabe de menta
+  '4b651700-0745-42fe-8e78-7b44dbdb66ee': jarabe(
+    'JARABE DE MENTA 1 LT (3 PZAS)',
+    10,
+    20,
+    'Less Mint',
+    'More Mint',
+  ),
+};
+
+export const PERSONALIZACIONES_AJUSTADAS: Record<
+  string,
+  Readonly<Record<string, Ajuste>>
+> = Object.fromEntries(
+  [...new Set([...Object.keys(AJUSTES_BASE), ...RECETAS_CON_MIEL, ...Object.keys(JARABES_CANVA)])].map(
+    (id) => [
+      id,
+      { ...AJUSTES_BASE[id], ...(RECETAS_CON_MIEL.includes(id) ? CON_MIEL : {}), ...JARABES_CANVA[id] },
+    ],
+  ),
+);
 
 export const ajusteVerificado = (recetaId: string, nombre: string): Ajuste | undefined =>
   PERSONALIZACIONES_AJUSTADAS[recetaId]?.[nombre];

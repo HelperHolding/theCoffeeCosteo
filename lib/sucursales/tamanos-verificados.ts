@@ -7,9 +7,6 @@
  * Cambiar esta lista exige evidencia y revisión, como un lote.
  */
 export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Large', 'Chica' | 'Grande'>>> = {
-  // Cold Drip V60 (1CDV60): Chica y Grande en Costeo. Ni el POS ni Rappi traen vaso; en Rappi va el chico por omisión
-  // (Carlo, 2026-11-03, VASO_UNICO_RAPPI). El «sin vaso» del POS sigue sin mapeo (E2, doc 16).
-  '7799a6fe-bf6f-4247-842c-a071588cd9ac': { Regular: 'Chica' },
   // True White (4TW)
   'a96339d6-80e7-440b-a33b-bca51440d8e6': { Regular: 'Chica', Large: 'Grande' }, // E1, doc 16
   // Americano (2AM)
@@ -73,6 +70,16 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   '4fa37a2c-e30b-4e0b-89bc-210faa97522c': { Regular: 'Chica', Large: 'Grande' },
   // Peppermint Mocha Matcha Latte (PEPMMLAPP)
   '7378c4b9-2dc9-460b-8f35-5d27a38be89f': { Regular: 'Chica', Large: 'Grande' },
+  // Altas del recetario de Canva (2026-12-09): en los pedidos del POS del 6 y 8-dic llegan con «Regular - 240ml» /
+  // «Large - 355ml» (calientes) y «Regular - 440ml» / «Large - 600ml» (fríos), Large a +$12.
+  // Coconut Matcha Latte (COCMALAAP)
+  '58fff580-f38b-45f8-a14d-dfff4c2e8ad1': { Regular: 'Chica', Large: 'Grande' },
+  // Foam Coconut Matcha (FOACMAAPP)
+  '00c5e340-933f-44fa-a7f1-fc0ab38fc713': { Regular: 'Chica', Large: 'Grande' },
+  // Gingerbread Latte (GINBLAAPP)
+  '7e2f7ab3-908a-478e-b6b2-a2afdb043ae0': { Regular: 'Chica', Large: 'Grande' },
+  // Gingerbread Iced Latte (GINBILAPP)
+  'b0e6edcd-a1ac-4c53-ac20-7b7c4dd339db': { Regular: 'Chica', Large: 'Grande' },
   // Pumpkin Iced Latte (CPUMICAPP)
   '38847fe5-2d6f-4050-9fd7-aa94bb3d4024': { Regular: 'Chica', Large: 'Grande' }, // lote 3, doc 26
   // Pumpkin Latte (CPUMLAAPP)

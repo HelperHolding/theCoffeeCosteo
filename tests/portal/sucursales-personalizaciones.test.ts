@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { claveCosto, costear, type DatosCosteo } from '../../lib/sucursales/costeo';
+import { cambiosPersonalizaciones, claveCosto, costear, type DatosCosteo } from '../../lib/sucursales/costeo';
 import type { LineaNormal, PedidoNormal } from '../../lib/sucursales/normalizar';
 import {
   PERSONALIZACIONES_AJUSTADAS,
@@ -152,7 +152,7 @@ describe('integridad de la lista', () => {
       'af7eeb7f-d1e2-4ea8-a8ab-d3c0f96b2e95 Average Gengibre (Black Ginger)', // Black Ginger
       'f33b95a8-a338-4009-8c03-42edfd81bb6a Average Caramelo (hot)', // Flat Caramel
     ]);
-    // More y Less cambian la cantidad: siguen sin regla hasta tener sus ml.
+    // More y Less cambian la cantidad: no son neutras (se calculan con JARABES_CANVA, ver «recetario de Canva»).
     const todas = new Set(Object.values(PERSONALIZACIONES_NEUTRAS).flat());
     for (const n of [
       'More Salted Caramel (cold)',
@@ -253,7 +253,11 @@ describe('ajustes calculados (etapa 1b)', () => {
     ).toBe(1);
     // Un ajuste verificado junto a una personalización que pide datos sigue parcial.
     expect(
-      costeo(conLineas(), vaso('5IL', 'Iced Latte', 'Lactose free', 'Average Honey')).parcial.lineas,
+      costeo(conLineas(), vaso('5IL', 'Iced Latte', 'Lactose free', 'Chipotle Mayo')).parcial.lineas,
+    ).toBe(1);
+    // La miel se agrega desde los sustitutos: sin ella en la lista, queda parcial.
+    expect(
+      costeo(conLineas(), vaso('5IL', 'Iced Latte', 'Average Honey')).parcial.motivos.personalizacion,
     ).toBe(1);
   });
 
@@ -333,10 +337,67 @@ describe('ajustes calculados (etapa 1b)', () => {
     for (const a of Object.values(PERSONALIZACIONES_AJUSTADAS))
       for (const n of ['Oatmilk', 'Almond Milk', 'Coconut Milk']) expect(n in a, n).toBe('Lactose free' in a);
     expect(PERSONALIZACIONES_AJUSTADAS[AMERICANO]?.['Oatmilk']).toBeUndefined();
-    for (const n of ['Single Shot (18ml)', 'Double shot (36ml)', 'Average Honey', 'Chipotle Mayo'])
+    for (const n of ['Single Shot (18ml)', 'Double shot (36ml)', 'Chipotle Mayo'])
       expect(
         Object.values(PERSONALIZACIONES_AJUSTADAS).some((a) => n in a),
         n,
       ).toBe(false);
+  });
+
+  describe('recetario de Canva (2026-12-09): miel y jarabes Más/Menos', () => {
+    const MIEL = 'MIEL DE ABEJA 1 LT';
+    const TRUE_WHITE = 'a96339d6-80e7-440b-a33b-bca51440d8e6';
+    const FLAT_CARAMEL = 'f33b95a8-a338-4009-8c03-42edfd81bb6a';
+    const SALTED_CARAMEL = '7867787b-4957-485c-822b-3106558d33a1';
+    const BLACK_GINGER = 'af7eeb7f-d1e2-4ea8-a8ab-d3c0f96b2e95';
+    const MATCHA_ICED_MINT = '4b651700-0745-42fe-8e78-7b44dbdb66ee';
+    const leche = [{ insumo: 'LECHE ENTERA', cantidad: 170 }];
+
+    it('miel: Less / Average / More Honey = 5 / 10 / 15 ml que la receta no trae', () => {
+      for (const [n, ml] of [
+        ['Less Honey', 5],
+        ['Average Honey', 10],
+        ['More Honey', 15],
+      ] as const)
+        expect(cambiosPersonalizaciones(TRUE_WHITE, [n], leche)).toEqual(new Map([[MIEL, ml]]));
+      // Junto con otra personalización calculada.
+      expect(cambiosPersonalizaciones(ICED_LATTE, ['More Honey', 'Lactose free'], leche)).toEqual(
+        new Map([
+          ['LECHE ENTERA', -170],
+          ['LECHE DESLACTOSADAS', 170],
+          [MIEL, 15],
+        ]),
+      );
+      // Sin miel sigue igual que antes: neutra.
+      expect(cambiosPersonalizaciones(ICED_LATTE, ['Without Honey'], leche)).toEqual(new Map());
+    });
+
+    it('la miel cuesta lo que dice la lista de sustitutos', () => {
+      const d = conLineas({ sustitutos: new Map([[MIEL, { costoUnitario: 0.098, activo: true }]]) });
+      const r = costeo(d, vaso('5IL', 'Iced Latte', 'More Honey'));
+      expect(r.completo.lineas).toBe(1);
+      expect(r.completo.costoCent).toBe(1544 + Math.round(15 * 0.098 * 100));
+    });
+
+    it('jarabes: Menos y Más = receta ∓ 5 ml (calientes 5/10/15, fríos 10/15/20)', () => {
+      const cambio = (receta: string, n: string, insumo: string, receta_ml: number) =>
+        cambiosPersonalizaciones(receta, [n], [{ insumo, cantidad: receta_ml }])?.get(insumo);
+      expect(cambio(FLAT_CARAMEL, 'Less Caramel (hot)', 'JARABE DE CARAMELO 1 LT (3 PZAS)', 10)).toBe(-5);
+      expect(cambio(FLAT_CARAMEL, 'More Caramel (hot)', 'JARABE DE CARAMELO 1 LT (3 PZAS)', 10)).toBe(5);
+      expect(
+        cambio(SALTED_CARAMEL, 'Less Salted Caramel (cold)', 'JARABE DE CARAMELO SALADO 1 LT (3 PZAS)', 15),
+      ).toBe(-5);
+      expect(
+        cambio(SALTED_CARAMEL, 'More Salted Caramel (cold)', 'JARABE DE CARAMELO SALADO 1 LT (3 PZAS)', 15),
+      ).toBe(5);
+      expect(
+        cambio(BLACK_GINGER, 'Less Gengibre (Black Ginger)', 'JARABE DE JENGIBRE 1 LT (3 PZAS)', 15),
+      ).toBe(-5);
+      expect(cambio(MATCHA_ICED_MINT, 'More Mint', 'JARABE DE MENTA 1 LT (3 PZAS)', 15)).toBe(5);
+      // Las reglas de antes de la receta se conservan.
+      expect(PERSONALIZACIONES_AJUSTADAS[BLACK_GINGER]?.['No ginger']).toEqual({
+        cantidad: { insumo: 'JARABE DE JENGIBRE 1 LT (3 PZAS)', valor: 0 },
+      });
+    });
   });
 });

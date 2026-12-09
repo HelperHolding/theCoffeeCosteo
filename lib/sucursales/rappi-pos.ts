@@ -121,9 +121,13 @@ export const PRODUCTOS_RAPPI: Readonly<Record<string, string>> = {
   // Partes de The Perfect Match (COMBOS_RAPPI) con otro nombre que el producto suelto.
   'croissant jamón y queso': 'CROSTUAPP',
   'iced vainilla': '1IC',
-  // Sin receta todavía (2026-11-27): ligadas a su código del POS; cuentan solas cuando el código tenga receta.
+  // Con receta desde el 2026-12-09 (recetario de Canva); antes se ligaron sin receta (2026-11-27).
   'coconut matcha latte': 'COCMALAAP',
   'foam coconut matcha': 'FOACMAAPP',
+  // Navidad (2026-12-09): Rappi los vende con el mismo nombre que el POS desde el 1-dic.
+  'christmas gingerbread': 'GIBRNAAPP',
+  'gingerbread iced latte': 'GINBILAPP',
+  'gingerbread latte': 'GINBLAAPP',
 };
 
 /**
@@ -195,10 +199,15 @@ const CALIENTES: ReadonlySet<string> = new Set([
   'SOLAAUAPP', // Sora Latte
   'PEPMOLAPP', // Peppermint Mocha Latte
   'PEPMMLAPP', // Peppermint Mocha Matcha Latte
+  'COCMALAAP', // Coconut Matcha Latte
+  'GINBLAAPP', // Gingerbread Latte
   'TRWCROAPP', // True White + Croissant de queso y jamón
 ]);
-/** Bebidas de un solo tamaño: el tamaño que mande Rappi no es un vaso (Hot Drip V60 solo es Tradicional caliente). */
-const SIN_TAMANO: ReadonlySet<string> = new Set(['1HDV60']);
+/**
+ * Bebidas de un solo tamaño (Único en Costeo): el tamaño que mande Rappi no es un vaso. Hot Drip V60 solo es
+ * Tradicional caliente; Cold Drip V60 y + Milk, desde el 2026-12-09 (recetario de Canva: una porción; el POS no manda vaso).
+ */
+const SIN_TAMANO: ReadonlySet<string> = new Set(['1HDV60', '1CDV60', '1CDV60M']);
 /**
  * Vaso del POS para el tamaño de Rappi. Rappi escribe el tamaño de muchas formas («Tradicional», «Tradicional 240 ml»,
  * «Mediano 440 ml», «Grande», «Grande 590 ml.»…) y sus ml no siempre corresponden a la bebida (un Americano llega como
@@ -223,12 +232,11 @@ function vasoRappi(d: string, codigo: string): string | null | undefined {
  * Vaso de las bebidas de Rappi que llegan sin opción de tamaño. Hasta el 2026-11-03 Rappi las vendía así y eran las
  * grandes (Carlo, 2026-10-29): el Large que usa el POS de Namóra para ese producto (1 al 28 de octubre), 355 ml en las
  * calientes y 600 ml en los frappés; el Gelato Frappé Coffee entra con su tamaño Grande (doc 42). Desde el 2026-11-03
- * todas traen los dos tamaños y manda el elegido, salvo los Métodos: Cold Drip V60 va en el vaso chico (Carlo,
- * 2026-11-03; Regular 440 ml = Chica en TAMANOS_VERIFICADOS) y Hot Drip V60 es de tamaño Único, sin vaso.
+ * todas traen los dos tamaños y manda el elegido, salvo los Métodos: los tres V60 son de tamaño Único, sin vaso (Cold
+ * Drip V60 iba en el vaso chico desde el 2026-11-03; desde el 2026-12-09 es Único, recetario de Canva).
  */
 export const VASO_UNICO_RAPPI: Readonly<Record<string, string>> = {
   americano: 'Large - 355ml',
-  'cold drip v60': 'Regular - 440ml',
   'chai latte': 'Large - 355ml',
   'flat caramel': 'Large - 355ml',
   'mad mocha': 'Large - 355ml',

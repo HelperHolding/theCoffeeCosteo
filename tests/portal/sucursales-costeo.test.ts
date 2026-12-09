@@ -88,11 +88,13 @@ describe('tamaño verificado', () => {
       ),
     ).toBeNull();
     // La lista no incluye los pendientes de E1; suma los 6 del recetario oficial (doc 42), el combo Matcha Iced
-    // Latte + Lemon Cake (doc 44), los 4 combos con vaso Regular y Large (doc 45) y Cold Drip V60 solo en Chica (el vaso
-    // chico que le pone Rappi, 2026-11-03) y los 4 Peppermint Mocha (alta 2026-11-17, docs/bi/04).
-    expect(Object.keys(TAMANOS_VERIFICADOS)).toHaveLength(47);
+    // Latte + Lemon Cake (doc 44), los 4 combos con vaso Regular y Large (doc 45), los 4 Peppermint Mocha (alta
+    // 2026-11-17, docs/bi/04) y las 4 altas del recetario de Canva (Coconut Matcha, Foam Coconut Matcha y los 2
+    // Gingerbread, 2026-12-09). Cold Drip V60 ya no: desde el 2026-12-09 es Único, sin vaso.
+    expect(Object.keys(TAMANOS_VERIFICADOS)).toHaveLength(50);
     expect(TAMANOS_VERIFICADOS[CHAI_FRAP]).toEqual({ Regular: 'Chica' });
-    expect(TAMANOS_VERIFICADOS['7799a6fe-bf6f-4247-842c-a071588cd9ac']).toEqual({ Regular: 'Chica' });
+    // Cold Drip V60: Único desde el 2026-12-09 (sin vaso), ya no está en la lista.
+    expect(TAMANOS_VERIFICADOS['7799a6fe-bf6f-4247-842c-a071588cd9ac']).toBeUndefined();
   });
 });
 
