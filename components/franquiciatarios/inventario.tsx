@@ -159,13 +159,14 @@ function Insumo({ companyId, insumo }: { companyId: number; insumo: FranqInsumo 
   const [editando, setEditando] = useState(false);
   const [nombre, setNombre] = useState(insumo.nombre);
   const [unidad, setUnidad] = useState(insumo.unidad);
+  const [categoria, setCategoria] = useState(insumo.categoria ?? '');
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
   const guardar = (activo: boolean) =>
     iniciar(async () => {
       setError(null);
       const r = await intentar(() =>
-        guardarInsumo({ companyId, id: insumo.id, nombre, unidad, orden: insumo.orden, activo }),
+        guardarInsumo({ companyId, id: insumo.id, nombre, unidad, orden: insumo.orden, activo, categoria }),
       );
       if ('error' in r) setError(r.error);
       else setEditando(false);
@@ -173,7 +174,7 @@ function Insumo({ companyId, insumo }: { companyId: number; insumo: FranqInsumo 
   return (
     <li className="px-4 py-3">
       {editando ? (
-        <div className="grid gap-2 sm:grid-cols-[1fr_14rem_auto] sm:items-end">
+        <div className="grid gap-2 sm:grid-cols-[1fr_10rem_10rem_auto] sm:items-end">
           <label className="block text-sm font-medium text-ink">
             Nombre
             <input className={cn(campo, 'mt-1')} value={nombre} onChange={(e) => setNombre(e.target.value)} />
@@ -181,6 +182,15 @@ function Insumo({ companyId, insumo }: { companyId: number; insumo: FranqInsumo 
           <label className="block text-sm font-medium text-ink">
             Se cuenta en
             <input className={cn(campo, 'mt-1')} value={unidad} onChange={(e) => setUnidad(e.target.value)} />
+          </label>
+          <label className="block text-sm font-medium text-ink">
+            Categoría
+            <input
+              className={cn(campo, 'mt-1')}
+              value={categoria}
+              onChange={(e) => setCategoria(e.target.value)}
+              placeholder="Ej.: LECHE"
+            />
           </label>
           <div className="flex gap-2">
             <Button disabled={pendiente} onClick={() => guardar(insumo.activo)}>
@@ -197,7 +207,12 @@ function Insumo({ companyId, insumo }: { companyId: number; insumo: FranqInsumo 
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-medium text-ink">{insumo.nombre}</span>
             <span className="block text-xs text-muted-foreground">
-              En {insumo.unidad} · {insumo.origen === 'sugerido' ? 'sugerido por ventas' : 'agregado a mano'}
+              {insumo.categoria ? `${insumo.categoria} · ` : ''}En {insumo.unidad} ·{' '}
+              {insumo.origen === 'sugerido'
+                ? 'sugerido por ventas'
+                : insumo.origen === 'importado'
+                  ? 'del inventario de la sucursal'
+                  : 'agregado a mano'}
             </span>
           </span>
           <Button
@@ -221,23 +236,25 @@ function Insumo({ companyId, insumo }: { companyId: number; insumo: FranqInsumo 
 function NuevoInsumo({ companyId }: { companyId: number }) {
   const [nombre, setNombre] = useState('');
   const [unidad, setUnidad] = useState('');
+  const [categoria, setCategoria] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
   return (
     <li className="bg-surface-2/50 px-4 py-3">
       <form
-        className="grid gap-2 sm:grid-cols-[1fr_14rem_auto] sm:items-end"
+        className="grid gap-2 sm:grid-cols-[1fr_10rem_10rem_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
           iniciar(async () => {
             setError(null);
             const r = await intentar(() =>
-              guardarInsumo({ companyId, id: null, nombre, unidad, orden: null, activo: true }),
+              guardarInsumo({ companyId, id: null, nombre, unidad, orden: null, activo: true, categoria }),
             );
             if ('error' in r) setError(r.error);
             else {
               setNombre('');
               setUnidad('');
+              setCategoria('');
             }
           });
         }}
@@ -257,7 +274,16 @@ function NuevoInsumo({ companyId }: { companyId: number }) {
             className={cn(campo, 'mt-1')}
             value={unidad}
             onChange={(e) => setUnidad(e.target.value)}
-            placeholder="Ej.: bolsa de 5 kg"
+            placeholder="Ej.: kg, litros, piezas"
+          />
+        </label>
+        <label className="block text-sm font-medium text-ink">
+          Categoría
+          <input
+            className={cn(campo, 'mt-1')}
+            value={categoria}
+            onChange={(e) => setCategoria(e.target.value)}
+            placeholder="Ej.: PERECEDEROS"
           />
         </label>
         <Button type="submit" disabled={pendiente || nombre.trim().length < 2 || !unidad.trim()}>

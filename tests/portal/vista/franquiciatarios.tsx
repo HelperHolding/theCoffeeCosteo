@@ -58,6 +58,9 @@ import { armarExistencias, vigentesEntrada, type ConsumoPorDia } from '../../../
 import { CompraPorRecibir, CompraRecibida, SinSolicitud } from '../../../components/franquiciatarios/recepciones';
 import { CompraGestor, NuevaCompra } from '../../../components/franquiciatarios/compras';
 import { ProveedoresFranq } from '../../../components/franquiciatarios/proveedores';
+import { ValorInventarioFranq } from '../../../components/franquiciatarios/valor';
+import { armarValor, type CosteoInsumo } from '../../../lib/franquiciatarios/valor';
+import { costosInsumo } from './franq-acciones';
 import { armarComprasGestor } from '../../../lib/franquiciatarios/compras';
 
 /**
@@ -839,6 +842,8 @@ export function VistaFranquiciatarios() {
           rappi
           dias={Array.from({ length: 7 }, (_, i) => sumarDias(hoyVentas, -i))}
         />
+      ) : vista === 'valor' ? (
+        <ValorInventarioFranq companyId={514} datos={valorArnes()} />
       ) : vista === 'recepciones' ? (
         <RecepcionesArnes />
       ) : vista === 'compras' ? (
@@ -1557,4 +1562,60 @@ function ComprasArnes() {
       </ul>
     </div>
   );
+}
+
+/** Valor del inventario sintético: categorías por nombre, costos y conteos ilustrativos; algunos sin liga a Costeo. */
+const CATEGORIA_ARNES: [RegExp, string][] = [
+  [/caf[eé]/i, 'CAFÉ'],
+  [/leche|chobani/i, 'LECHE'],
+  [/vaso|tapa|bolsa/i, 'DESECHABLE'],
+  [/croissant|brioche|panqu|brownie/i, 'PANADERIA'],
+  [/queso|pavo/i, 'PERECEDEROS'],
+];
+function valorArnes() {
+  const insumos = tienda.insumos.map((i, k) => ({
+    ...i,
+    unidad: /gr/.test(i.unidad) ? 'kg' : /ml/.test(i.unidad) ? 'litros' : 'piezas',
+    categoria: CATEGORIA_ARNES.find(([re]) => re.test(i.nombre))?.[1] ?? 'INSUMOS',
+    insumo_id: k % 6 === 5 ? null : `costeo-${i.id}`,
+  }));
+  const costeo = new Map<string, CosteoInsumo>();
+  insumos.forEach((i, k) => {
+    if (!i.insumo_id) return;
+    costeo.set(i.insumo_id, {
+      nombre: i.nombre.toUpperCase(),
+      unidad: i.unidad === 'kg' ? 'gr' : i.unidad === 'litros' ? 'ml' : 'pza',
+      presentacion: 1000,
+      costoUnitario: i.unidad === 'piezas' ? 3 + k : (0.02 + k / 100) * (k % 4 === 0 ? 1.3 : 1),
+    });
+  });
+  return armarValor({
+    insumos,
+    costos: insumos.map((i, k) => ({
+      id: k + 1,
+      company_id: 514,
+      insumo_id: i.id,
+      costo: costosInsumo.get(i.id) ?? (i.unidad === 'piezas' ? 3 + k : (20 + k * 10)),
+      fuente: 'importado' as const,
+      nombre: 'Inventario',
+      registrado_por: 'g',
+      registrado_en: '',
+    })),
+    conteos: insumos.map((i, k) => ({
+      id: 9000 + k,
+      company_id: 514,
+      dia: sumarDias(tienda.dia, -3),
+      momento: 'apertura' as const,
+      insumo_id: i.id,
+      cantidad: (k % 5) + 1.5,
+      barista_id: null,
+      nombre: 'Inventario',
+      registrado_por: 'g',
+      registrado_en: '',
+      sesion: null,
+      dispositivo: null,
+      corrige_id: null,
+    })),
+    costeo,
+  });
 }

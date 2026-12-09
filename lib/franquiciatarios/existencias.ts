@@ -11,13 +11,9 @@ import type { EntradaPedido, FranqConteo, FranqEntrada, FranqInsumo, FranqMerma 
 
 export const DIAS_EXISTENCIAS = 14;
 
-/**
- * Unidades base de Costeo (gr, ml o pza) por unidad de conteo. La lista sugerida cuenta por paquete cuando la
- * presentación es mayor a 1 («paquete de 1500 gr», migración 83): entonces el factor es la presentación; si la gerencia
- * la cambió a la unidad base, es 1. La misma regla que las mermas.
- */
-export const factorConteo = (unidad: string, presentacion: number | null | undefined) =>
-  presentacion && presentacion > 1 && /^paquete/i.test(unidad.trim()) ? presentacion : 1;
+/** Conversión de la unidad de conteo a la unidad base de Costeo (ver unidades.ts). */
+export { factorConteo } from './unidades';
+import { factorConteo } from './unidades';
 
 export const vigentesEntrada = (es: FranqEntrada[]) => {
   const corregidas = new Set(es.map((e) => e.corrige_id).filter((x) => x !== null));

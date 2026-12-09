@@ -1059,3 +1059,14 @@ export async function entradaDirecta(d: {
   avisar();
   return { ok: true };
 }
+
+// ── Costo por unidad de conteo (migración 110) ───────────────────────────────────────────────────────────────────
+export const costosInsumo = new Map<number, number>();
+export async function guardarCostoInsumo(_c: number, insumo: number, costo: number): Promise<Resultado> {
+  await espera();
+  if (tienda.rol === 'barista') return { error: 'Solo el gerente o el franquiciatario capturan costos.' };
+  if (!(costo >= 0)) return { error: 'Escribe un costo válido.' };
+  costosInsumo.set(insumo, costo);
+  avisar();
+  return { ok: true };
+}

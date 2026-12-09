@@ -344,6 +344,7 @@ export async function guardarInsumo(datos: {
   unidad: string;
   orden: number | null;
   activo: boolean;
+  categoria?: string | null;
 }): Promise<Resultado> {
   const c = await contexto(datos.companyId);
   if (!c || !esGestorFranq(c.rol)) return { error: 'Solo el gerente o el franquiciatario ajustan la lista.' };
@@ -355,7 +356,18 @@ export async function guardarInsumo(datos: {
       p_unidad: String(datos.unidad ?? ''),
       p_orden: datos.orden,
       p_activo: datos.activo,
+      p_categoria: typeof datos.categoria === 'string' ? datos.categoria.slice(0, 60) : null,
     }),
+  );
+}
+
+/** Costo por unidad de conteo de un insumo (para valuar el inventario). Solo gerencia. */
+export async function guardarCostoInsumo(companyId: number, insumo: number, costo: number): Promise<Resultado> {
+  const c = await contexto(companyId);
+  if (!c || !esGestorFranq(c.rol)) return { error: 'Solo el gerente o el franquiciatario capturan costos.' };
+  if (!Number.isFinite(costo) || costo < 0) return { error: 'Escribe un costo válido.' };
+  return ejecutar(() =>
+    c.db.rpc('franq_insumo_costo_guardar', { p_company: companyId, p_insumo: Number(insumo), p_costo: costo }),
   );
 }
 
