@@ -163,3 +163,17 @@ Deno.test("cargarFilas: la posiciÃ³n usa el disponible para la venta (contable â
   }), "2026-12-09T00:00:00Z");
   assertEquals(filas.map((f) => [f.sku, f.inventario]), [["CON", 54], ["SIN", 12]]);
 });
+
+Deno.test("cargarFilas: un disponible negativo cuenta como 0 (plan de Victor)", async () => {
+  const mm = (sku: string) => ({ sku, minimo: 10, maximo: 20, venta_diaria: 1, kits_max: 0, lead_time: 5 });
+  const filas = await cargarFilas(dbTablas({
+    com_minmax: [mm("NEG"), mm("CNEG")],
+    com_catalogo: [
+      { sku: "NEG", nombre: "Disponible negativo", zoho_stock: -43.8, zoho_disponible_venta: -51.8, saldo_yulius: 0 },
+      { sku: "CNEG", nombre: "Contable negativo", zoho_stock: -2, zoho_disponible_venta: null, saldo_yulius: 0 },
+    ],
+    com_zoho_oc_lineas: [],
+    com_oc_auto: [],
+  }), "2026-12-09T00:00:00Z");
+  assertEquals(filas.map((f) => [f.sku, f.inventario]), [["NEG", 0], ["CNEG", 0]]);
+});

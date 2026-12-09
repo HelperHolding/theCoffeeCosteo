@@ -51,8 +51,9 @@ export async function cargarFilas(db: SupabaseClient, desdeSync: string): Promis
       zoho_vendor_id: (c.zoho_vendor_id as string) ?? null, zoho_vendor_name: (c.zoho_vendor_name as string) ?? null,
       costo: num(c.costo_unitario),
       // Disponible para la venta de Zoho (contable menos lo comprometido en OV; pedido del usuario 2026-12-08). Sin él aún
-      // (antes del primer sync con la columna), el contable. El mismo de la pantalla Inventario.
-      inventario: Number(c.zoho_disponible_venta ?? c.zoho_stock ?? 0),
+      // (antes del primer sync con la columna), el contable. El mismo de la pantalla Inventario. Un negativo cuenta como 0
+      // (plan de abasto de Victor, 08-dic): es un dato por revisar en Zoho, no piezas que reponer.
+      inventario: Math.max(0, Number(c.zoho_disponible_venta ?? c.zoho_stock ?? 0) || 0),
       saldo_yulius: Number(c.saldo_yulius ?? 0),
       enCamino: camino.get(m.sku) ?? 0, enOcAbierta: abierta.has(m.sku),
       minimo: Number(m.minimo), maximo: Number(m.maximo), venta_diaria: Number(m.venta_diaria), kits_max: Number(m.kits_max),

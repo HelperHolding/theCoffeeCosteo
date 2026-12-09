@@ -157,8 +157,10 @@ export interface FilaQuePedir {
   nombre: string;
   vendor: string;
   vendorNombre: string;
-  /** Disponible para la venta de Zoho: contable menos comprometido en OV (más 3PL si está activado). */
+  /** Disponible para la venta de Zoho: contable menos comprometido en OV, negativo como 0 (más 3PL si está activado). */
   inventario: number;
+  /** El disponible de Zoho cuando sale negativo (se tomó como 0 y hay que revisarlo); null si no. */
+  negativo?: number | null;
   /** Físico de Zoho, solo informativo. */
   fisico: number | null;
   camino: number;
@@ -226,7 +228,9 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
     .filter((m) => !esInactivo(cat.get(m.sku)))
     .map((m) => {
       const c = cat.get(m.sku);
-      const inventario = disponibleVenta(c) + (d.yulius ? n(c?.saldo_yulius) : 0);
+      // Un disponible negativo cuenta como 0 (plan de abasto de Victor, 08-dic) y se marca para revisar en Zoho.
+      const zoho = disponibleVenta(c);
+      const inventario = Math.max(0, zoho) + (d.yulius ? n(c?.saldo_yulius) : 0);
       const v = n(m.venta_diaria);
       const a = compra.get(m.sku);
       const costo = n(c?.costo_unitario) > 0 ? Number(c!.costo_unitario) : null;
@@ -237,6 +241,7 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
         vendor: String(c?.zoho_vendor_id || c?.zoho_vendor_name || '(sin proveedor)'),
         vendorNombre: c?.zoho_vendor_name || '(sin proveedor)',
         inventario,
+        negativo: zoho < 0 ? zoho : null,
         fisico: fisicoZoho(c),
         camino,
         llegada: d.llegadas?.[m.sku] ?? null,
