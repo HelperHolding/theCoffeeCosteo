@@ -659,6 +659,18 @@ describe('pendientes de la medición de #285 (Carlos, 2026-12-10)', () => {
         ['LECHE DESLACTOSADAS', 290],
       ]),
     );
+    expect(
+      cambiosPersonalizaciones(
+        '49ef4055-997e-4fcc-a52d-16aca66d964b',
+        ['Cold Drip V60 + Milk White', 'Lactose free'],
+        [{ insumo: 'LECHE ENTERA', cantidad: 36 }],
+      ),
+    ).toEqual(
+      new Map([
+        ['LECHE ENTERA', -36],
+        ['LECHE DESLACTOSADAS', 36],
+      ]),
+    );
     const CHAI_LEMON = '07382fb6-ea6e-4c4e-bd98-a112daf1d62f';
     expect(
       cambiosPersonalizaciones(CHAI_LEMON, ['Oatmilk'], [{ insumo: 'LECHE ENTERA', cantidad: 170 }]),

@@ -1070,6 +1070,13 @@ const ESSENTIA_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
   },
   // Iced Blueberry Matcha y Chai Latte + Lemon Cake: leche entera directa en la receta; las otras leches la cambian, mismos
   // ml (leches vegetales decididas, PR #81)
+  // Cold Drip V60 + Milk: 36 ml de leche entera en la receta; las otras leches la cambian, mismos ml
+  '49ef4055-997e-4fcc-a52d-16aca66d964b': {
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
+  },
   '4fb97fb3-b62f-4d7d-a9f5-db9d5cf5b5c9': {
     'Almond Milk': ALMENDRA_POR_ENTERA,
     'Coconut Milk': COCO_POR_ENTERA,
