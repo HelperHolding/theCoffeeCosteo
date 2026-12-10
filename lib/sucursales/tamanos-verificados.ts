@@ -2,8 +2,9 @@
  * Tamaños verificados por producto (receta de Costeo): qué vaso del POS («Regular - …ml» / «Large - …ml») corresponde
  * a qué tamaño de Costeo. Lista explícita, NUNCA una regla global: solo productos con evidencia de precio por tamaño en
  * 532 (E1 del doc 16, lotes 3 y 4) o con la receta del recetario oficial 2026 (doc 42: Fresh Sodas, Iced Blueberry Matcha,
- * Matcha Iced Mint y los Gelato Frappés Coffee y Matcha). Quedan fuera, por ejemplo, el Grande de Chai Frap y el Gelato
- * Frappé Chai (el POS lo vende sin vaso: es de tamaño Único). «Sin vaso» solo se costea en productos de tamaño Único (ver costeo.ts).
+ * Matcha Iced Mint y los Gelato Frappés Coffee y Matcha). Queda fuera, por ejemplo, el Gelato Frappé Chai (el POS lo
+ * vende sin vaso: es de tamaño Único). «Sin vaso» se costea como Único o, si la receta tiene tamaños, como su Regular
+ * (Carlos, 2026-12-10; ver costeo.ts).
  * Cambiar esta lista exige evidencia y revisión, como un lote.
  */
 export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Large', 'Chica' | 'Grande'>>> = {
@@ -98,7 +99,8 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   // Matcha Frap (FRAMATAPP)
   'bb72c7a6-d900-4d47-bf56-4a74654ccf4b': { Regular: 'Chica', Large: 'Grande' }, // lote 3, doc 26
   // Chai Frap (FRACHAAPP)
-  'a00da002-92a3-4a48-ab47-b62ee9aa6a13': { Regular: 'Chica' }, // lote 3, doc 26: Grande sin precio comparable
+  // Grande: 50 g de base, 200 ml de leche y 312 g de hielo, igual en el recetario de Canva (Carlos, 2026-12-10)
+  'a00da002-92a3-4a48-ab47-b62ee9aa6a13': { Regular: 'Chica', Large: 'Grande' }, // lote 3, doc 26
   // Iced Latte (5IL)
   'fcf0d45d-76b2-48a4-8d96-d8abc228eca8': { Regular: 'Chica', Large: 'Grande' }, // lote 4, doc 28
   // Urban Chocolate (4UC)
@@ -116,3 +118,11 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   // Matcha Iced Mint (7IC)
   '4b651700-0745-42fe-8e78-7b44dbdb66ee': { Regular: 'Chica', Large: 'Grande' }, // recetario oficial p.37, doc 42
 };
+
+/**
+ * Panes y alimentos de tamaño Único: un vaso en el ticket (p. ej. «Large») es un error de captura y se costea el Único
+ * (Carlos, 2026-12-10: «es un pan, no tiene tamaño»).
+ */
+export const SIN_TAMANO: ReadonlySet<string> = new Set([
+  'dfc7c79e-a484-4e61-8306-063acc0fe9c8', // Banana Cake
+]);

@@ -69,6 +69,23 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '58fff580-f38b-45f8-a14d-dfff4c2e8ad1': [
     'Milk', // leche entera, la de la receta
   ],
+  // Cold Drip V60: Black o White, siempre 18 g de grano y se costea con White (Carlos, 2026-12-10)
+  '7799a6fe-bf6f-4247-842c-a071588cd9ac': [
+    'Cold Drip V60 Black', // misma cantidad de grano; se costea con White, el de la receta
+    'Cold Drip V60 White', // grano White de la receta
+  ],
+  // Cold Drip V60 + Milk: mismo grano que el Cold Drip V60
+  '49ef4055-997e-4fcc-a52d-16aca66d964b': [
+    'Cold Drip V60 Black', // misma cantidad de grano; se costea con White, el de la receta
+    'Cold Drip V60 White', // grano White de la receta
+  ],
+  // Fresh Soda Pink Lemonade y Passion fruit: la receta lleva agua con gas Topo Chico (Canva; Carlos, 2026-12-10)
+  'e5b9dc6b-e750-4a91-8120-065cd719582c': [
+    'With Sparkling Water (Fresh Soda)', // agua con gas Topo Chico, la de la receta
+  ],
+  '6465a09a-6612-4542-8298-67108c507e12': [
+    'With Sparkling Water (Fresh Soda)', // agua con gas Topo Chico, la de la receta
+  ],
   // Croissant filled with cheese
   '49a02218-0eb3-4a49-8742-c4b6c6c0da9c': [
     'Chipotle Mayo', // extra sin costo: se costea en $0 (Carlo, 2026-11-02)
@@ -236,6 +253,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '9756eec9-1f09-45ee-a45b-21ac8c54bb22': [
     'Milk', // leche entera, la de la receta
     'Without Honey', // la receta no lleva miel
+    'Without Sprinkles', // la receta no lleva chispas
     'Without White Sprinkles', // la receta no lleva chispas blancas
   ],
   // Matcha Iced Latte + Lemon Cake
@@ -246,6 +264,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '4b651700-0745-42fe-8e78-7b44dbdb66ee': [
     'Average Mint', // = receta: 15 ml de jarabe de menta (Carlo, 2026-11-03)
     'Milk', // leche entera, la de la receta
+    'Without White Sprinkles', // la receta no lleva chispas blancas (como el Matcha Iced Latte)
   ],
   // Matcha Latte
   'c7ca994c-897c-45d7-a62f-a7ba2f66bbce': [
@@ -435,13 +454,17 @@ export const personalizacionNeutra = (recetaId: string, nombre: string) =>
 
 /**
  * Cómo cambia la receta una personalización: un insumo por otro con la misma cantidad (`cambia`), la cantidad final
- * de un insumo de la receta (`cantidad`; 0 = sin él), o un insumo que la receta no trae (`agrega`, solo de la lista
- * cerrada de sustitutos, como la miel). Los nombres son los de Costeo.
+ * de un insumo de la receta (`cantidad`; 0 = sin él; `cantidades` para varios a la vez), un insumo que la receta no
+ * trae (`agrega`, solo de la lista cerrada de sustitutos, como la miel) o la leche que se agrega a una bebida sin
+ * leche (`leche`). Los nombres son los de Costeo.
  */
 export type Ajuste =
   | { cambia: { de: string; a: string } }
   | { cantidad: { insumo: string; valor: number } }
-  | { agrega: { insumo: string; valor: number } };
+  | { cantidades: readonly { insumo: string; valor: number }[] }
+  | { agrega: { insumo: string; valor: number } }
+  /** Leche que la receta no trae (Americano, Cold brew): una sola por bebida; la deslactosada o vegetal gana. */
+  | { leche: { insumo: string; valor: number } };
 
 const LECHE = 'LECHE ENTERA';
 const DESLACTOSADA = 'LECHE DESLACTOSADAS';
@@ -805,9 +828,13 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
     'Lactose free': DESLACTOSADA_POR_ENTERA,
     Oatmilk: AVENA_POR_ENTERA,
   },
-  // True White + Croissant Serrano & Gouda
+  // True White + Croissant Serrano & Gouda: leche entera directa en los dos tamaños, como el True White (2026-12-10)
   '14c61cda-2564-402a-b70f-82ebafc8d7b4': {
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
   },
   // True White + Croissant filled with cheese and ham
   'fd4c5628-6681-47dd-ab01-2d0de8ae6d28': {
@@ -817,9 +844,13 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
     'Lactose free': DESLACTOSADA_POR_ENTERA,
     Oatmilk: AVENA_POR_ENTERA,
   },
-  // True White + Grilled Ham & Cheese Sandwich
+  // True White + Grilled Ham & Cheese Sandwich: leche entera directa en los dos tamaños, como el True White (2026-12-10)
   'd950794b-23cf-4f1c-a775-ee71f5001eff': {
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
   },
   // True White + Pain Au Chocolat
   '370a151c-2cc8-4d54-bea6-0b81310637e7': {
@@ -971,16 +1002,87 @@ const JARABES_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
   ),
 };
 
+/**
+ * Respuestas de Carlos al PDF «Costeo Essentia: lo que falta» (2026-12-10), con el recetario oficial de Canva. El
+ * recetario es uno solo: valen para todas las sucursales.
+ * - Dirty Chai y Chocold Mint «With Coffee»: espresso doble = 18 g de café White, en Regular y Large.
+ * - Americano y Cold brew con leche: 40 ml (Canva: «añada 40 ml de leche vaporizada»); deslactosada y vegetales, los
+ *   mismos ml. Una sola leche por bebida: si el ticket trae «With Milk» y «Lactose free», cuenta la deslactosada.
+ * - Agua de la Fresh Soda: Topo Chico (insumo de preparación; Perrier es solo de venta); la tónica es Schweppes.
+ *   Matcha Iced Latte «With Sprinkles»: 4 g de chip. Los tres van en la lista de sustitutos (migración 122).
+ * - Sora Iced Latte: el blend es mitad coco y mitad vainilla (receta 7.5 + 7.5 = 15 ml); Más y Menos = 20 y 10 ml.
+ *   El Sora Latte caliente lleva el blend como subreceta: su Más/Menos sigue sin calcularse.
+ */
+const CON_CAFE: Ajuste = { agrega: { insumo: CAFE_WHITE, valor: 18 } };
+const CON_LECHE = (conLeche: string): Readonly<Record<string, Ajuste>> => ({
+  [conLeche]: { leche: { insumo: LECHE, valor: 40 } },
+  'Lactose free': { leche: { insumo: DESLACTOSADA, valor: 40 } },
+  Oatmilk: { leche: { insumo: 'LECHE AVENA', valor: 40 } },
+  'Almond Milk': { leche: { insumo: 'LECHE ALMENDRA', valor: 40 } },
+  'Coconut Milk': { leche: { insumo: 'LECHE COCO', valor: 40 } },
+});
+const COCO_VAINILLA = (total: number): Ajuste => ({
+  cantidades: [
+    { insumo: 'JARABE DE COCO 1 LT (1 PZA)', valor: total / 2 },
+    { insumo: VAINILLA, valor: total / 2 },
+  ],
+});
+const TOPO_CHICO = 'AGUA MINERAL TOPO CHICO 355 ML';
+const TONICA = 'SCHWEPPES AGUA TÓNICA 296 ML';
+const ESSENTIA_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
+  // Fresh Soda: agua con gas Topo Chico en la receta; «With Tonic» la cambia por tónica Schweppes, mismos ml (Canva:
+  // «se puede personalizar con agua de filtro o tónica, la misma cantidad»; Carlos, 2026-12-10).
+  'e5b9dc6b-e750-4a91-8120-065cd719582c': {
+    'With Tonic (Fresh Soda)': { cambia: { de: TOPO_CHICO, a: TONICA } },
+  },
+  '6465a09a-6612-4542-8298-67108c507e12': {
+    'With Tonic (Fresh Soda)': { cambia: { de: TOPO_CHICO, a: TONICA } },
+  },
+  // Black Ginger y Espresso Tonic: tónica en la receta; «With Sparkling Water» la cambia por Topo Chico, mismos ml.
+  'af7eeb7f-d1e2-4ea8-a8ab-d3c0f96b2e95': {
+    'With Sparkling Water (Fresh Soda)': { cambia: { de: TONICA, a: TOPO_CHICO } },
+  },
+  '4af99017-fa21-4a12-8aa1-213a145b8d4b': {
+    'With Sparkling Water (Fresh Soda)': { cambia: { de: TONICA, a: TOPO_CHICO } },
+  },
+  // Matcha Iced Latte: la receta no lleva chispas; «With Sprinkles» = 4 g de chip de chocolate (Carlos, 2026-12-10)
+  '9756eec9-1f09-45ee-a45b-21ac8c54bb22': { 'With Sprinkles': { agrega: { insumo: CHIPS, valor: 4 } } },
+  // Chai Latte (6CM), Chai Iced Latte (1ICHAI) y Chai Latte + Lemon Cake (CHALEMAPP)
+  '5153b158-4329-4ffd-9e79-9cc9d4f06a2a': { 'With Coffee (Dirty Chai)': CON_CAFE },
+  '130033f6-dd70-4178-8366-945ea9674199': { 'With Coffee (Dirty Chai)': CON_CAFE },
+  '07382fb6-ea6e-4c4e-bd98-a112daf1d62f': { 'With Coffee (Dirty Chai)': CON_CAFE },
+  // Iced Chocolate: el espresso doble va en lugar de los 10 ml de agua (agua en $0)
+  'c55e8b1f-300e-42f7-9c4a-f57b038c987e': { 'With coffee (Chocold Mint)': CON_CAFE },
+  // Americano y Cold brew: no llevan leche
+  '500360bd-fd76-4e22-bf01-9bd3ed6e2ae7': CON_LECHE('With Milk (Americano)'),
+  '00f47aba-88e6-4ebc-a815-5833f8b29871': CON_LECHE('With Milk (Cold Brew)'),
+  // Sora Iced Latte (Signature)
+  '087d714a-45ca-44da-a3ad-55ce92a2bccb': {
+    'More Coco Vanilla Flavor (20ml)': COCO_VAINILLA(20),
+    'Less Coco Vanilla Flavor (10ml)': COCO_VAINILLA(10),
+  },
+};
+
 export const PERSONALIZACIONES_AJUSTADAS: Record<
   string,
   Readonly<Record<string, Ajuste>>
 > = Object.fromEntries(
-  [...new Set([...Object.keys(AJUSTES_BASE), ...RECETAS_CON_MIEL, ...Object.keys(JARABES_CANVA)])].map(
-    (id) => [
-      id,
-      { ...AJUSTES_BASE[id], ...(RECETAS_CON_MIEL.includes(id) ? CON_MIEL : {}), ...JARABES_CANVA[id] },
-    ],
-  ),
+  [
+    ...new Set([
+      ...Object.keys(AJUSTES_BASE),
+      ...RECETAS_CON_MIEL,
+      ...Object.keys(JARABES_CANVA),
+      ...Object.keys(ESSENTIA_CANVA),
+    ]),
+  ].map((id) => [
+    id,
+    {
+      ...AJUSTES_BASE[id],
+      ...(RECETAS_CON_MIEL.includes(id) ? CON_MIEL : {}),
+      ...JARABES_CANVA[id],
+      ...ESSENTIA_CANVA[id],
+    },
+  ]),
 );
 
 export const ajusteVerificado = (recetaId: string, nombre: string): Ajuste | undefined =>
