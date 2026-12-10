@@ -224,6 +224,7 @@ vi.mock('../../lib/supabase/servidor', () => ({
 }));
 
 import { GET as vivo } from '../../app/api/sucursales/[companyId]/vivo/route';
+import { GET as rangoGet } from '../../app/api/sucursales/[companyId]/rango/route';
 import { GET as productosGet } from '../../app/api/sucursales/[companyId]/productos/route';
 import { GET as pedidosGet } from '../../app/api/sucursales/[companyId]/pedidos/route';
 import { GET as costeoGet } from '../../app/api/sucursales/[companyId]/costeo/route';
@@ -585,6 +586,93 @@ describe('En vivo', () => {
     const d = await (await llamar(vivo, '612')).json();
     expect(d.lecturas.hoy.estado).toBe('error');
     expect(fetchSpy.mock.calls.every(([u]) => String(u).includes('/company/list/all'))).toBe(true);
+  });
+});
+
+describe('En vivo · Rango', () => {
+  it('periodo con hoy: hoy hasta ahora, sin el pedido posterior; base = los 3 días anteriores', async () => {
+    const r = await llamar(rangoGet, '612', '?desde=2026-10-20&hasta=2026-10-22');
+    expect(r.headers.get('cache-control')).toBe('private, no-store');
+    const d = await r.json();
+    expect(d.periodo).toEqual({ desde: '2026-10-20', hasta: '2026-10-22', dias: 3, incluyeHoy: true });
+    expect(d.base).toEqual({ desde: '2026-10-17', hasta: '2026-10-19' });
+    expect(d.kpis).toMatchObject({ pedidos: 3, ventaCent: 49500 });
+    expect(d.porDia.map((x: { fecha: string; pedidos: number }) => [x.fecha, x.pedidos])).toEqual([
+      ['2026-10-20', 0],
+      ['2026-10-21', 1],
+      ['2026-10-22', 2],
+    ]);
+    expect(d.porDia[0].base).toEqual({ fecha: '2026-10-17', pedidos: 0, ventaCent: 0 });
+    // Base sin pedidos: no hay porcentaje contra cero.
+    expect(d.kpisBase.pedidos).toBe(0);
+    expect(d.comparativo.venta).toBeNull();
+    expect(d.porHora.periodo[11].pedidos).toBe(1);
+    expect(d.porHora.periodo).toHaveLength(24);
+    expect(d.conciliacion.diferenciaCent).toBe(0);
+    expect(JSON.stringify(d)).not.toMatch(/tk-secreto|refundId|uuid-sintetico|netAmout|percentageOfTransfer/);
+  });
+
+  it('con hoy en el periodo, el último día de la base se corta a la misma hora (como En vivo)', async () => {
+    // Hoy (22-oct) va hasta las 12:00:00: cuenta 08:00 y 11:59:59. Su par en la base es el 21-oct, que solo tiene
+    // un pedido a las 10:00; si llevara otro a las 15:00, ese no debe contar.
+    api = apiFalsa({
+      '2026-10-22': [pedido('2026-10-22', '08:00:00'), pedido('2026-10-22', '11:59:59')],
+      '2026-10-21': [pedido('2026-10-21', '10:00:00'), pedido('2026-10-21', '15:00:00')],
+    });
+    fetchSpy = vi.fn<typeof fetch>(api.fetch);
+    __reiniciarParaPruebas({
+      fetch: fetchSpy,
+      esperar: async () => {},
+      ahora: () => AHORA,
+      token: () => 't',
+    });
+    const d = await (await llamar(rangoGet, '612', '?desde=2026-10-22&hasta=2026-10-22')).json();
+    expect(d.base).toEqual({ desde: '2026-10-21', hasta: '2026-10-21' });
+    expect(d.kpis.pedidos).toBe(2);
+    expect(d.kpisBase.pedidos).toBe(1);
+    expect(d.comparativo.pedidos).toBeCloseTo(1);
+    expect(d.porDia[0].base.pedidos).toBe(1);
+    expect(d.porHora.base[15].pedidos).toBe(0);
+    // Un periodo cerrado no corta nada: el 21-oct cuenta completo.
+    const c = await (await llamar(rangoGet, '612', '?desde=2026-10-21&hasta=2026-10-21')).json();
+    expect(c.kpis.pedidos).toBe(2);
+  });
+
+  it('periodo cerrado contra el periodo anterior del mismo largo, día por día', async () => {
+    const d = await (await llamar(rangoGet, '612', '?desde=2026-10-21&hasta=2026-10-21')).json();
+    expect(d.periodo.incluyeHoy).toBe(false);
+    expect(d.base).toEqual({ desde: '2026-10-20', hasta: '2026-10-20' });
+    const s = await (await llamar(rangoGet, '612', '?desde=2026-10-15&hasta=2026-10-21')).json();
+    expect(s.base).toEqual({ desde: '2026-10-08', hasta: '2026-10-14' });
+    expect(s.porDia).toHaveLength(7);
+    expect(s.kpis.pedidos).toBe(3);
+    expect(s.porDia[0]).toMatchObject({ fecha: '2026-10-15', pedidos: 2, base: { fecha: '2026-10-08' } });
+  });
+
+  it('el filtro de origen aplica a KPIs, días y pagos; el desglose por origen ve todos', async () => {
+    const d = await (await llamar(rangoGet, '612', '?origen=app&desde=2026-10-21&hasta=2026-10-22')).json();
+    expect(d.kpis.pedidos).toBe(1);
+    expect(d.pagos.map((p: { etiqueta: string }) => p.etiqueta)).toEqual(['Monedero virtual']);
+    expect(d.origenes.reduce((a: number, o: { pedidos: number }) => a + o.pedidos, 0)).toBe(3);
+  });
+
+  it('más de 62 días, fechas futuras o al revés → 400 sin tocar al proveedor', async () => {
+    fetchSpy.mockClear();
+    for (const q of [
+      '?desde=2026-08-01&hasta=2026-10-21',
+      '?desde=2026-10-21&hasta=2026-10-23',
+      '?desde=2026-10-21&hasta=2026-10-20',
+      '?desde=ayer&hasta=2026-10-20',
+    ])
+      expect((await llamar(rangoGet, '612', q)).status).toBe(400);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('sin acceso a la sucursal → 404 sin tocar al proveedor', async () => {
+    sesion.companias = [];
+    fetchSpy.mockClear();
+    expect((await llamar(rangoGet, '612', '?desde=2026-10-21&hasta=2026-10-21')).status).toBe(404);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 

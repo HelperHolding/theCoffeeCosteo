@@ -106,6 +106,36 @@ export interface RespuestaVivo {
   conciliacion: Conciliacion;
 }
 
+/** Ventas · En vivo en modo Rango: un periodo de días (hasta 62) contra el periodo anterior del mismo largo. */
+export interface RespuestaRango {
+  sucursal: SucursalInfo;
+  origen: FiltroOrigen;
+  periodo: { desde: string; hasta: string; dias: number; incluyeHoy: boolean };
+  /** Los mismos días justo antes del periodo. */
+  base: { desde: string; hasta: string };
+  generadoEn: number;
+  lecturas: { periodo: LecturaInfo; base: LecturaInfo };
+  kpis: Resumen;
+  kpisBase: Resumen | null;
+  comparativo: { venta: number | null; pedidos: number | null; ticket: number | null } | null;
+  /** Un renglón por día del periodo; `base` es el día en la misma posición del periodo anterior (null sin lectura). */
+  porDia: {
+    fecha: string;
+    pedidos: number;
+    ventaCent: number;
+    base: { fecha: string; pedidos: number; ventaCent: number } | null;
+  }[];
+  /** Pedidos y venta por hora sumados en todo el periodo (base null si su lectura no es completa). */
+  porHora: {
+    periodo: { pedidos: number; ventaCent: number }[];
+    base: { pedidos: number; ventaCent: number }[] | null;
+  };
+  origenes: RespuestaVivo['origenes'];
+  productosTop: ProductoResumen[];
+  pagos: RespuestaVivo['pagos'];
+  conciliacion: Conciliacion;
+}
+
 export interface RespuestaProductos {
   sucursal: SucursalInfo;
   origen: FiltroOrigen;
