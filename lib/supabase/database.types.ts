@@ -94,6 +94,8 @@ export interface PrecioLista {
   producto_id: string;
   tamano_id: string;
   lista: 'B' | 'C';
+  /** Migración 116: 'mostrador' (Mostrador y App propia) o 'rappi'. */
+  canal: 'mostrador' | 'rappi';
   precio: number;
   evidencia: string;
   carga_id: string | null;

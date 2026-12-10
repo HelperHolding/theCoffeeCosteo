@@ -59,7 +59,7 @@ function exportar(sucursales: ResumenSucursal[], elegida: ResumenSucursal | null
             'Mostrador/App: estándar': f.canales.pos.estandar,
             'Mostrador/App: margen bruto real': f.canales.pos.margenReal,
             'Mostrador/App: último día': f.canales.pos.fecha,
-            'Rappi: portal': f.canales.rappi.portal,
+            'Rappi: su lista': f.canales.rappi.portal,
             'Rappi: real': f.canales.rappi.real,
             'Rappi: estándar': f.canales.rappi.estandar,
             'Rappi: margen bruto real': f.canales.rappi.margenReal,
@@ -106,7 +106,8 @@ export function ListasSucursal({
     ? filas.filter(
         (f) =>
           diferencia(f.canales.pos.real, f.canales.pos.estandar) !== null ||
-          diferencia(f.canales.pos.real, f.canales.pos.portal) !== null,
+          diferencia(f.canales.pos.real, f.canales.pos.portal) !== null ||
+          diferencia(f.canales.rappi.real, f.canales.rappi.portal) !== null,
       )
     : filas;
   const ir = (id: number) => router.push(`${ruta}?s=${id}`, { scroll: false });
@@ -239,7 +240,9 @@ export function ListasSucursal({
                     <th className="text-right">vs lista</th>
                     <th className="text-right">vs estándar</th>
                     <th className="text-right">Margen real</th>
+                    <th className="text-right">Rappi lista {actual.lista}</th>
                     <th className="text-right">Rappi real</th>
+                    <th className="text-right">vs lista</th>
                     <th className="text-right">Margen Rappi</th>
                     <th className="text-right">Último día</th>
                   </tr>
@@ -274,7 +277,11 @@ export function ListasSucursal({
                           <Dif real={p.real} contra={p.estandar} />
                         </td>
                         <td className="text-right tabular">{porcentaje(p.margenReal)}</td>
+                        <td className="text-right tabular">{r.portal === null ? '—' : dinero(r.portal)}</td>
                         <td className="text-right tabular">{r.real === null ? '—' : dinero(r.real)}</td>
+                        <td className="text-right tabular">
+                          <Dif real={r.real} contra={r.portal} />
+                        </td>
                         <td className="text-right tabular">{porcentaje(r.margenReal)}</td>
                         <td className="text-right text-xs text-muted-foreground">
                           {fecha(p.fecha ?? r.fecha)}
@@ -288,10 +295,10 @@ export function ListasSucursal({
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Lista: el precio de la lista de la sucursal en Costeo (A, B o C). Real POS: precio que más se
-            cobró el último día con venta (Mostrador o App), sin descuentos. Grande = precio base + cargo de
-            «Large». Estándar: el precio real que cobran más sucursales. Margen bruto = venta sin IVA − costo
-            − envase.
+            Lista: el precio de la lista de la sucursal en Costeo (A, B o C), en Mostrador/App y en Rappi.
+            Real POS: precio que más se cobró el último día con venta (Mostrador o App), sin descuentos.
+            Grande = precio base + cargo de «Large». Estándar: el precio real que cobran más sucursales.
+            Margen bruto = venta sin IVA − costo − envase.
           </p>
         </section>
       )}

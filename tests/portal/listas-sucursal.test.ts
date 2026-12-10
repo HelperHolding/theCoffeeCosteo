@@ -179,16 +179,17 @@ describe('precios reales', () => {
       ],
       listas: new Map([[2, 'B']]),
       preciosLista: new Map([
-        [`${TW}:t-Chica:B`, 86],
-        [`${TW}:t-Grande:B`, 98],
+        [`${TW}:t-Chica:B:mostrador`, 86],
+        [`${TW}:t-Grande:B:mostrador`, 98],
       ]),
     });
     const cancun = conB.filas.get(2)!;
     expect(cancun[0].canales.pos).toMatchObject({ portal: 86, real: 86 });
     expect(cancun[1].canales.pos).toMatchObject({ portal: 98, real: 98 });
     expect(cancun[0].canales.pos.margenLista).toBeCloseTo((86 / 1.16 - 20) / (86 / 1.16), 4);
-    // Rappi sigue con el precio del canal Rappi del portal.
-    expect(cancun[0].canales.rappi.portal).toBe(90);
+    // Sin precio Rappi en la lista B: no se toma el de la A.
+    expect(cancun[0].canales.rappi.portal).toBeNull();
+    expect(conB.filas.get(1)![0].canales.rappi.portal).toBe(90);
     const porB = new Map(conB.sucursales.map((s) => [s.companyId, s]));
     expect(porB.get(2)).toMatchObject({ lista: 'B', distintasPortal: 0 });
     expect(porB.get(1)).toMatchObject({ lista: 'A', distintasPortal: 2 });
@@ -202,5 +203,24 @@ describe('precios reales', () => {
       preciosLista: new Map(),
     });
     expect(sinPrecio.filas.get(2)![0].canales.pos).toMatchObject({ portal: null, margenLista: null });
+
+    // Rappi en la lista B: su precio de Rappi B.
+    const rappiB = armarListas({
+      resumen: [fila('Chica', 1, 'Mostrador', 68), fila('Chica', 1, 'Rappi', 90)],
+      enlaces: [{ codigo: '4TW', receta_id: TW }],
+      precios: reales,
+      sucursales: [{ companyId: 2, nombre: 'Cancún', ciudad: 'Cancún' }],
+      listas: new Map([[2, 'B']]),
+      preciosLista: new Map([
+        [`${TW}:t-Chica:B:mostrador`, 86],
+        [`${TW}:t-Chica:B:rappi`, 106],
+      ]),
+    });
+    expect(rappiB.filas.get(2)![0].canales.pos.portal).toBe(86);
+    expect(rappiB.filas.get(2)![0].canales.rappi.portal).toBe(106);
+    expect(rappiB.filas.get(2)![0].canales.rappi.margenLista).toBeCloseTo(
+      (106 / 1.16 - 20) / (106 / 1.16),
+      4,
+    );
   });
 });
