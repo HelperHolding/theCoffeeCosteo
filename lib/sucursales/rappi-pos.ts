@@ -49,6 +49,7 @@ export const PRODUCTOS_RAPPI: Readonly<Record<string, string>> = {
   'hot drip v60': '1HDV60',
   'iced black': '6ICB',
   'iced chocolate': 'ICECHOAPP',
+  'iced mocha': 'ICEMOCAPP', // Iced Mocha (receta y código del POS; el POS lo vendió hasta feb-2026)
   'iced latte': '5IL',
   'iced latte + sandwich jamón y queso': 'MISICEDAPP',
   'iced vanilla': '1IC',
