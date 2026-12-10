@@ -131,6 +131,36 @@ export async function responder(d: {
   const punto = tienda.meta[d.punto];
   const dato = (d.dato ?? '').trim() || null;
   if (d.cumple && punto?.dato && !dato) return { error: `Anota ${punto.dato.toLowerCase()}.` };
+  if (punto?.tipo === 'recurrente' && punto.veces_turno) {
+    // Igual que franq_responder (migración 118): tope por turno y 30 minutos entre registros.
+    const tarde = tienda.firmas.some((f) => f.checklist_id === CHECK.medio && f.tipo === 'entrega');
+    const turno = tarde ? 'tarde' : 'manana';
+    const hechas = tienda.respuestas.filter(
+      (r) => r.checklist_id === ch && r.punto_id === d.punto && r.turno === turno && !r.corrige_id,
+    );
+    if (hechas.length >= punto.veces_turno)
+      return {
+        error: `Esta tarea ya se registró ${punto.veces_turno} veces en el turno de la ${tarde ? 'tarde' : 'mañana'}.`,
+      };
+    const ultima = hechas.at(-1);
+    if (ultima && Date.now() < Date.parse(ultima.registrado_en) + 30 * 60_000)
+      return { error: 'Ya se registró; la siguiente vez se registra 30 minutos después.' };
+    tienda.respuestas.push({
+      ...base(q),
+      id: ++id,
+      checklist_id: ch,
+      punto_id: d.punto,
+      cumple: d.cumple,
+      observacion: d.cumple ? null : (d.observacion ?? '').trim(),
+      corrige_id: null,
+      motivo: null,
+      dato,
+      turno,
+      ronda: hechas.length + 1,
+    });
+    avisar();
+    return { ok: true };
+  }
   if (punto?.tipo === 'recurrente') {
     tienda.respuestas.push({
       ...base(q),
@@ -147,6 +177,9 @@ export async function responder(d: {
     return { ok: true };
   }
   const previa = vigentes(ch, d.punto).at(-1);
+  if (previa && previa.cumple === d.cumple && tienda.rol === 'barista') return { ok: true };
+  if (previa && tienda.rol === 'barista')
+    return { error: 'Esta tarea ya está registrada; si algo cambió, pide al gerente que la corrija.' };
   const firmada = tienda.firmas.some((f) => f.checklist_id === ch);
   if (firmada && tienda.rol === 'barista')
     return { error: 'La sección ya está firmada; pide al gerente que registre la corrección.' };

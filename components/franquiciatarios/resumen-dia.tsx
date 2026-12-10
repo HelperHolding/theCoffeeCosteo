@@ -29,6 +29,8 @@ export function ResumenDia({ dia, base, consulta = '' }: { dia: Dia; base: strin
               }
             : ESTADO[s.estado];
         const registros = s.puntos.reduce((n, p) => n + p.rondas.length, 0);
+        // Rondas por turno: avance contra lo que toca en el día (veces por turno × 2 turnos en cada tarea).
+        const porTurno = s.puntos.some((p) => p.porTurno);
         const siguiente = s.puntos
           .filter((p) => p.proxima && !p.atrasada)
           .sort((a, b) => a.proxima!.localeCompare(b.proxima!))[0];
@@ -63,18 +65,27 @@ export function ResumenDia({ dia, base, consulta = '' }: { dia: Dia; base: strin
                 </span>
               </div>
               <p className="mt-4 font-display text-3xl font-black tabular leading-none">
-                {rondas ? registros : s.respondidos}
-                {!rondas && <span className="text-base font-bold text-muted-foreground"> / {total}</span>}
+                {porTurno ? s.avance.hechos : rondas ? registros : s.respondidos}
+                {(!rondas || porTurno) && (
+                  <span className="text-base font-bold text-muted-foreground">
+                    {' '}
+                    / {porTurno ? s.avance.total : total}
+                  </span>
+                )}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {rondas
-                  ? `${registros === 1 ? 'registro' : 'registros'} hoy · ${s.respondidos} de ${total} actividades`
-                  : 'puntos respondidos'}
+                {porTurno
+                  ? `registros del día · ${s.puntos[0]?.veces_turno ?? 2} por turno en cada tarea`
+                  : rondas
+                    ? `${registros === 1 ? 'registro' : 'registros'} hoy · ${s.respondidos} de ${total} actividades`
+                    : 'puntos respondidos'}
               </p>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface" aria-hidden="true">
                 <div
                   className={cn('h-full rounded-full', s.estado === 'completa' ? 'bg-ok' : t.marca)}
-                  style={{ width: `${total ? (s.respondidos / total) * 100 : 0}%` }}
+                  style={{
+                    width: `${s.avance.total ? (s.avance.hechos / s.avance.total) * 100 : 0}%`,
+                  }}
                 />
               </div>
               <div className="mt-auto space-y-1 pt-4 text-sm">

@@ -54,6 +54,8 @@ export interface FranqPunto {
   dato: string | null;
   /** Punto de «enviar corte»: enlaza a la tira parcial o del día. */
   corte: TipoCorte | null;
+  /** Ronda por turno (v3): cuántas veces se hace en cada turno (mañana y tarde). null = sin tope por turno. */
+  veces_turno?: number | null;
 }
 export interface FranqChecklist {
   id: number;
@@ -79,7 +81,12 @@ export interface FranqRespuesta {
   corrige_id: number | null;
   motivo: string | null;
   dato: string | null;
+  /** Ronda por turno (migración 118): turno y número de la ronda dentro del turno. */
+  turno?: Turno | null;
+  ronda?: number | null;
 }
+/** Turno del día de operación: la tarde empieza con la firma «Entrega» del medio turno. */
+export type Turno = 'manana' | 'tarde';
 export interface FranqFirma {
   id: number;
   checklist_id: number;

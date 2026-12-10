@@ -6,7 +6,12 @@ import type {
   FranqSeccion,
   SeccionClave,
   TipoFirma,
+  Turno,
 } from './tipos';
+
+/** Minutos entre dos registros de la misma tarea en el mismo turno (igual que franq_responder, migración 118). */
+export const ESPERA_RONDA_MIN = 30;
+export const NOMBRE_TURNO: Record<Turno, string> = { manana: 'mañana', tarde: 'tarde' };
 
 /** Hora de corte del día de operación (Ciudad de México). Igual que franq_dia_operacion en la base. */
 export const CORTE_DIA_HORAS = 4;
@@ -56,7 +61,7 @@ export type EstadoSeccion = 'pendiente' | 'en-curso' | 'completa';
 export type Registro = Pick<
   FranqRespuesta,
   'id' | 'cumple' | 'observacion' | 'dato' | 'nombre' | 'registrado_en' | 'motivo' | 'corrige_id'
->;
+> & { turno: Turno | null };
 
 export interface PuntoDia extends Pick<
   FranqPunto,
@@ -71,6 +76,14 @@ export interface PuntoDia extends Pick<
   /** Ronda con frecuencia: cuándo toca la siguiente (ISO) y si ya pasó su tolerancia. Solo el día en curso. */
   proxima: string | null;
   atrasada: boolean;
+  /** Ronda por turno: veces por turno (null = sin tope). */
+  veces_turno: number | null;
+  /** Ronda por turno: registros vigentes de cada turno. */
+  porTurno: Record<Turno, number> | null;
+  /** Ronda por turno: ya se hicieron las veces del turno en curso. */
+  turnoCompleto: boolean;
+  /** Ronda por turno: desde cuándo se puede registrar la siguiente en el turno en curso (ISO), si aún no se puede. */
+  siguienteDesde: string | null;
 }
 
 export interface SeccionDia {
@@ -88,12 +101,16 @@ export interface SeccionDia {
   estado: EstadoSeccion;
   /** Con al menos una firma, el barista ya no cambia respuestas. */
   firmada: boolean;
+  /** Avance: tareas únicas respondidas y, en las rondas por turno, registros hechos de los que tocan en el día. */
+  avance: { hechos: number; total: number };
 }
 
 export interface Dia {
   dia: string;
   secciones: SeccionDia[];
   incidencias: Pick<FranqIncidencia, 'id' | 'texto' | 'nombre' | 'registrado_en'>[];
+  /** Turno en curso: tarde desde la firma «Entrega» del medio turno. */
+  turno: Turno;
 }
 
 const MIN = 60_000;
@@ -106,6 +123,7 @@ const aRegistro = (r: FranqRespuesta): Registro => ({
   registrado_en: r.registrado_en,
   motivo: r.motivo,
   corrige_id: r.corrige_id,
+  turno: r.turno ?? null,
 });
 
 /**
@@ -149,6 +167,7 @@ export function armarDia(entrada: {
     return c ? entrada.firmas.find((f) => f.checklist_id === c.id && f.tipo === tipo) : undefined;
   };
   const inicioRondas = firmaDe('apertura', 'responsable')?.registrado_en ?? null;
+  const turno: Turno = firmaDe('medio', 'entrega') || firmaDe('cambio', 'entrega') ? 'tarde' : 'manana';
   const cerrado = Boolean(firmaDe('cierre', 'responsable'));
   const ahora = entrada.ahora && !cerrado ? entrada.ahora : null;
 
@@ -177,7 +196,33 @@ export function armarDia(entrada: {
           margen_min: p.margen_min ?? null,
           dato: p.dato ?? null,
           corte: p.corte ?? null,
+          veces_turno: p.veces_turno ?? null,
+          porTurno: null,
+          turnoCompleto: false,
+          siguienteDesde: null,
         };
+        if (tipo === 'recurrente' && p.veces_turno) {
+          const veces = p.veces_turno;
+          const rondas = [...vigentes].reverse().map(aRegistro);
+          const porTurno = {
+            manana: rondas.filter((r) => r.turno === 'manana').length,
+            tarde: rondas.filter((r) => r.turno === 'tarde').length,
+          };
+          const ultimaTurno = rondas.filter((r) => r.turno === turno).at(-1);
+          const libre = ultimaTurno ? Date.parse(ultimaTurno.registrado_en) + ESPERA_RONDA_MIN * MIN : null;
+          return {
+            ...base,
+            respuesta: rondas.at(-1) ?? null,
+            anteriores: [],
+            rondas,
+            proxima: null,
+            // En la tarde, lo que faltó de la mañana queda como atrasado (solo el día en curso).
+            atrasada: ahora !== null && turno === 'tarde' && porTurno.manana < veces,
+            porTurno,
+            turnoCompleto: porTurno[turno] >= veces,
+            siguienteDesde: libre === null ? null : new Date(libre).toISOString(),
+          };
+        }
         if (tipo === 'recurrente') {
           const rondas = [...vigentes].reverse().map(aRegistro);
           const desde = rondas.at(-1)?.registrado_en ?? inicioRondas;
@@ -217,6 +262,19 @@ export function armarDia(entrada: {
           .map((f) => ({ tipo: f.tipo, nombre: f.nombre, registrado_en: f.registrado_en }))
       : [];
     const respondidos = puntos.filter((p) => p.respuesta).length;
+    const avance = puntos.reduce(
+      (a, p) =>
+        p.porTurno && p.veces_turno
+          ? {
+              hechos:
+                a.hechos +
+                Math.min(p.porTurno.manana, p.veces_turno) +
+                Math.min(p.porTurno.tarde, p.veces_turno),
+              total: a.total + 2 * p.veces_turno,
+            }
+          : { hechos: a.hechos + (p.respuesta ? 1 : 0), total: a.total + 1 },
+      { hechos: 0, total: 0 },
+    );
     const completa = s.firmas.length > 0 && s.firmas.every((t) => firmas.some((f) => f.tipo === t));
     secciones.push({
       clave,
@@ -239,6 +297,7 @@ export function armarDia(entrada: {
       atrasos: puntos.filter((p) => p.atrasada).length,
       estado: completa ? 'completa' : respondidos > 0 || firmas.length > 0 ? 'en-curso' : 'pendiente',
       firmada: firmas.length > 0,
+      avance,
     });
   }
   return {
@@ -248,6 +307,7 @@ export function armarDia(entrada: {
       .filter((i) => i.dia === entrada.dia)
       .sort((a, b) => b.registrado_en.localeCompare(a.registrado_en))
       .map((i) => ({ id: i.id, texto: i.texto, nombre: i.nombre, registrado_en: i.registrado_en })),
+    turno,
   };
 }
 

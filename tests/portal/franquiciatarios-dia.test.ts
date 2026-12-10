@@ -223,3 +223,71 @@ describe('armarDia · rutina v2', () => {
     expect(nombreFirma('cambio', 'entrega')).toBe('Entrega');
   });
 });
+
+describe('armarDia · rondas por turno (migración 118)', () => {
+  const PT = [...PUNTOS, punto(125, 12, { tipo: 'recurrente', veces_turno: 2 })];
+  const armar = (respuestas: FranqRespuesta[], firmas: FranqFirma[], hora: string) =>
+    armarDia({
+      dia: DIA,
+      secciones: SECCIONES,
+      puntos: PT,
+      checklists: [
+        { id: 20, seccion: 'durante', seccion_id: 12 },
+        { id: 30, seccion: 'medio', seccion_id: 13 },
+      ],
+      respuestas,
+      firmas,
+      incidencias: [],
+      vigente: 2,
+      ahora: new Date(t(hora)),
+    });
+  const tarea = (d: ReturnType<typeof armarDia>) =>
+    d.secciones.find((s) => s.clave === 'durante')!.puntos.find((p) => p.id === 125)!;
+
+  it('mañana: cuenta por turno, espera 30 min entre registros y al llegar a 2 queda completo', () => {
+    const una = armar([resp(20, 125, '08:00', { turno: 'manana', ronda: 1 })], [], '08:10');
+    expect(una.turno).toBe('manana');
+    expect(tarea(una)).toMatchObject({
+      porTurno: { manana: 1, tarde: 0 },
+      turnoCompleto: false,
+      siguienteDesde: t('08:30'),
+      atrasada: false,
+    });
+    const dos = armar(
+      [
+        resp(20, 125, '08:00', { turno: 'manana', ronda: 1 }),
+        resp(20, 125, '09:00', { turno: 'manana', ronda: 2 }),
+      ],
+      [],
+      '09:10',
+    );
+    expect(tarea(dos).turnoCompleto).toBe(true);
+    const durante = dos.secciones.find((s) => s.clave === 'durante')!;
+    // Las 2 rondas sin tope cuentan 1 cada una (sin registros); la de 2 por turno cuenta 2 de 4.
+    expect(durante.avance).toEqual({ hechos: 2, total: 6 });
+  });
+
+  it('la tarde empieza con la firma «Entrega»; lo que faltó en la mañana queda atrasado', () => {
+    const d = armar(
+      [resp(20, 125, '08:00', { turno: 'manana', ronda: 1 })],
+      [firma(30, 'entrega', '15:00')],
+      '15:05',
+    );
+    expect(d.turno).toBe('tarde');
+    expect(tarea(d)).toMatchObject({
+      porTurno: { manana: 1, tarde: 0 },
+      turnoCompleto: false,
+      atrasada: true,
+    });
+  });
+
+  it('una corrección no suma otra ronda', () => {
+    const r1 = resp(20, 125, '08:00', { turno: 'manana', ronda: 1, cumple: false, observacion: 'x' });
+    const d = armar(
+      [r1, resp(20, 125, '08:20', { turno: 'manana', ronda: 1, corrige_id: r1.id })],
+      [],
+      '08:25',
+    );
+    expect(tarea(d).porTurno).toEqual({ manana: 1, tarde: 0 });
+  });
+});

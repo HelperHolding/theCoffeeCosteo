@@ -1,10 +1,11 @@
 'use client';
-import { useId, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import {
   Banknote,
   Check,
   CircleAlert,
+  CircleCheck,
   ClipboardList,
   Clock,
   History,
@@ -15,8 +16,8 @@ import {
 } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
-import { nombreFirma, type PuntoDia, type SeccionDia } from '@/lib/franquiciatarios/dia';
-import type { TipoFirma } from '@/lib/franquiciatarios/tipos';
+import { NOMBRE_TURNO, nombreFirma, type PuntoDia, type SeccionDia } from '@/lib/franquiciatarios/dia';
+import type { TipoFirma, Turno } from '@/lib/franquiciatarios/tipos';
 import {
   corregir,
   firmar,
@@ -41,9 +42,10 @@ async function intentar(fn: () => Promise<Resultado>): Promise<Resultado> {
 
 /**
  * Checklist de una sección del día de operación. Un punto por toque: «Sí» se guarda al tocarlo (o abre su dato si el
- * punto lo pide); «No» abre la observación (obligatoria) y se guarda con su botón. La hora la pone el servidor. Con la
- * sección firmada, la cuenta de baristas solo consulta; el gerente o el franquiciatario corrigen con motivo (queda el
- * registro anterior). Las rondas (puntos recurrentes) se registran cuantas veces haga falta y muestran la siguiente.
+ * punto lo pide); «No» abre la observación (obligatoria) y se guarda con su botón. La hora la pone el servidor. Ya
+ * registrado, el punto muestra el registro sin botones (sin doble registro); solo el gerente o el franquiciatario lo
+ * corrigen (con motivo si ya se firmó; queda el registro anterior). Las rondas por turno se registran las veces que
+ * tocan en el turno, con 30 minutos entre una y otra; al registrar, los botones se van hasta la siguiente.
  */
 export function Checklist({
   companyId,
@@ -51,6 +53,7 @@ export function Checklist({
   quien,
   gestor,
   editable,
+  turno = 'manana',
 }: {
   companyId: number;
   seccion: SeccionDia;
@@ -59,6 +62,8 @@ export function Checklist({
   gestor: boolean;
   /** false en días anteriores: la cuenta de baristas solo consulta; el gestor corrige con motivo lo ya respondido. */
   editable: boolean;
+  /** Turno en curso (las rondas por turno cuentan contra él). */
+  turno?: Turno;
 }) {
   const total = seccion.puntos.length;
   const bloqueada = seccion.firmada && !gestor;
@@ -82,6 +87,7 @@ export function Checklist({
               punto={p}
               total={total}
               editable={editable}
+              turno={turno}
             />
           ) : (
             <Punto
@@ -93,6 +99,7 @@ export function Checklist({
               editable={(editable && !bloqueada) || (pasado && p.respuesta !== null)}
               pideMotivo={seccion.firmada || pasado}
               pasado={pasado}
+              gestor={gestor}
             />
           ),
         )}
@@ -105,8 +112,8 @@ export function Checklist({
 }
 
 function Avance({ seccion }: { seccion: SeccionDia }) {
-  const total = seccion.puntos.length;
-  const pct = total ? Math.round((seccion.respondidos / total) * 100) : 0;
+  const { hechos, total } = seccion.avance;
+  const pct = total ? Math.round((hechos / total) * 100) : 0;
   const t = TONO[seccion.clave];
   const Icono = ICONO_SECCION[seccion.clave];
   return (
@@ -119,7 +126,7 @@ function Avance({ seccion }: { seccion: SeccionDia }) {
           {seccion.nombre}
         </h2>
         <p className="text-sm tabular text-ink-2">
-          <span className="font-semibold text-ink">{seccion.respondidos}</span> de {total}
+          <span className="font-semibold text-ink">{hechos}</span> de {total}
           {seccion.noes > 0 && <span className="ml-2 font-semibold text-bad">· {seccion.noes} en «No»</span>}
         </p>
       </div>
@@ -129,7 +136,7 @@ function Avance({ seccion }: { seccion: SeccionDia }) {
         aria-label={`Avance de ${seccion.nombre}`}
         aria-valuemin={0}
         aria-valuemax={total}
-        aria-valuenow={seccion.respondidos}
+        aria-valuenow={hechos}
       >
         <div
           className={cn(
@@ -151,6 +158,7 @@ function Punto({
   editable,
   pideMotivo,
   pasado,
+  gestor,
 }: {
   companyId: number;
   seccion: SeccionDia;
@@ -160,8 +168,14 @@ function Punto({
   pideMotivo: boolean;
   /** Día anterior: la corrección va contra el registro vigente (franq_corregir), no contra el día de hoy. */
   pasado: boolean;
+  /** Solo el gerente o el franquiciatario corrigen un punto ya registrado. */
+  gestor: boolean;
 }) {
   const r = punto.respuesta;
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  // Ya registrado: sin botones (evita el doble registro). El gestor puede abrir la corrección.
+  const conBotones = !r || corrigiendo;
+  const motivoCorreccion = pideMotivo || (corrigiendo && r !== null);
   const [eleccion, setEleccion] = useState<boolean | null>(null); // elección local aún sin guardar
   const [obs, setObs] = useState(r?.observacion ?? '');
   const [dato, setDato] = useState(r?.dato ?? '');
@@ -192,7 +206,7 @@ function Punto({
               punto: punto.id,
               cumple,
               observacion: cumple ? null : obs,
-              motivo: pideMotivo ? motivo : null,
+              motivo: motivoCorreccion ? motivo : null,
               dato: cumple && punto.dato ? dato : null,
             }),
       );
@@ -200,13 +214,14 @@ function Punto({
       else {
         setEleccion(null);
         setMotivo('');
+        setCorrigiendo(false);
       }
     });
   };
 
   const tocar = (cumple: boolean) => {
     if (!editable || pendiente) return;
-    if (cumple && !pideMotivo && !punto.dato) {
+    if (cumple && !motivoCorreccion && !punto.dato) {
       if (r?.cumple === true) return;
       setEleccion(true);
       guardar(true);
@@ -217,7 +232,7 @@ function Punto({
   };
 
   const obsValida = obs.trim().length >= 3;
-  const motivoValido = !pideMotivo || motivo.trim().length >= 3;
+  const motivoValido = !motivoCorreccion || motivo.trim().length >= 3;
   const datoValido = eleccion !== true || !punto.dato || dato.trim().length > 0;
 
   return (
@@ -251,25 +266,36 @@ function Punto({
             <EnlaceConteo companyId={companyId} momento={momentoConteo(seccion.clave, punto)!} />
           )}
         </div>
-        <div role="group" aria-labelledby={`${id}-t`} className="grid shrink-0 grid-cols-2 gap-2 sm:w-56">
-          <BotonRespuesta
-            cumple
-            activo={valor === true}
-            onClick={() => tocar(true)}
-            deshabilitado={!editable || pendiente}
-            cargando={pendiente && eleccion === true}
-          />
-          <BotonRespuesta
-            cumple={false}
-            activo={valor === false}
-            onClick={() => tocar(false)}
-            deshabilitado={!editable || pendiente}
-            cargando={pendiente && eleccion === false}
-          />
-        </div>
+        {conBotones ? (
+          <div role="group" aria-labelledby={`${id}-t`} className="grid shrink-0 grid-cols-2 gap-2 sm:w-56">
+            <BotonRespuesta
+              cumple
+              activo={valor === true}
+              onClick={() => tocar(true)}
+              deshabilitado={!editable || pendiente}
+              cargando={pendiente && eleccion === true}
+            />
+            <BotonRespuesta
+              cumple={false}
+              activo={valor === false}
+              onClick={() => tocar(false)}
+              deshabilitado={!editable || pendiente}
+              cargando={pendiente && eleccion === false}
+            />
+          </div>
+        ) : (
+          <div className="flex shrink-0 flex-col items-start gap-2 sm:w-56 sm:items-end">
+            <Registrado cumple={r!.cumple} hora={hora(r!.registrado_en)} />
+            {gestor && editable && (
+              <Button size="sm" variant="ghost" onClick={() => setCorrigiendo(true)}>
+                <PenLine aria-hidden="true" /> Corregir
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
-      {abierto && (eleccion === false || pideMotivo || punto.dato) && (
+      {abierto && (eleccion === false || motivoCorreccion || punto.dato) && (
         <div className="mt-4 space-y-3 border-t border-line pt-4">
           {eleccion === true && punto.dato && (
             <CampoDato etiqueta={punto.dato} valor={dato} alCambiar={setDato} />
@@ -288,7 +314,7 @@ function Punto({
               />
             </label>
           )}
-          {pideMotivo && (
+          {motivoCorreccion && (
             <label className="block">
               <span className="text-sm font-medium text-ink">Motivo de la corrección</span>
               <input
@@ -308,7 +334,7 @@ function Punto({
               onClick={() => guardar(eleccion!)}
             >
               {pendiente && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-              {eleccion === false ? 'Guardar «No»' : pideMotivo ? 'Guardar corrección' : 'Guardar «Sí»'}
+              {eleccion === false ? 'Guardar «No»' : motivoCorreccion ? 'Guardar corrección' : 'Guardar «Sí»'}
             </Button>
             <Button
               size="lg"
@@ -317,6 +343,7 @@ function Punto({
               onClick={() => {
                 setEleccion(null);
                 setError(null);
+                setCorrigiendo(false);
                 setObs(r?.observacion ?? '');
                 setDato(r?.dato ?? '');
               }}
@@ -444,14 +471,22 @@ function Ronda({
   punto,
   total,
   editable,
+  turno,
 }: {
   companyId: number;
   seccion: SeccionDia;
   punto: PuntoDia;
   total: number;
   editable: boolean;
+  turno: Turno;
 }) {
   const [abierto, setAbierto] = useState<boolean | null>(null); // true = registrar con dato; false = problema
+  const ahora = useAhora(punto.siguienteDesde !== null);
+  const porTurno = punto.porTurno;
+  const esperando =
+    porTurno !== null && punto.siguienteDesde !== null && ahora < Date.parse(punto.siguienteDesde);
+  // Ronda por turno: los botones solo cuando toca otra vez (sin doble registro).
+  const puedeRegistrar = editable && !(porTurno && (punto.turnoCompleto || esperando));
   const [obs, setObs] = useState('');
   const [dato, setDato] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -494,7 +529,11 @@ function Ronda({
         <div className="min-w-0">
           <p className="text-xs tabular text-muted-foreground">
             {punto.orden} de {total} ·{' '}
-            {punto.cada_min ? `cada ${frecuencia(punto.cada_min)}` : 'según demanda'}
+            {punto.veces_turno
+              ? `${punto.veces_turno} ${punto.veces_turno === 1 ? 'vez' : 'veces'} por turno`
+              : punto.cada_min
+                ? `cada ${frecuencia(punto.cada_min)}`
+                : 'según demanda'}
           </p>
           <h3 id={`${id}-t`} className="mt-0.5 font-display text-[1.05rem] font-bold leading-snug text-ink">
             {punto.actividad}
@@ -507,14 +546,29 @@ function Ronda({
             )}
           >
             <Clock size={13} aria-hidden="true" />
-            {ultima ? `Última a las ${hora(ultima.registrado_en)}` : 'Sin registros hoy'}
+            {porTurno && punto.veces_turno
+              ? `Mañana ${porTurno.manana}/${punto.veces_turno} · Tarde ${porTurno.tarde}/${punto.veces_turno}`
+              : ultima
+                ? `Última a las ${hora(ultima.registrado_en)}`
+                : 'Sin registros hoy'}
+            {punto.atrasada && porTurno && ' · faltó en la mañana'}
             {punto.proxima &&
               (punto.atrasada
                 ? ` · atrasada: tocaba a las ${hora(punto.proxima)}`
                 : ` · siguiente a las ${hora(punto.proxima)}`)}
           </p>
         </div>
-        {editable && (
+        {editable && !puedeRegistrar && ultima && (
+          <div className="flex shrink-0 flex-col items-start gap-1 sm:w-56 sm:items-end">
+            <Registrado cumple={ultima.cumple} hora={hora(ultima.registrado_en)} />
+            <p className="text-xs text-ink-2 sm:text-right">
+              {punto.turnoCompleto
+                ? `Listo en el turno de la ${NOMBRE_TURNO[turno]}`
+                : `La siguiente desde las ${hora(punto.siguienteDesde!)}`}
+            </p>
+          </div>
+        )}
+        {puedeRegistrar && (
           <div role="group" aria-labelledby={`${id}-t`} className="grid shrink-0 gap-2 sm:w-56">
             <Button
               size="lg"
@@ -601,6 +655,32 @@ function Ronda({
       )}
     </li>
   );
+}
+
+/** Sello de un punto o ronda ya registrado (en lugar de los botones). */
+function Registrado({ cumple, hora: h }: { cumple: boolean; hora: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold',
+        cumple ? 'bg-ok-soft text-ok' : 'bg-bad-soft text-bad',
+      )}
+    >
+      {cumple ? <CircleCheck size={16} aria-hidden="true" /> : <X size={16} aria-hidden="true" />}
+      {cumple ? 'Registrado' : 'Con problema'} · {h}
+    </span>
+  );
+}
+
+/** Hora actual que se refresca cada 20 s mientras haga falta (para que vuelvan los botones de la siguiente ronda). */
+function useAhora(activo: boolean): number {
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    if (!activo) return;
+    const t = setInterval(() => setAhora(Date.now()), 20_000);
+    return () => clearInterval(t);
+  }, [activo]);
+  return ahora;
 }
 
 const frecuencia = (min: number) =>
