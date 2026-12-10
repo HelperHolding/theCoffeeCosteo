@@ -256,6 +256,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '4b651700-0745-42fe-8e78-7b44dbdb66ee': [
     'Average Mint', // = receta: 15 ml de jarabe de menta (Carlo, 2026-11-03)
     'Milk', // leche entera, la de la receta
+    'Without White Sprinkles', // la receta no lleva chispas blancas (como el Matcha Iced Latte)
   ],
   // Matcha Latte
   'c7ca994c-897c-45d7-a62f-a7ba2f66bbce': [
@@ -819,9 +820,13 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
     'Lactose free': DESLACTOSADA_POR_ENTERA,
     Oatmilk: AVENA_POR_ENTERA,
   },
-  // True White + Croissant Serrano & Gouda
+  // True White + Croissant Serrano & Gouda: leche entera directa en los dos tamaños, como el True White (2026-12-10)
   '14c61cda-2564-402a-b70f-82ebafc8d7b4': {
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
   },
   // True White + Croissant filled with cheese and ham
   'fd4c5628-6681-47dd-ab01-2d0de8ae6d28': {
@@ -831,9 +836,13 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
     'Lactose free': DESLACTOSADA_POR_ENTERA,
     Oatmilk: AVENA_POR_ENTERA,
   },
-  // True White + Grilled Ham & Cheese Sandwich
+  // True White + Grilled Ham & Cheese Sandwich: leche entera directa en los dos tamaños, como el True White (2026-12-10)
   'd950794b-23cf-4f1c-a775-ee71f5001eff': {
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
   },
   // True White + Pain Au Chocolat
   '370a151c-2cc8-4d54-bea6-0b81310637e7': {
