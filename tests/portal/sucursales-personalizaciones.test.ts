@@ -146,6 +146,7 @@ describe('integridad de la lista', () => {
       )
       .sort();
     expect(conAverage).toEqual([
+      '052a61f6-55ff-4ac8-9459-ab4939789420 Average Salted Caramel (cold)', // Salted Caramel Frap
       '4b651700-0745-42fe-8e78-7b44dbdb66ee Average Mint', // Matcha Iced Mint
       '7867787b-4957-485c-822b-3106558d33a1 Average Caramelo (hot)', // Salted Caramel
       '7867787b-4957-485c-822b-3106558d33a1 Average Salted Caramel (cold)', // Salted Caramel
@@ -446,6 +447,38 @@ describe('recetas del recetario de Canva (2026-12-09) y menú de Rappi de diciem
       new Map([
         ['COFFEE MUG 300 ML WHITE', -1],
         ['COFFEE MUG 300 ML BLACK', 1],
+      ]),
+    );
+  });
+});
+
+describe('medición nacional (2026-12-09): reglas ya decididas en más recetas', () => {
+  const SALTED_FRAP = '052a61f6-55ff-4ac8-9459-ab4939789420';
+  const FELIX = 'fb4ffbc7-8a31-4261-8534-c9885f51fc58';
+  it('Salted Caramel Frap: «Average» = receta; Más y Menos = 20 y 10 ml (fríos de Canva, como el Salted Caramel)', () => {
+    expect(personalizacionNeutra(SALTED_FRAP, 'Average Salted Caramel (cold)')).toBe(true);
+    const lineas = [{ insumo: 'JARABE DE CARAMELO SALADO 1 LT (3 PZAS)', cantidad: 15 }];
+    expect(cambiosPersonalizaciones(SALTED_FRAP, ['More Salted Caramel (cold)'], lineas)).toEqual(
+      new Map([['JARABE DE CARAMELO SALADO 1 LT (3 PZAS)', 5]]),
+    );
+    expect(cambiosPersonalizaciones(SALTED_FRAP, ['Less Salted Caramel (cold)'], lineas)).toEqual(
+      new Map([['JARABE DE CARAMELO SALADO 1 LT (3 PZAS)', -5]]),
+    );
+  });
+  it('Félix Schorle de maracuyá: cambia la lata de frambuesa de la receta', () => {
+    expect(
+      cambiosPersonalizaciones(
+        FELIX,
+        ['Veracruz Passion Fruit'],
+        [
+          { insumo: 'FELIX SCHORLE FRAMBUESA', cantidad: 1 },
+          { insumo: 'FELIX SCHORLE MARACUYA', cantidad: 0 },
+        ],
+      ),
+    ).toEqual(
+      new Map([
+        ['FELIX SCHORLE FRAMBUESA', -1],
+        ['FELIX SCHORLE MARACUYA', 1],
       ]),
     );
   });

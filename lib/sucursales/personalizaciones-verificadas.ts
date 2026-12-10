@@ -322,6 +322,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   ],
   // Salted Caramel Frap
   '052a61f6-55ff-4ac8-9459-ab4939789420': [
+    'Average Salted Caramel (cold)', // = receta: jarabe de caramelo salado y salsa, como el Salted Caramel (Carlo, 2026-11-03)
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Milk', // leche entera, la de la receta
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
@@ -869,6 +870,10 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
     'Lactose free': DESLACTOSADA_POR_ENTERA,
     Oatmilk: AVENA_POR_ENTERA,
   },
+  // Félix Schorle: la receta es la lata de frambuesa (FRAMBUESA 1, MARACUYA 0); la de maracuyá cambia la lata.
+  'fb4ffbc7-8a31-4261-8534-c9885f51fc58': {
+    'Veracruz Passion Fruit': { cambia: { de: 'FELIX SCHORLE FRAMBUESA', a: 'FELIX SCHORLE MARACUYA' } },
+  },
   // Mug: la receta es la taza blanca (COFFEE MUG 300 ML WHITE 1, BLACK 0); la negra cuesta lo suyo.
   'cef677b4-0976-4640-8bc7-2ce82337466f': {
     'Mug Black': { cambia: { de: 'COFFEE MUG 300 ML WHITE', a: 'COFFEE MUG 300 ML BLACK' } },
@@ -921,6 +926,14 @@ const JARABES_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
   ),
   // Salted Caramel: 15 ml de jarabe de caramelo salado
   '7867787b-4957-485c-822b-3106558d33a1': jarabe(
+    'JARABE DE CARAMELO SALADO 1 LT (3 PZAS)',
+    10,
+    20,
+    'Less Salted Caramel (cold)',
+    'More Salted Caramel (cold)',
+  ),
+  // Salted Caramel Frap: también 15 ml de jarabe de caramelo salado (frío)
+  '052a61f6-55ff-4ac8-9459-ab4939789420': jarabe(
     'JARABE DE CARAMELO SALADO 1 LT (3 PZAS)',
     10,
     20,
