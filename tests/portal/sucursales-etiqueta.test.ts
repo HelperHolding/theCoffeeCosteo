@@ -41,8 +41,6 @@ describe('etiqueta de pedido (diseño 2026-12-10, 80 × 50 mm)', () => {
       tamano: 'REGULAR • 440 mL',
       opciones: ['Double shot (36ml)', 'Lactose free', 'Without Honey'],
       para: 'Rappi',
-      numero: 1,
-      total: 2,
     });
     expect(JSON.stringify(e)).not.toMatch(/92|9200|\$/);
   });
@@ -52,8 +50,8 @@ describe('etiqueta de pedido (diseño 2026-12-10, 80 × 50 mm)', () => {
       { ...pedido, origen: 'mostrador', numeroPedidoRappi: null, hora: '08:45:10' },
       [1],
     );
-    expect(e.map((x) => [x.producto, x.numero, x.total, x.encabezado, x.para])).toEqual([
-      ['Croissant <relleno> & "jamón"', 2, 2, 'Pedido #6996 • 20 de Nov • 08:45 am', 'Punto de Venta'],
+    expect(e.map((x) => [x.producto, x.encabezado, x.para])).toEqual([
+      ['Croissant <relleno> & "jamón"', 'Pedido #6996 • 20 de Nov • 08:45 am', 'Punto de Venta'],
     ]);
   });
 
@@ -87,5 +85,6 @@ describe('etiqueta de pedido (diseño 2026-12-10, 80 × 50 mm)', () => {
     expect(html).toContain('<p class="tm">REGULAR • 440 mL</p>');
     expect(html).toContain('<span>PARA</span> Rappi');
     expect(html).toContain('window.ajustarEtiquetas');
+    expect(html).toContain('.et:last-of-type');
   });
 });

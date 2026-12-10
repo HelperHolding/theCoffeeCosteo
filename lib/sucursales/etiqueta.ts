@@ -33,8 +33,6 @@ export interface DatosEtiqueta {
   opciones: string[];
   /** Canal: «Rappi», «Punto de Venta» o «App The Coffee». */
   para: string;
-  numero: number;
-  total: number;
 }
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -76,15 +74,16 @@ export function datosEtiquetas(p: PedidoVista, indices?: number[]): DatosEtiquet
         tamano: tamano ? formatoTamano(tamano) : null,
         opciones: l.customs.map((c) => c.nombre).filter((n) => n !== tamano),
         para: PARA[p.origen] ?? etiquetaOrigen.desconocido,
-        numero: i + 1,
-        total: p.lineas.length,
       };
     });
 }
 
 /**
  * Reduce la letra de cada etiqueta (variable --k, de 1 a 0.72) hasta que nada se salga; si a 0.72 todavía no cabe,
- * pasa las personalizaciones a dos columnas y vuelve a probar. Corre al cargar y antes de imprimir (ya con las fuentes).
+ * pasa las personalizaciones a dos columnas y vuelve a probar. Solo la lista puede recortarse (encabezado, producto,
+ * tamaño y «PARA» siempre quedan visibles): si ni así cabe, las últimas personalizaciones se cambian por «+N más (ver
+ * el pedido)» para que nunca falte algo sin aviso. Corre al cargar, cuando llegan las fuentes y antes de imprimir; cada
+ * vez parte de la lista original.
  */
 const AJUSTE = `
 window.ajustarEtiquetas = function () {
@@ -92,9 +91,13 @@ window.ajustarEtiquetas = function () {
   for (var i = 0; i < etiquetas.length; i++) {
     var et = etiquetas[i];
     var cuerpo = et.querySelector('.cu');
+    var lista = et.querySelector('ul');
+    if (lista.dataset.original === undefined) lista.dataset.original = lista.innerHTML;
+    lista.innerHTML = lista.dataset.original;
+    var listaSale = function () { return lista.scrollHeight > lista.clientHeight + 0.5; };
     var sale = function () {
-      if (cuerpo.scrollHeight > cuerpo.clientHeight + 0.5) return true;
-      var anchos = cuerpo.querySelectorAll('h1, li, .tm, .pa');
+      if (cuerpo.scrollHeight > cuerpo.clientHeight + 0.5 || listaSale()) return true;
+      var anchos = cuerpo.querySelectorAll('.en, h1, li, .tm, .pa');
       for (var j = 0; j < anchos.length; j++) if (anchos[j].scrollWidth > anchos[j].clientWidth + 0.5) return true;
       return false;
     };
@@ -106,8 +109,22 @@ window.ajustarEtiquetas = function () {
         k = Math.round((k - 0.04) * 100) / 100;
         et.style.setProperty('--k', String(k));
       }
-      if (!sale() || et.querySelectorAll('li').length < 2) break;
+      if (!sale() || lista.children.length < 2) break;
       et.classList.add('dos');
+    }
+    var mas = null;
+    var quitadas = 0;
+    while (listaSale()) {
+      var ultima = mas ? mas.previousElementSibling : lista.lastElementChild;
+      if (!ultima || (!mas && lista.children.length < 2)) break;
+      lista.removeChild(ultima);
+      quitadas++;
+      if (!mas) {
+        mas = document.createElement('li');
+        mas.className = 'mas';
+        lista.appendChild(mas);
+      }
+      mas.textContent = '+' + quitadas + ' más (ver el pedido)';
     }
   }
 };
@@ -140,11 +157,12 @@ html, body { background: #fff; color: #000; font-family: Roboto, "Helvetica Neue
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .et { --k: 1; width: ${ancho}mm; height: ${alto}mm; display: flex; page-break-after: always; break-after: page;
   overflow: hidden; }
-.et:last-child { page-break-after: auto; break-after: auto; }
+.et:last-of-type { page-break-after: auto; break-after: auto; }
 .cu { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden;
   padding: 2.6mm 2.6mm 2.4mm 3.2mm; }
 .cu > * { flex-shrink: 0; }
-.en { font-size: calc(2.45mm * var(--k)); color: #333; white-space: nowrap; overflow: hidden; }
+.cu > ul { flex-shrink: 1; min-height: 0; overflow: hidden; }
+.en { font-size: calc(2.45mm * var(--k)); white-space: nowrap; overflow: hidden; }
 h1 { font-weight: 700; font-size: calc(6.6mm * var(--k)); line-height: 1.08; letter-spacing: -0.05mm;
   margin-top: calc(1.6mm * var(--k)); overflow-wrap: anywhere; }
 .tm { font-weight: 700; font-size: calc(2.75mm * var(--k)); margin-top: calc(1.9mm * var(--k)); white-space: nowrap;
@@ -153,6 +171,7 @@ ul { list-style: none; display: flex; flex-direction: column; gap: calc(1.25mm *
   margin-top: calc(1.6mm * var(--k)); font-weight: 700; font-size: calc(2.75mm * var(--k)); line-height: 1.15; }
 .dos ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2mm; }
 li { overflow-wrap: anywhere; }
+.mas { font-weight: 500; font-style: italic; }
 .pa { margin-top: auto; padding-top: calc(1.4mm * var(--k)); font-size: calc(5.4mm * var(--k)); line-height: 1;
   white-space: nowrap; overflow: hidden; }
 .pa span { font-size: calc(2.2mm * var(--k)); font-weight: 500; letter-spacing: 0.1mm; margin-right: 0.8mm; }
