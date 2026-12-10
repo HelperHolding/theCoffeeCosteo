@@ -92,7 +92,7 @@ beforeAll(async () => {
     await db.query<F>(
       `select pt.id from franq_plantilla_puntos pt join franq_plantilla_secciones s on s.id = pt.seccion_id
        join franq_plantillas pl on pl.id = s.plantilla_id
-       where s.clave = 'apertura' and pl.version = 2 order by pt.orden`,
+       where s.clave = 'apertura' and pl.vigente and pl.company_id is null order by pt.orden`,
     )
   ).rows.map((r) => Number(r.id));
 });
@@ -250,11 +250,17 @@ describe('migración 75 · checklist', () => {
     await responder(tienda, puntosApertura[1], false, 'La alarma no armó', ana);
   });
 
-  it('cambiar una respuesta crea un renglón nuevo ligado al anterior; repetir lo mismo no duplica', async () => {
+  it('repetir lo mismo no duplica; desde la 118 el barista no lo cambia y el gerente lo corrige ligado al anterior', async () => {
     const a = await responder(tienda, puntosApertura[2], false, 'Tablet de Rappi sin red', beto);
     const igual = await responder(tienda, puntosApertura[2], false, 'Tablet de Rappi sin red', beto);
     expect(igual.id).toBe(a.id);
-    const b = await responder(tienda, puntosApertura[2], true, null, beto);
+    expect(
+      await falla(tienda, `select public.franq_responder(514,'apertura',$1,true,null,$2,'x')`, [
+        puntosApertura[2],
+        beto,
+      ]),
+    ).toMatch(/ya está registrada/);
+    const b = await responder(gerente, puntosApertura[2], true, null, null);
     const fila = await uno(tienda, 'select corrige_id from franq_respuestas where id = $1', [b.id]);
     expect(fila.corrige_id).toBe(a.id);
     expect(
@@ -372,7 +378,8 @@ describe('migración 75 · checklist', () => {
   it('cambio de turno: recibe va después de entrega y por otra persona', async () => {
     const puntos = (
       await db.query<F>(`select pt.id from franq_plantilla_puntos pt join franq_plantilla_secciones s
-      on s.id = pt.seccion_id where s.clave = 'medio' order by pt.orden`)
+      on s.id = pt.seccion_id join franq_plantillas pl on pl.id = s.plantilla_id
+      where s.clave = 'medio' and pl.vigente and pl.company_id is null order by pt.orden`)
     ).rows.map((r) => Number(r.id));
     for (const p of puntos) await responder(tienda, p, true, null, beto, 'medio', null, 'Leche y café');
     expect(await falla(tienda, `select public.franq_firmar(514,'medio','recibe',$1,'x')`, [ana])).toMatch(

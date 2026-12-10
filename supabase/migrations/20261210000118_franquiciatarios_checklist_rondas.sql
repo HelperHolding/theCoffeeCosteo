@@ -108,10 +108,6 @@ begin
      and v_previa.observacion is not distinct from v_obs and v_previa.dato is not distinct from v_dato then
     return v_previa.id; -- sin cambios: no duplica el renglón
   end if;
-  if v_previa.id is not null and q.o_rol = 'barista' then
-    raise exception 'Esta tarea ya está registrada; si algo cambió, pide al gerente que la corrija.'
-      using errcode = 'P0001';
-  end if;
   v_firmada := exists (select 1 from public.franq_firmas where checklist_id = v_checklist);
   if v_firmada then
     if q.o_rol = 'barista' then
@@ -120,6 +116,10 @@ begin
     if char_length(coalesce(v_motivo, '')) < 3 then
       raise exception 'Escribe el motivo de la corrección.' using errcode = 'P0001';
     end if;
+  end if;
+  if v_previa.id is not null and q.o_rol = 'barista' then
+    raise exception 'Esta tarea ya está registrada; si algo cambió, pide al gerente que la corrija.'
+      using errcode = 'P0001';
   end if;
   insert into public.franq_respuestas (checklist_id, company_id, punto_id, cumple, observacion, dato, barista_id,
                                        nombre, registrado_por, sesion, dispositivo, corrige_id, motivo)
