@@ -88,6 +88,7 @@ const merma = (insumo_id: number, en: string, cantidad: number): FranqMerma => (
 describe('existencias', () => {
   it('factor de conteo: paquete con presentación > 1, si no la unidad base', () => {
     expect(factorConteo('paquete de 1000 ml', 1000)).toBe(1000);
+    expect(factorConteo('plancha (280 g)', 280)).toBe(280); // migración 119: Plancha Focaccia
     expect(factorConteo('ml', 1000)).toBe(1);
     expect(factorConteo('pza', 1)).toBe(1);
   });
