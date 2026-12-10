@@ -34,10 +34,11 @@ function exportar(sucursales: ResumenSucursal[], elegida: ResumenSucursal | null
         sucursales.map((s) => ({
           Sucursal: s.nombre,
           Ciudad: s.ciudad,
+          Lista: s.lista,
           'Productos con precio real': s.conPrecio,
           'Distintos al estándar': s.distintas,
           'Lista vs estándar': factor(s.factor),
-          'Distintos al portal': s.distintasPortal,
+          'Distintos a su lista': s.distintasPortal,
         })),
       ),
       'Sucursales',
@@ -52,7 +53,8 @@ function exportar(sucursales: ResumenSucursal[], elegida: ResumenSucursal | null
             Tamaño: f.tamano,
             'Código POS': f.codigo,
             Costo: f.costo,
-            'Mostrador/App: portal': f.canales.pos.portal,
+            'Mostrador/App: su lista': f.canales.pos.portal,
+            'Mostrador/App: margen bruto teórico': f.canales.pos.margenLista,
             'Mostrador/App: real': f.canales.pos.real,
             'Mostrador/App: estándar': f.canales.pos.estandar,
             'Mostrador/App: margen bruto real': f.canales.pos.margenReal,
@@ -147,9 +149,10 @@ export function ListasSucursal({
                 <tr>
                   <th>Sucursal</th>
                   <th>Ciudad</th>
+                  <th>Lista</th>
                   <th className="text-right">Lista vs estándar</th>
                   <th className="text-right">Distintos al estándar</th>
-                  <th className="text-right">Distintos al portal</th>
+                  <th className="text-right">Distintos a su lista</th>
                   <th className="text-right">Con precio real</th>
                 </tr>
               </thead>
@@ -163,6 +166,11 @@ export function ListasSucursal({
                   >
                     <td className="font-semibold">{s.nombre}</td>
                     <td className="text-ink-2">{s.ciudad}</td>
+                    <td>
+                      <Insignia className={s.lista === 'A' ? '' : 'border-crema-strong/40 text-crema-strong'}>
+                        {s.lista}
+                      </Insignia>
+                    </td>
                     <td className="text-right tabular">
                       {s.factor !== null && s.factor !== 1 ? (
                         <Insignia className="border-crema-strong/40 text-crema-strong">
@@ -202,7 +210,8 @@ export function ListasSucursal({
                   ))}
               </select>
             </label>
-            <Insignia>Lista {factor(actual.factor)}</Insignia>
+            <Insignia>Lista {actual.lista}</Insignia>
+            <Insignia>Cobra {factor(actual.factor)} vs estándar</Insignia>
             <label className="flex items-center gap-2 text-sm text-ink-2">
               <input
                 type="checkbox"
@@ -224,9 +233,10 @@ export function ListasSucursal({
                     <th>Producto</th>
                     <th>Tamaño</th>
                     <th className="text-right">Costo</th>
-                    <th className="text-right">Portal</th>
+                    <th className="text-right">Lista {actual.lista}</th>
+                    <th className="text-right">Margen lista</th>
                     <th className="text-right">Real POS</th>
-                    <th className="text-right">vs portal</th>
+                    <th className="text-right">vs lista</th>
                     <th className="text-right">vs estándar</th>
                     <th className="text-right">Margen real</th>
                     <th className="text-right">Rappi real</th>
@@ -249,6 +259,7 @@ export function ListasSucursal({
                         <td className="text-ink-2">{f.tamano}</td>
                         <td className="text-right tabular">{dinero(f.costo)}</td>
                         <td className="text-right tabular">{p.portal === null ? '—' : dinero(p.portal)}</td>
+                        <td className="text-right tabular">{porcentaje(p.margenLista)}</td>
                         <td className="text-right tabular font-semibold">
                           {p.real === null ? (
                             <span className="text-muted-foreground">Sin venta</span>
@@ -277,9 +288,10 @@ export function ListasSucursal({
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Real POS: precio que más se cobró el último día con venta (Mostrador o App), sin descuentos.
-            Grande = precio base + cargo de «Large». Estándar: el precio real que cobran más sucursales.
-            Margen bruto = venta sin IVA − costo − envase.
+            Lista: el precio de la lista de la sucursal en Costeo (A, B o C). Real POS: precio que más se
+            cobró el último día con venta (Mostrador o App), sin descuentos. Grande = precio base + cargo de
+            «Large». Estándar: el precio real que cobran más sucursales. Margen bruto = venta sin IVA − costo
+            − envase.
           </p>
         </section>
       )}

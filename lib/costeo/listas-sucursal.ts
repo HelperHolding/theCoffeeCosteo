@@ -5,16 +5,21 @@ import { precioRealTamano, type CanalReal, type PreciosReales } from '@/lib/sucu
  * Listas por sucursal (Costeo): por cada producto enlazado al POS, su costo de Costeo, el precio de lista del portal y el
  * precio REAL que cobró la sucursal (API del POS), en Mostrador/App y en Rappi. El «estándar» de cada producto es el
  * precio real que más sucursales cobran; una sucursal con lista distinta (p. ej. Cancún o Tijuana) se ve contra él.
- * No cambia nada: solo compara.
+ * En Mostrador/App, el precio del portal es el de la LISTA de la sucursal (migración 115): A = producto_tamanos
+ * (canal Mostrador), B y C = precios_lista. No cambia nada: solo compara.
  */
+
+export type Lista = 'A' | 'B' | 'C';
 
 /** Canal de Costeo para cada canal real: Mostrador y App propia cobran la lista del POS. */
 const CANAL_COSTEO: Record<CanalReal, string> = { pos: 'Mostrador', rappi: 'Rappi' };
 export const CANALES_LISTA: CanalReal[] = ['pos', 'rappi'];
 
 export interface CeldaCanal {
-  /** Precio de lista del portal (con IVA), o null. */
+  /** Precio de lista del portal (con IVA): en Mostrador/App, el de la lista de la sucursal; o null. */
   portal: number | null;
+  /** Margen bruto teórico con el precio del portal (misma fórmula que margenReal), o null. */
+  margenLista: number | null;
   /** Precio real que cobró la sucursal (con IVA), o null si no se vendió en el periodo. */
   real: number | null;
   /** Último día con venta del precio real. */
@@ -40,6 +45,8 @@ export interface FilaLista {
 
 export interface ResumenSucursal {
   companyId: number;
+  /** Lista de precios asignada en Costeo (sin asignación = A). */
+  lista: Lista;
   nombre: string;
   ciudad: string;
   /** Filas con precio real en Mostrador/App. */
@@ -48,7 +55,7 @@ export interface ResumenSucursal {
   distintas: number;
   /** Mediana de real ÷ estándar en Mostrador/App (1 = igual), o null sin datos. */
   factor: number | null;
-  /** Filas cuyo precio real en Mostrador/App no es el del portal. */
+  /** Filas cuyo precio real en Mostrador/App no es el de su lista en el portal. */
   distintasPortal: number;
 }
 
@@ -70,12 +77,17 @@ const masComun = (xs: number[]) => {
 };
 
 type Enlace = { codigo: string; receta_id: string };
+const margen = (precio: number | null, iva: number, costo: number, envase: number) => {
+  const neta = precio !== null && precio > 0 ? precio / (1 + iva) : null;
+  return neta ? Math.round(((neta - costo - envase) / neta) * 10000) / 10000 : null;
+};
 type Sucursal = { companyId: number; nombre: string; ciudad: string };
 
 export function armarListas(a: {
   resumen: Pick<
     Resumen,
     | 'producto_id'
+    | 'tamano_id'
     | 'producto'
     | 'activo'
     | 'categoria'
@@ -90,6 +102,10 @@ export function armarListas(a: {
   enlaces: Enlace[];
   precios: PreciosReales;
   sucursales: Sucursal[];
+  /** company_id → lista B o C (las demás, A). */
+  listas?: Map<number, Exclude<Lista, 'A'>>;
+  /** Precios de las listas B y C: `${producto_id}:${tamano_id}:${lista}` → precio con IVA. */
+  preciosLista?: Map<string, number>;
 }): { sucursales: ResumenSucursal[]; filas: Map<number, FilaLista[]> } {
   // Producto × tamaño de Costeo, con el precio de lista de cada canal.
   const base = new Map<
@@ -121,6 +137,7 @@ export function armarListas(a: {
   const filas = new Map<number, FilaLista[]>();
   const vistos = new Map<string, number[]>();
   for (const s of a.sucursales) {
+    const listaSuc: Lista = a.listas?.get(s.companyId) ?? 'A';
     const lista: FilaLista[] = [];
     for (const [k, { r, portal }] of base) {
       const codigos = codigosDe.get(r.producto_id);
@@ -135,14 +152,19 @@ export function armarListas(a: {
           const kk = `${k}:${c}`;
           vistos.set(kk, [...(vistos.get(kk) ?? []), pesos]);
         }
-        const neta = pesos !== null ? pesos / (1 + r.iva) : null;
+        // Mostrador/App: el precio de SU lista; Rappi: el del canal Rappi del portal.
+        const precioPortal =
+          c === 'pos' && listaSuc !== 'A'
+            ? (a.preciosLista?.get(`${r.producto_id}:${r.tamano_id}:${listaSuc}`) ?? null)
+            : (portal[c] ?? null);
         canales[c] = {
-          portal: portal[c] ?? null,
+          portal: precioPortal,
+          margenLista: margen(precioPortal, r.iva, r.costo, r.costo_envase),
           real: pesos,
           fecha: real?.fecha ?? null,
           lineas: real?.lineas ?? 0,
           estandar: null,
-          margenReal: neta ? Math.round(((neta - r.costo - r.costo_envase) / neta) * 10000) / 10000 : null,
+          margenReal: margen(pesos, r.iva, r.costo, r.costo_envase),
         };
       }
       lista.push({
@@ -186,6 +208,7 @@ export function armarListas(a: {
     const m = mediana(factores);
     return {
       companyId: s.companyId,
+      lista: a.listas?.get(s.companyId) ?? 'A',
       nombre: s.nombre,
       ciudad: s.ciudad,
       conPrecio,

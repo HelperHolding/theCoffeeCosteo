@@ -14,15 +14,21 @@ export default async function ListasPage({ searchParams }: { searchParams: Promi
   const { db } = await sesion();
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
   const desde = sumarDias(hoy, -(DIAS - 1));
-  const [resumen, enlaces, rpc] = await Promise.all([
+  const [resumen, enlaces, rpc, asignadas, preciosLista] = await Promise.all([
     todas(db, 'v_resumen', 'producto_id,tamano_id,canal_id'),
     todas(db, 'producto_codigo_pos', 'codigo'),
     db.rpc('costeo_precios_reales', { p_desde: desde, p_hasta: hoy }),
+    todas(db, 'listas_precio_sucursal', 'company_id'),
+    todas(db, 'precios_lista', 'producto_id,tamano_id,lista'),
   ]);
   if (rpc.error) throw new Error(`No se pudieron leer los precios del POS: ${rpc.error.message}`);
   const { sucursales, filas } = armarListas({
     resumen,
     enlaces,
+    listas: new Map(asignadas.map((x) => [x.company_id, x.lista])),
+    preciosLista: new Map(
+      preciosLista.map((x) => [`${x.producto_id}:${x.tamano_id}:${x.lista}`, Number(x.precio)]),
+    ),
     precios: armarPreciosReales((rpc.data ?? []) as unknown as PrecioRealRpc[]),
     sucursales: sucursalesConfiguradas.map((s) => ({
       companyId: s.companyId,
@@ -40,7 +46,7 @@ export default async function ListasPage({ searchParams }: { searchParams: Promi
       <Encabezado
         area="Análisis"
         titulo="Listas por sucursal"
-        descripcion={`Costo de Costeo contra el precio que de verdad cobra cada sucursal, según la API del POS (último día con venta en los últimos ${DIAS} días). No cambia ningún precio del portal.`}
+        descripcion={`Costo de Costeo contra el precio de la lista de cada sucursal (A, B o C) y lo que de verdad cobra, según la API del POS (último día con venta en los últimos ${DIAS} días). No cambia ningún precio del portal.`}
       />
       <ListasSucursal
         sucursales={sucursales}

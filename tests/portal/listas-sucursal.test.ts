@@ -125,6 +125,7 @@ describe('precios reales', () => {
       activo: true,
       categoria: 'Hot',
       tamano,
+      tamano_id: `t-${tamano}`,
       tamano_orden: orden,
       canal,
       precio_canal: precio,
@@ -161,5 +162,45 @@ describe('precios reales', () => {
     expect(por.get(2)).toMatchObject({ conPrecio: 2, distintas: 2 });
     expect(por.get(2)!.factor).toBeGreaterThan(1.15);
     expect(por.get(4)).toMatchObject({ conPrecio: 0, factor: null });
+    expect(por.get(2)!.lista).toBe('A');
+
+    // Con Cancún en la lista B: su precio teórico es el de la B y ya no difiere de su lista.
+    const conB = armarListas({
+      resumen: [
+        fila('Chica', 1, 'Mostrador', 68),
+        fila('Grande', 2, 'Mostrador', 78),
+        fila('Chica', 1, 'Rappi', 90),
+      ],
+      enlaces: [{ codigo: '4TW', receta_id: TW }],
+      precios: reales,
+      sucursales: [
+        { companyId: 1, nombre: 'Uno', ciudad: 'GDL' },
+        { companyId: 2, nombre: 'Cancún', ciudad: 'Cancún' },
+      ],
+      listas: new Map([[2, 'B']]),
+      preciosLista: new Map([
+        [`${TW}:t-Chica:B`, 86],
+        [`${TW}:t-Grande:B`, 98],
+      ]),
+    });
+    const cancun = conB.filas.get(2)!;
+    expect(cancun[0].canales.pos).toMatchObject({ portal: 86, real: 86 });
+    expect(cancun[1].canales.pos).toMatchObject({ portal: 98, real: 98 });
+    expect(cancun[0].canales.pos.margenLista).toBeCloseTo((86 / 1.16 - 20) / (86 / 1.16), 4);
+    // Rappi sigue con el precio del canal Rappi del portal.
+    expect(cancun[0].canales.rappi.portal).toBe(90);
+    const porB = new Map(conB.sucursales.map((s) => [s.companyId, s]));
+    expect(porB.get(2)).toMatchObject({ lista: 'B', distintasPortal: 0 });
+    expect(porB.get(1)).toMatchObject({ lista: 'A', distintasPortal: 2 });
+    // Sin precio en su lista: no se inventa (queda null).
+    const sinPrecio = armarListas({
+      resumen: [fila('Chica', 1, 'Mostrador', 68)],
+      enlaces: [{ codigo: '4TW', receta_id: TW }],
+      precios: reales,
+      sucursales: [{ companyId: 2, nombre: 'Cancún', ciudad: 'Cancún' }],
+      listas: new Map([[2, 'C']]),
+      preciosLista: new Map(),
+    });
+    expect(sinPrecio.filas.get(2)![0].canales.pos).toMatchObject({ portal: null, margenLista: null });
   });
 });

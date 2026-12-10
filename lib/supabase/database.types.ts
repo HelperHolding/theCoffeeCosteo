@@ -78,6 +78,28 @@ export interface ProductoTamano {
   precio_lista: number | null;
 }
 /** Enlace código POS → receta (migración 22). */
+/** Migración 115: sucursales con lista B o C (sin fila = lista A = producto_tamanos.precio_lista). */
+export interface ListaPrecioSucursal {
+  id: string;
+  company_id: number;
+  lista: 'B' | 'C';
+  evidencia: string;
+  carga_id: string | null;
+  creado_en: string;
+  creado_por: string | null;
+}
+/** Migración 115: precio con IVA de un producto y tamaño en la lista B o C. */
+export interface PrecioLista {
+  id: string;
+  producto_id: string;
+  tamano_id: string;
+  lista: 'B' | 'C';
+  precio: number;
+  evidencia: string;
+  carga_id: string | null;
+  creado_en: string;
+  creado_por: string | null;
+}
 export interface ProductoCodigoPos {
   id: string;
   codigo: string;
@@ -235,6 +257,8 @@ export interface Database {
       linea_cantidades: Tabla<Cantidad>;
       producto_tamanos: Tabla<ProductoTamano>;
       producto_codigo_pos: Tabla<ProductoCodigoPos>;
+      listas_precio_sucursal: Tabla<ListaPrecioSucursal>;
+      precios_lista: Tabla<PrecioLista>;
       precio_canal_manual: Tabla<Manual>;
       bitacora: Tabla<Bitacora>;
       crm_etapas: Tabla<Crm.Etapa>;
