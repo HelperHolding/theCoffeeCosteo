@@ -54,6 +54,9 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   'cb33752f-e335-46ec-b091-a8a2229eb946': { Regular: 'Chica', Large: 'Grande' }, // E1, doc 16
   // Iced Chocolate (ICECHOAPP)
   'c55e8b1f-300e-42f7-9c4a-f57b038c987e': { Regular: 'Chica', Large: 'Grande' }, // E1, doc 16
+  // Iced Mocha (ICEMOCAPP): vaso 14 oz Chica y 20 oz Grande en la receta; Rappi «Tradicional 440 ml» y «Grande 590 ml»
+  // (+$12), igual que el Iced Chocolate (2026-12-10)
+  '52ca3526-121b-4b47-b833-fe8b6aec473a': { Regular: 'Chica', Large: 'Grande' },
   // Sora Latte (Signature) (SOLAAUAPP)
   '2cc57a88-1966-4f7d-9604-461978c7c252': { Regular: 'Chica', Large: 'Grande' }, // E1, doc 16
   // Matcha Latte (5MC)

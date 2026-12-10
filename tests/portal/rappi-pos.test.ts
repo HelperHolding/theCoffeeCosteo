@@ -258,6 +258,11 @@ describe('arreglos de la medición nacional (2026-12-09)', () => {
     expect(lineasDe(producto('Kouign Amann', 75))[0].codigo).toBe('KOAMANAPP');
   });
 
+  it('Iced Mocha de Rappi = ICEMOCAPP del POS; Rosca de Reyes = REYROSAPP (King’s Cake)', () => {
+    expect(lineasDe(producto('Iced Mocha', 125))[0].codigo).toBe('ICEMOCAPP');
+    expect(lineasDe(producto('Rosca de Reyes', 95))[0].codigo).toBe('REYROSAPP');
+  });
+
   it('el mismo vaso repetido es uno solo, con la suma del importe', () => {
     const [l] = lineasDe(
       producto('The Perfect Match', 236, [
