@@ -5,7 +5,12 @@ import { leerPedidosSucursal } from '@/lib/franquiciatarios/pedidos-servidor';
 import { armarPedidos, DIAS_RECEPCION } from '@/lib/franquiciatarios/pedidos';
 import { leerComprasRecepcion, leerNombresProveedores } from '@/lib/franquiciatarios/compras-servidor';
 import { equivalenciasLista, leerEntradasHoy } from '@/lib/franquiciatarios/existencias-servidor';
-import { pesablesDePedido, type Pesable } from '@/lib/franquiciatarios/existencias';
+import {
+  conversionesDePedido,
+  pesablesDePedido,
+  type DestinoSku,
+  type Pesable,
+} from '@/lib/franquiciatarios/existencias';
 import type { FranqInsumo } from '@/lib/franquiciatarios/tipos';
 import { diaOperacion, sumarDias } from '@/lib/franquiciatarios/dia';
 import { Encabezado } from '@/components/portal/piezas';
@@ -65,17 +70,22 @@ export default async function PaginaRecepciones({
   );
   // Lo que se pesa al recibir (migración 113): SKUs que van a un solo insumo en kg, gramos, litros o ml.
   let pesables: Record<string, Pesable> = {};
+  // Cuánto entra al inventario por SKU (la misma conversión con la que se guarda), para confirmarlo antes.
+  let conversiones: Record<string, DestinoSku[]> | null = null;
   if (vista === 'por-recibir' && pedidosPorRecibir.length) {
     const ins = await c.db.from('franq_insumos').select('*').eq('company_id', c.companyId);
     const lista = (ins.data ?? []) as FranqInsumo[];
     const eq = ins.error ? null : await equivalenciasLista(lista);
-    if (eq)
-      pesables = pesablesDePedido({
+    if (eq) {
+      const datos = {
         skus: pedidosPorRecibir.flatMap((p) => p.lineas.map((l) => l.sku)),
         equivalencias: eq.equivalencias,
         insumos: lista,
         presentaciones: eq.presentaciones,
-      });
+      };
+      pesables = pesablesDePedido(datos);
+      conversiones = conversionesDePedido(datos);
+    }
   }
   const comprasPorRecibir = (compras ?? []).filter((x) => !x.recepcion);
   const comprasRecibidas = (compras ?? []).filter((x) => x.recepcion);
@@ -164,6 +174,7 @@ export default async function PaginaRecepciones({
               conMontos={false}
               cifras={false}
               pesables={pesables}
+              conversiones={conversiones}
               vacio="No hay pedidos de la Comercializadora por recibir."
             />
           </section>

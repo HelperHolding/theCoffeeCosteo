@@ -260,6 +260,31 @@ describe('migración 109 · compras y su recepción', () => {
     expect(p.p).toBe(18);
   });
 
+  it('migración 118: la misma entrada directa dos veces seguidas no duplica el inventario', async () => {
+    const prov = await proveedor(gerente, 'Lácteos del Valle 118');
+    const directa = (cantidad: number) =>
+      uno(tienda, 'select public.franq_entrada_directa($1,$2,$3::jsonb,null,$4,null) id', [
+        E,
+        prov,
+        JSON.stringify([{ insumo: leche, cantidad }]),
+        ana,
+      ]);
+    const antes = (await entradasDe()).filter((x) => x[0] === leche).length;
+    await directa(12);
+    expect(
+      await falla(tienda, 'select public.franq_entrada_directa($1,$2,$3::jsonb,null,$4,null)', [
+        E,
+        prov,
+        JSON.stringify([{ insumo: leche, cantidad: 12 }]),
+        ana,
+      ]),
+    ).toMatch(/ya se registró hace un momento/);
+    await directa(6); // otra cantidad sí es otra entrada
+    const despues = (await entradasDe()).filter((x) => x[0] === leche);
+    expect(despues.length - antes).toBe(2);
+    expect(despues.slice(-2).map((x) => x[1])).toEqual([12, 6]);
+  });
+
   it('corregir una entrada de compra: solo la gerencia, con motivo, y conserva su origen', async () => {
     const [e] = await filas(
       gerente,

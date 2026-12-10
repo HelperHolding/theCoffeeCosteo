@@ -56,6 +56,7 @@ import { armarPedidos } from '../../../lib/franquiciatarios/pedidos';
 import { EntradasFranq, ExistenciasFranq } from '../../../components/franquiciatarios/existencias';
 import {
   armarExistencias,
+  conversionesDePedido,
   pesablesDePedido,
   vigentesEntrada,
   type ConsumoPorDia,
@@ -85,13 +86,14 @@ tienda.rol = (p.get('rol') ?? 'barista') as typeof tienda.rol;
 tienda.sinRed = p.get('sinred') === '1';
 tienda.dia = diaOperacion();
 
-// Plantilla v2 (la misma de la migración 79: rutina de turno del PDF de Operaciones).
+// Plantilla v3 (migración 118: la v2 del PDF de Operaciones con «durante» 2 veces por turno).
 type PuntoArnes = {
   a: string;
   e: string;
   tipo?: 'recurrente';
   cada?: number;
   margen?: number;
+  veces?: number;
   dato?: string;
   corte?: 'parcial' | 'dia';
 };
@@ -132,41 +134,41 @@ const PLANTILLA: [SeccionClave, string, TipoFirma[], PuntoArnes[]][] = [
     [
       {
         a: 'Reabastecer barra',
-        e: 'Logística · insumos de barra: desechables, leches y café; según demanda',
+        e: 'Logística · insumos de barra: desechables, leches y café; 2 veces por turno',
         tipo: 'recurrente',
+        veces: 2,
       },
       {
         a: 'Hacer previas',
-        e: 'Preparación · mise en place: jarabes, toppings y bases; según consumo',
+        e: 'Preparación · mise en place: jarabes, toppings y bases; 2 veces por turno',
         tipo: 'recurrente',
+        veces: 2,
       },
       {
         a: 'Hacer preparados',
-        e: 'Producción · recetas base: mezclas estándar de la casa; por lote o demanda',
+        e: 'Producción · recetas base: mezclas estándar de la casa; 2 veces por turno',
         tipo: 'recurrente',
+        veces: 2,
         dato: 'Qué se preparó',
       },
       {
         a: 'Revisar cold brew',
-        e: 'Calidad · bebidas frías: tiempo de extracción y nivel; cada 2 a 4 horas',
+        e: 'Calidad · bebidas frías: tiempo de extracción y nivel; 2 veces por turno',
         tipo: 'recurrente',
-        cada: 120,
-        margen: 120,
+        veces: 2,
         dato: 'Inicio de extracción y nivel',
       },
       {
         a: 'Cambiar sanitizantes',
-        e: 'Higiene · inocuidad: reemplazo total de la solución; cada 2 horas',
+        e: 'Higiene · inocuidad: reemplazo total de la solución; 2 veces por turno',
         tipo: 'recurrente',
-        cada: 120,
-        margen: 15,
+        veces: 2,
       },
       {
         a: 'Revisar baños',
-        e: 'Servicio · experiencia de cliente: limpieza, papel y jabón; cada hora',
+        e: 'Servicio · experiencia de cliente: limpieza, papel y jabón; 2 veces por turno',
         tipo: 'recurrente',
-        cada: 60,
-        margen: 15,
+        veces: 2,
       },
     ],
   ],
@@ -233,6 +235,7 @@ PLANTILLA.forEach(([clave, nombre, firmas, ps], i) => {
       tipo: x.tipo ?? 'unico',
       cada_min: x.cada ?? null,
       margen_min: x.margen ?? null,
+      veces_turno: x.veces ?? null,
       dato: x.dato ?? null,
       corte: x.corte ?? null,
     };
@@ -837,6 +840,7 @@ export function VistaFranquiciatarios() {
             quien={elegido?.nombre ?? tienda.perfil}
             gestor={gestor}
             editable
+            turno={dia.turno}
           />
         </>
       ) : vista === 'ventas' ? (
@@ -1551,6 +1555,12 @@ function RecepcionesArnes() {
             conMontos={false}
             cifras={false}
             pesables={pesablesDePedido({
+              skus: pedidos.flatMap((x) => x.lineas.map((l) => l.sku)),
+              equivalencias: tienda.equivalencias,
+              insumos: tienda.insumos,
+              presentaciones: tienda.presentaciones,
+            })}
+            conversiones={conversionesDePedido({
               skus: pedidos.flatMap((x) => x.lineas.map((l) => l.sku)),
               equivalencias: tienda.equivalencias,
               insumos: tienda.insumos,
