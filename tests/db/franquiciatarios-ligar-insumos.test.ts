@@ -109,6 +109,21 @@ describe('ligar artículos del inventario con Costeo', () => {
     expect(await ligado(plancha)).toBeNull();
   });
 
+  it('migración 119: contada por «plancha (280 g)» se liga a PAN FOCACCIA y cada plancha vale 280 g', async () => {
+    const plancha = await articulo('Plancha Focaccia 119', 'plancha (280 g)');
+    await db.query(`select franq_insumo_ligar($1, $2, 'Carlos: 1 plancha = 280 g', $3)`, [
+      plancha,
+      focaccia,
+      gerente,
+    ]);
+    expect(await ligado(plancha)).toBe(focaccia);
+    const f = await db.query<{ p: string; g: string; m: string; z: string }>(
+      `select franq_factor_costeo('plancha (280 g)', 'gr', 280)::text p, franq_factor_costeo('paquete de 1000 ml', 'ml', 1000)::text m,
+              franq_factor_costeo('piezas', 'gr', 280)::text g, franq_factor_costeo('paquete de 6', 'pza', 6)::text z`,
+    );
+    expect(f.rows[0]).toEqual({ p: '280', m: '1000', g: null, z: '6' });
+  });
+
   it('exige quién liga y no deja dos artículos en el mismo insumo de Costeo', async () => {
     const id = await articulo('Aceite garrafa', 'litros');
     await expect(db.query(`select franq_insumo_ligar($1, $2, 'Prueba', null)`, [id, aceite])).rejects.toThrow(
