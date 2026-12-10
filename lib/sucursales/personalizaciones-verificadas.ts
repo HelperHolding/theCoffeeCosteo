@@ -159,6 +159,11 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
     'With Sprinkles', // la receta ya lleva 4 g de chips de chocolate
     'Without Coffee', // la receta no lleva café
   ],
+  // Iced Mocha: Rappi manda tamaño, chispas y leche (2026-12-10)
+  '52ca3526-121b-4b47-b833-fe8b6aec473a': [
+    'Milk', // leche entera, la de la receta
+    'With Sprinkles', // la receta ya lleva 4 g de chips de chocolate
+  ],
   // Iced Latte
   'fcf0d45d-76b2-48a4-8d96-d8abc228eca8': [
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
@@ -553,6 +558,14 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
   },
   // Iced Chocolate
   'c55e8b1f-300e-42f7-9c4a-f57b038c987e': {
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
+    'Without Sprinkles': { cantidad: { insumo: CHIPS, valor: 0 } },
+  },
+  // Iced Mocha: leche entera directa en los dos tamaños y 4 g de chips, como el Iced Chocolate
+  '52ca3526-121b-4b47-b833-fe8b6aec473a': {
     'Almond Milk': ALMENDRA_POR_ENTERA,
     'Coconut Milk': COCO_POR_ENTERA,
     'Lactose free': DESLACTOSADA_POR_ENTERA,

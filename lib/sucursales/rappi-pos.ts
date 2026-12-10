@@ -59,6 +59,7 @@ export const PRODUCTOS_RAPPI: Readonly<Record<string, string>> = {
   'kouign amann dulce de leche': 'KOAMDLAPP',
   'kouign amann': 'KOAMANAPP', // Kouign Amann (receta y código del POS; Rappi lo vende sin sabor)
   'roulette hazelnut': 'ROUHAZAPP', // Roulette Hazelnut (receta y código del POS)
+  'rosca de reyes': 'REYROSAPP', // King’s Cake del POS (temporada; Rappi lo vende sin opciones)
   'kouign amann hazelnut': 'KOAMAVAPP',
   'lemon cake': 'CAKLEMAPP',
   'mad mocha': '3MC',
