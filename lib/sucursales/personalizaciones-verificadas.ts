@@ -79,6 +79,13 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
     'Cold Drip V60 Black', // misma cantidad de grano; se costea con White, el de la receta
     'Cold Drip V60 White', // grano White de la receta
   ],
+  // Fresh Soda Pink Lemonade y Passion fruit: la receta lleva agua con gas Topo Chico (Canva; Carlos, 2026-12-10)
+  'e5b9dc6b-e750-4a91-8120-065cd719582c': [
+    'With Sparkling Water (Fresh Soda)', // agua con gas Topo Chico, la de la receta
+  ],
+  '6465a09a-6612-4542-8298-67108c507e12': [
+    'With Sparkling Water (Fresh Soda)', // agua con gas Topo Chico, la de la receta
+  ],
   // Croissant filled with cheese
   '49a02218-0eb3-4a49-8742-c4b6c6c0da9c': [
     'Chipotle Mayo', // extra sin costo: se costea en $0 (Carlo, 2026-11-02)
@@ -246,6 +253,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '9756eec9-1f09-45ee-a45b-21ac8c54bb22': [
     'Milk', // leche entera, la de la receta
     'Without Honey', // la receta no lleva miel
+    'Without Sprinkles', // la receta no lleva chispas
     'Without White Sprinkles', // la receta no lleva chispas blancas
   ],
   // Matcha Iced Latte + Lemon Cake
@@ -1000,6 +1008,8 @@ const JARABES_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
  * - Dirty Chai y Chocold Mint «With Coffee»: espresso doble = 18 g de café White, en Regular y Large.
  * - Americano y Cold brew con leche: 40 ml (Canva: «añada 40 ml de leche vaporizada»); deslactosada y vegetales, los
  *   mismos ml. Una sola leche por bebida: si el ticket trae «With Milk» y «Lactose free», cuenta la deslactosada.
+ * - Agua de la Fresh Soda: Topo Chico (insumo de preparación; Perrier es solo de venta); la tónica es Schweppes.
+ *   Matcha Iced Latte «With Sprinkles»: 4 g de chip. Los tres van en la lista de sustitutos (migración 121).
  * - Sora Iced Latte: el blend es mitad coco y mitad vainilla (receta 7.5 + 7.5 = 15 ml); Más y Menos = 20 y 10 ml.
  *   El Sora Latte caliente lleva el blend como subreceta: su Más/Menos sigue sin calcularse.
  */
@@ -1017,7 +1027,26 @@ const COCO_VAINILLA = (total: number): Ajuste => ({
     { insumo: VAINILLA, valor: total / 2 },
   ],
 });
+const TOPO_CHICO = 'AGUA MINERAL TOPO CHICO 355 ML';
+const TONICA = 'SCHWEPPES AGUA TÓNICA 296 ML';
 const ESSENTIA_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
+  // Fresh Soda: agua con gas Topo Chico en la receta; «With Tonic» la cambia por tónica Schweppes, mismos ml (Canva:
+  // «se puede personalizar con agua de filtro o tónica, la misma cantidad»; Carlos, 2026-12-10).
+  'e5b9dc6b-e750-4a91-8120-065cd719582c': {
+    'With Tonic (Fresh Soda)': { cambia: { de: TOPO_CHICO, a: TONICA } },
+  },
+  '6465a09a-6612-4542-8298-67108c507e12': {
+    'With Tonic (Fresh Soda)': { cambia: { de: TOPO_CHICO, a: TONICA } },
+  },
+  // Black Ginger y Espresso Tonic: tónica en la receta; «With Sparkling Water» la cambia por Topo Chico, mismos ml.
+  'af7eeb7f-d1e2-4ea8-a8ab-d3c0f96b2e95': {
+    'With Sparkling Water (Fresh Soda)': { cambia: { de: TONICA, a: TOPO_CHICO } },
+  },
+  '4af99017-fa21-4a12-8aa1-213a145b8d4b': {
+    'With Sparkling Water (Fresh Soda)': { cambia: { de: TONICA, a: TOPO_CHICO } },
+  },
+  // Matcha Iced Latte: la receta no lleva chispas; «With Sprinkles» = 4 g de chip de chocolate (Carlos, 2026-12-10)
+  '9756eec9-1f09-45ee-a45b-21ac8c54bb22': { 'With Sprinkles': { agrega: { insumo: CHIPS, valor: 4 } } },
   // Chai Latte (6CM), Chai Iced Latte (1ICHAI) y Chai Latte + Lemon Cake (CHALEMAPP)
   '5153b158-4329-4ffd-9e79-9cc9d4f06a2a': { 'With Coffee (Dirty Chai)': CON_CAFE },
   '130033f6-dd70-4178-8366-945ea9674199': { 'With Coffee (Dirty Chai)': CON_CAFE },

@@ -134,7 +134,6 @@ describe('integridad de la lista', () => {
       'Less Honey',
       'Average Honey',
       'More Honey',
-      'Without Sprinkles',
       'More Vanilla (20ml)',
       'Less Vanilla (10ml)',
       'Cold brew - White',
@@ -142,6 +141,10 @@ describe('integridad de la lista', () => {
     ];
     const todas = new Set(Object.values(PERSONALIZACIONES_NEUTRAS).flat());
     for (const n of cambian) expect(todas.has(n), n).toBe(false);
+    // «Without Sprinkles» solo es neutra donde la receta no lleva chips (Matcha Iced Latte, 2026-12-10); en el Iced
+    // Chocolate y el Iced Mocha quita los 4 g de la receta.
+    for (const r of ['c55e8b1f-300e-42f7-9c4a-f57b038c987e', '52ca3526-121b-4b47-b833-fe8b6aec473a'])
+      expect(personalizacionNeutra(r, 'Without Sprinkles')).toBe(false);
   });
 
   it('«Average» de jarabe = la receta (Carlo, 2026-11-03): solo en las recetas que llevan ese jarabe', () => {
@@ -565,6 +568,46 @@ describe('respuestas del PDF de Essentia (Carlos, 2026-12-10, recetario de Canva
     expect(personalizacionNeutra('4b651700-0745-42fe-8e78-7b44dbdb66ee', 'Without White Sprinkles')).toBe(
       true,
     );
+  });
+
+  it('agua: Fresh Soda con Topo Chico (tónica como cambio); Black Ginger y Espresso Tonic al revés', () => {
+    const TOPO = 'AGUA MINERAL TOPO CHICO 355 ML';
+    const TONICA = 'SCHWEPPES AGUA TÓNICA 296 ML';
+    expect(
+      personalizacionNeutra('e5b9dc6b-e750-4a91-8120-065cd719582c', 'With Sparkling Water (Fresh Soda)'),
+    ).toBe(true);
+    expect(
+      cambiosPersonalizaciones(
+        '6465a09a-6612-4542-8298-67108c507e12',
+        ['With Tonic (Fresh Soda)'],
+        [{ insumo: TOPO, cantidad: 220 }],
+      ),
+    ).toEqual(
+      new Map([
+        [TOPO, -220],
+        [TONICA, 220],
+      ]),
+    );
+    expect(
+      cambiosPersonalizaciones(
+        'af7eeb7f-d1e2-4ea8-a8ab-d3c0f96b2e95',
+        ['With Sparkling Water (Fresh Soda)'],
+        [{ insumo: TONICA, cantidad: 170 }],
+      ),
+    ).toEqual(
+      new Map([
+        [TONICA, -170],
+        [TOPO, 170],
+      ]),
+    );
+  });
+
+  it('Matcha Iced Latte: «With Sprinkles» agrega 4 g de chip; «Without Sprinkles» es la receta', () => {
+    const MATCHA = '9756eec9-1f09-45ee-a45b-21ac8c54bb22';
+    expect(
+      cambiosPersonalizaciones(MATCHA, ['With Sprinkles'], [{ insumo: 'LECHE ENTERA', cantidad: 170 }]),
+    ).toEqual(new Map([['CHIP DE SABOR CHOCOLATE 1 KG', 4]]));
+    expect(personalizacionNeutra(MATCHA, 'Without Sprinkles')).toBe(true);
   });
 
   it('Cold Drip V60 Black o White: misma cantidad de grano, se costea con la receta', () => {
