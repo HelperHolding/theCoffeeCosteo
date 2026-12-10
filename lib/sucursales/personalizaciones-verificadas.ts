@@ -69,6 +69,16 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   '58fff580-f38b-45f8-a14d-dfff4c2e8ad1': [
     'Milk', // leche entera, la de la receta
   ],
+  // Cold Drip V60: Black o White, siempre 18 g de grano y se costea con White (Carlos, 2026-12-10)
+  '7799a6fe-bf6f-4247-842c-a071588cd9ac': [
+    'Cold Drip V60 Black', // misma cantidad de grano; se costea con White, el de la receta
+    'Cold Drip V60 White', // grano White de la receta
+  ],
+  // Cold Drip V60 + Milk: mismo grano que el Cold Drip V60
+  '49ef4055-997e-4fcc-a52d-16aca66d964b': [
+    'Cold Drip V60 Black', // misma cantidad de grano; se costea con White, el de la receta
+    'Cold Drip V60 White', // grano White de la receta
+  ],
   // Croissant filled with cheese
   '49a02218-0eb3-4a49-8742-c4b6c6c0da9c': [
     'Chipotle Mayo', // extra sin costo: se costea en $0 (Carlo, 2026-11-02)
@@ -435,13 +445,17 @@ export const personalizacionNeutra = (recetaId: string, nombre: string) =>
 
 /**
  * Cómo cambia la receta una personalización: un insumo por otro con la misma cantidad (`cambia`), la cantidad final
- * de un insumo de la receta (`cantidad`; 0 = sin él), o un insumo que la receta no trae (`agrega`, solo de la lista
- * cerrada de sustitutos, como la miel). Los nombres son los de Costeo.
+ * de un insumo de la receta (`cantidad`; 0 = sin él; `cantidades` para varios a la vez), un insumo que la receta no
+ * trae (`agrega`, solo de la lista cerrada de sustitutos, como la miel) o la leche que se agrega a una bebida sin
+ * leche (`leche`). Los nombres son los de Costeo.
  */
 export type Ajuste =
   | { cambia: { de: string; a: string } }
   | { cantidad: { insumo: string; valor: number } }
-  | { agrega: { insumo: string; valor: number } };
+  | { cantidades: readonly { insumo: string; valor: number }[] }
+  | { agrega: { insumo: string; valor: number } }
+  /** Leche que la receta no trae (Americano, Cold brew): una sola por bebida; la deslactosada o vegetal gana. */
+  | { leche: { insumo: string; valor: number } };
 
 const LECHE = 'LECHE ENTERA';
 const DESLACTOSADA = 'LECHE DESLACTOSADAS';
@@ -971,16 +985,66 @@ const JARABES_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
   ),
 };
 
+/**
+ * Respuestas de Carlos al PDF «Costeo Essentia: lo que falta» (2026-12-10), con el recetario oficial de Canva. El
+ * recetario es uno solo: valen para todas las sucursales.
+ * - Dirty Chai y Chocold Mint «With Coffee»: espresso doble = 18 g de café White, en Regular y Large.
+ * - Americano y Cold brew con leche: 40 ml (Canva: «añada 40 ml de leche vaporizada»); deslactosada y vegetales, los
+ *   mismos ml. Una sola leche por bebida: si el ticket trae «With Milk» y «Lactose free», cuenta la deslactosada.
+ * - Sora Iced Latte: el blend es mitad coco y mitad vainilla (receta 7.5 + 7.5 = 15 ml); Más y Menos = 20 y 10 ml.
+ *   El Sora Latte caliente lleva el blend como subreceta: su Más/Menos sigue sin calcularse.
+ */
+const CON_CAFE: Ajuste = { agrega: { insumo: CAFE_WHITE, valor: 18 } };
+const CON_LECHE = (conLeche: string): Readonly<Record<string, Ajuste>> => ({
+  [conLeche]: { leche: { insumo: LECHE, valor: 40 } },
+  'Lactose free': { leche: { insumo: DESLACTOSADA, valor: 40 } },
+  Oatmilk: { leche: { insumo: 'LECHE AVENA', valor: 40 } },
+  'Almond Milk': { leche: { insumo: 'LECHE ALMENDRA', valor: 40 } },
+  'Coconut Milk': { leche: { insumo: 'LECHE COCO', valor: 40 } },
+});
+const COCO_VAINILLA = (total: number): Ajuste => ({
+  cantidades: [
+    { insumo: 'JARABE DE COCO 1 LT (1 PZA)', valor: total / 2 },
+    { insumo: VAINILLA, valor: total / 2 },
+  ],
+});
+const ESSENTIA_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
+  // Chai Latte (6CM), Chai Iced Latte (1ICHAI) y Chai Latte + Lemon Cake (CHALEMAPP)
+  '5153b158-4329-4ffd-9e79-9cc9d4f06a2a': { 'With Coffee (Dirty Chai)': CON_CAFE },
+  '130033f6-dd70-4178-8366-945ea9674199': { 'With Coffee (Dirty Chai)': CON_CAFE },
+  '07382fb6-ea6e-4c4e-bd98-a112daf1d62f': { 'With Coffee (Dirty Chai)': CON_CAFE },
+  // Iced Chocolate: el espresso doble va en lugar de los 10 ml de agua (agua en $0)
+  'c55e8b1f-300e-42f7-9c4a-f57b038c987e': { 'With coffee (Chocold Mint)': CON_CAFE },
+  // Americano y Cold brew: no llevan leche
+  '500360bd-fd76-4e22-bf01-9bd3ed6e2ae7': CON_LECHE('With Milk (Americano)'),
+  '00f47aba-88e6-4ebc-a815-5833f8b29871': CON_LECHE('With Milk (Cold Brew)'),
+  // Sora Iced Latte (Signature)
+  '087d714a-45ca-44da-a3ad-55ce92a2bccb': {
+    'More Coco Vanilla Flavor (20ml)': COCO_VAINILLA(20),
+    'Less Coco Vanilla Flavor (10ml)': COCO_VAINILLA(10),
+  },
+};
+
 export const PERSONALIZACIONES_AJUSTADAS: Record<
   string,
   Readonly<Record<string, Ajuste>>
 > = Object.fromEntries(
-  [...new Set([...Object.keys(AJUSTES_BASE), ...RECETAS_CON_MIEL, ...Object.keys(JARABES_CANVA)])].map(
-    (id) => [
-      id,
-      { ...AJUSTES_BASE[id], ...(RECETAS_CON_MIEL.includes(id) ? CON_MIEL : {}), ...JARABES_CANVA[id] },
-    ],
-  ),
+  [
+    ...new Set([
+      ...Object.keys(AJUSTES_BASE),
+      ...RECETAS_CON_MIEL,
+      ...Object.keys(JARABES_CANVA),
+      ...Object.keys(ESSENTIA_CANVA),
+    ]),
+  ].map((id) => [
+    id,
+    {
+      ...AJUSTES_BASE[id],
+      ...(RECETAS_CON_MIEL.includes(id) ? CON_MIEL : {}),
+      ...JARABES_CANVA[id],
+      ...ESSENTIA_CANVA[id],
+    },
+  ]),
 );
 
 export const ajusteVerificado = (recetaId: string, nombre: string): Ajuste | undefined =>

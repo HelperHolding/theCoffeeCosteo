@@ -1,7 +1,7 @@
 import { CODIGO_GENERICO, ES_TAMANO, identificador, type CatalogoNombres } from './metricas';
 import { importeLinea, type LineaNormal, type PedidoNormal } from './normalizar';
 import { ajusteVerificado, personalizacionNeutra } from './personalizaciones-verificadas';
-import { TAMANOS_VERIFICADOS } from './tamanos-verificados';
+import { SIN_TAMANO, TAMANOS_VERIFICADOS } from './tamanos-verificados';
 
 /**
  * Costeo de las ventas de Sucursales con las recetas de Costeo (docs/conciliacion-brasil/27 §2). Puro: no lee la base.
@@ -120,8 +120,11 @@ export function tamanoVerificado(
   datos: Pick<DatosCosteo, 'unicas'>,
 ): string | null {
   const vasos = l.customs.filter((c) => ES_TAMANO.test(c.nombre));
-  if (vasos.length === 0) return datos.unicas.has(recetaId) ? 'Único' : null;
+  // Sin vaso: Único, o Regular si la receta tiene tamaños (Carlos, 2026-12-10: «cuando la venta no trae el tamaño»).
+  if (vasos.length === 0)
+    return datos.unicas.has(recetaId) ? 'Único' : (TAMANOS_VERIFICADOS[recetaId]?.Regular ?? null);
   if (vasos.length > 1) return null;
+  if (SIN_TAMANO.has(recetaId) && datos.unicas.has(recetaId)) return 'Único';
   const vaso = vasos[0].nombre.startsWith('Regular') ? 'Regular' : 'Large';
   return TAMANOS_VERIFICADOS[recetaId]?.[vaso] ?? null;
 }
@@ -145,8 +148,17 @@ export function cambiosPersonalizaciones(
   const antes = new Map<string, number>();
   for (const l of lineas) antes.set(l.insumo, (antes.get(l.insumo) ?? 0) + l.cantidad);
   const despues = new Map(antes);
+  let leche: { insumo: string; valor: number } | undefined;
   for (const a of ajustes) {
-    if ('cambia' in a!) {
+    if ('leche' in a!) {
+      // Una sola leche agregada por bebida: la deslactosada o vegetal gana a la entera de «With Milk».
+      if (!leche || leche.insumo === 'LECHE ENTERA') leche = a.leche;
+    } else if ('cantidades' in a!) {
+      for (const c of a.cantidades) {
+        if (!despues.get(c.insumo)) return null;
+        despues.set(c.insumo, c.valor);
+      }
+    } else if ('cambia' in a!) {
       const q = despues.get(a.cambia.de);
       if (!q) return null;
       despues.set(a.cambia.de, 0);
@@ -159,6 +171,7 @@ export function cambiosPersonalizaciones(
       despues.set(a!.cantidad.insumo, a!.cantidad.valor);
     }
   }
+  if (leche) despues.set(leche.insumo, (despues.get(leche.insumo) ?? 0) + leche.valor);
   const cambios = new Map<string, number>();
   for (const [insumo, q] of despues) {
     const dq = q - (antes.get(insumo) ?? 0);

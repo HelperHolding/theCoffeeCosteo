@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { cambiosPersonalizaciones, claveCosto, costear, type DatosCosteo } from '../../lib/sucursales/costeo';
+import {
+  cambiosPersonalizaciones,
+  claveCosto,
+  costear,
+  tamanoVerificado,
+  type DatosCosteo,
+} from '../../lib/sucursales/costeo';
 import type { LineaNormal, PedidoNormal } from '../../lib/sucursales/normalizar';
 import {
   PERSONALIZACIONES_AJUSTADAS,
@@ -101,9 +107,10 @@ describe('personalizaciones neutras', () => {
     expect(r.parcial.motivos.personalizacion).toBe(1);
   });
 
-  it('una personalización neutra no suple el tamaño: sin vaso en una receta de dos tamaños sigue parcial', () => {
+  it('sin vaso en una receta de dos tamaños se costea como Regular (Carlos, 2026-12-10)', () => {
     const r = costeo(linea('5IL', 'Iced Latte', 7000, [c('Milk'), c('Original (60°C)')]));
-    expect(r.parcial.motivos.tamano).toBe(1);
+    expect(r.parcial.motivos.tamano).toBe(0);
+    expect(r.completo.lineas).toBe(1);
   });
 });
 
@@ -248,9 +255,10 @@ describe('ajustes calculados (etapa 1b)', () => {
       costeo(conLineas({ lineas: undefined }), vaso('5IL', 'Iced Latte', 'Lactose free')).parcial.motivos
         .personalizacion,
     ).toBe(1);
-    // Americano no lleva leche: «Lactose free» la agrega y no está en la lista.
+    // Americano no lleva leche: «Lactose free» la agrega desde los sustitutos; sin la lista, queda parcial.
     expect(
-      costeo(conLineas(), vaso('2AM', 'Americano', 'Lactose free')).parcial.motivos.personalizacion,
+      costeo(conLineas({ sustitutos: undefined }), vaso('2AM', 'Americano', 'Lactose free')).parcial.motivos
+        .personalizacion,
     ).toBe(1);
     // Un ajuste verificado junto a una personalización que pide datos sigue parcial.
     expect(
@@ -322,7 +330,7 @@ describe('ajustes calculados (etapa 1b)', () => {
     expect(costeo(d, vaso('5IL', 'Iced Latte', 'Lactose free')).parcial.motivos.costo).toBe(1);
   });
 
-  it('integridad: ajustes solo en recetas reales, sin repetir neutras, y nunca deslactosada en Americano o Cold brew', () => {
+  it('integridad: ajustes solo en recetas reales, sin repetir neutras; en Americano y Cold brew la leche se agrega', () => {
     const neutras = new Set(
       Object.entries(PERSONALIZACIONES_NEUTRAS).flatMap(([r, ns]) => ns.map((n) => `${r}:${n}`)),
     );
@@ -330,14 +338,13 @@ describe('ajustes calculados (etapa 1b)', () => {
       expect(receta).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
       for (const n of Object.keys(ajustes)) expect(neutras.has(`${receta}:${n}`), n).toBe(false);
     }
-    expect(PERSONALIZACIONES_AJUSTADAS[AMERICANO]?.['Lactose free']).toBeUndefined();
-    expect(
-      PERSONALIZACIONES_AJUSTADAS['00f47aba-88e6-4ebc-a815-5833f8b29871']?.['Lactose free'],
-    ).toBeUndefined();
-    // Leches vegetales (Carlo, 2026-10-30): exactamente donde va «Lactose free», nunca en Americano ni Cold brew.
+    // Americano y Cold brew no llevan leche: se agregan 40 ml (Carlos, 2026-12-10), nunca un cambio de la entera.
+    for (const r of [AMERICANO, '00f47aba-88e6-4ebc-a815-5833f8b29871'])
+      for (const n of ['Lactose free', 'Oatmilk', 'Almond Milk', 'Coconut Milk'])
+        expect(PERSONALIZACIONES_AJUSTADAS[r]?.[n], n).toMatchObject({ leche: { valor: 40 } });
+    // Leches vegetales (Carlo, 2026-10-30): exactamente donde va «Lactose free».
     for (const a of Object.values(PERSONALIZACIONES_AJUSTADAS))
       for (const n of ['Oatmilk', 'Almond Milk', 'Coconut Milk']) expect(n in a, n).toBe('Lactose free' in a);
-    expect(PERSONALIZACIONES_AJUSTADAS[AMERICANO]?.['Oatmilk']).toBeUndefined();
     for (const n of ['Single Shot (18ml)', 'Double shot (36ml)', 'Chipotle Mayo'])
       expect(
         Object.values(PERSONALIZACIONES_AJUSTADAS).some((a) => n in a),
@@ -481,5 +488,76 @@ describe('medición nacional (2026-12-09): reglas ya decididas en más recetas',
         ['FELIX SCHORLE MARACUYA', 1],
       ]),
     );
+  });
+});
+
+describe('respuestas del PDF de Essentia (Carlos, 2026-12-10, recetario de Canva)', () => {
+  const AMERICANO_ID = '500360bd-fd76-4e22-bf01-9bd3ed6e2ae7';
+  const COLD_BREW = '00f47aba-88e6-4ebc-a815-5833f8b29871';
+  const CHAI_LATTE = '5153b158-4329-4ffd-9e79-9cc9d4f06a2a';
+  const ICED_CHOCOLATE = 'c55e8b1f-300e-42f7-9c4a-f57b038c987e';
+  const SORA_ICED = '087d714a-45ca-44da-a3ad-55ce92a2bccb';
+  const COLD_DRIP = '7799a6fe-bf6f-4247-842c-a071588cd9ac';
+  const WHITE = 'CAFÉ TOSTADO EN GRANO WHITE 1.5 KG';
+  const americano = [{ insumo: WHITE, cantidad: 18 }];
+
+  it('Dirty Chai y Chocold Mint «With Coffee»: espresso doble = 18 g de café White', () => {
+    expect(
+      cambiosPersonalizaciones(
+        CHAI_LATTE,
+        ['With Coffee (Dirty Chai)'],
+        [{ insumo: 'LECHE ENTERA', cantidad: 170 }],
+      ),
+    ).toEqual(new Map([[WHITE, 18]]));
+    expect(
+      cambiosPersonalizaciones(
+        ICED_CHOCOLATE,
+        ['With coffee (Chocold Mint)'],
+        [{ insumo: 'LECHE ENTERA', cantidad: 170 }],
+      ),
+    ).toEqual(new Map([[WHITE, 18]]));
+  });
+
+  it('Americano y Cold brew con leche: 40 ml, una sola leche (la deslactosada o vegetal gana a «With Milk»)', () => {
+    expect(cambiosPersonalizaciones(AMERICANO_ID, ['With Milk (Americano)'], americano)).toEqual(
+      new Map([['LECHE ENTERA', 40]]),
+    );
+    expect(
+      cambiosPersonalizaciones(AMERICANO_ID, ['With Milk (Americano)', 'Lactose free'], americano),
+    ).toEqual(new Map([['LECHE DESLACTOSADAS', 40]]));
+    expect(cambiosPersonalizaciones(COLD_BREW, ['Oatmilk', 'With Milk (Cold Brew)'], americano)).toEqual(
+      new Map([['LECHE AVENA', 40]]),
+    );
+  });
+
+  it('Sora Iced: Más y Menos Coco Vanilla = 20 y 10 ml, mitad coco y mitad vainilla', () => {
+    const sora = [
+      { insumo: 'JARABE DE COCO 1 LT (1 PZA)', cantidad: 7.5 },
+      { insumo: 'JARABE DE VANILLA 1 LT (3 PZAS)', cantidad: 7.5 },
+    ];
+    expect(cambiosPersonalizaciones(SORA_ICED, ['More Coco Vanilla Flavor (20ml)'], sora)).toEqual(
+      new Map([
+        ['JARABE DE COCO 1 LT (1 PZA)', 2.5],
+        ['JARABE DE VANILLA 1 LT (3 PZAS)', 2.5],
+      ]),
+    );
+    expect(cambiosPersonalizaciones(SORA_ICED, ['Less Coco Vanilla Flavor (10ml)'], sora)).toEqual(
+      new Map([
+        ['JARABE DE COCO 1 LT (1 PZA)', -2.5],
+        ['JARABE DE VANILLA 1 LT (3 PZAS)', -2.5],
+      ]),
+    );
+  });
+
+  it('Cold Drip V60 Black o White: misma cantidad de grano, se costea con la receta', () => {
+    expect(personalizacionNeutra(COLD_DRIP, 'Cold Drip V60 Black')).toBe(true);
+    expect(personalizacionNeutra(COLD_DRIP, 'Cold Drip V60 White')).toBe(true);
+  });
+
+  it('Banana Cake: un vaso en el ticket es error de captura; se costea el Único', () => {
+    const BANANA = 'dfc7c79e-a484-4e61-8306-063acc0fe9c8';
+    const l = { customs: [c('Large - 600ml')] };
+    expect(tamanoVerificado(l, BANANA, { unicas: new Set([BANANA]) })).toBe('Único');
+    expect(tamanoVerificado(l, 'otro', { unicas: new Set(['otro']) })).toBeNull();
   });
 });
