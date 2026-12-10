@@ -6,10 +6,10 @@ import { datosEtiquetas, htmlEtiquetas } from '@/lib/sucursales/etiqueta';
 
 /**
  * Imprime las etiquetas desde un marco oculto (sin abrir otra ventana ni salir de la pantalla): el navegador abre su
- * diálogo de impresión con el tamaño de etiqueta (50 × 80 mm). El marco se quita al terminar.
+ * diálogo de impresión con el tamaño de etiqueta (80 × 50 mm, horizontal). El marco se quita al terminar.
  */
-export function imprimirEtiquetas(pedido: PedidoVista, sucursal: string, indices?: number[]) {
-  const etiquetas = datosEtiquetas(pedido, sucursal, indices);
+export function imprimirEtiquetas(pedido: PedidoVista, indices?: number[]) {
+  const etiquetas = datosEtiquetas(pedido, indices);
   if (!etiquetas.length) return;
   const marco = document.createElement('iframe');
   marco.setAttribute('aria-hidden', 'true');
@@ -36,6 +36,8 @@ export function imprimirEtiquetas(pedido: PedidoVista, sucursal: string, indices
   const imprimir = () => {
     if (impreso) return;
     impreso = true;
+    // Con las fuentes ya cargadas, vuelve a medir para que cada etiqueta quepa completa (lib/sucursales/etiqueta.ts).
+    (win as Window & { ajustarEtiquetas?: () => void }).ajustarEtiquetas?.();
     win.focus();
     win.print();
     // Respaldo: algunos navegadores no avisan afterprint desde un marco.
@@ -47,8 +49,9 @@ export function imprimirEtiquetas(pedido: PedidoVista, sucursal: string, indices
     // load() fuerza la descarga aunque nada se haya pintado todavía.
     Promise.all([
       fuentes.load('900 20px "Zen Kaku Gothic New"'),
-      fuentes.load('700 20px "Zen Kaku Gothic New"'),
-      fuentes.load('400 12px Inter'),
+      fuentes.load('700 20px Roboto'),
+      fuentes.load('400 12px Roboto'),
+      fuentes.load('500 12px Roboto'),
     ])
       .catch(() => undefined)
       .then(() => fuentes.ready)
@@ -59,13 +62,11 @@ export function imprimirEtiquetas(pedido: PedidoVista, sucursal: string, indices
 /** Botón «Etiqueta»: imprime una etiqueta por producto del pedido (o solo de `indices`). */
 export function BotonEtiqueta({
   pedido,
-  sucursal,
   indices,
   texto = 'Etiqueta',
   className,
 }: {
   pedido: PedidoVista;
-  sucursal: string;
   indices?: number[];
   texto?: string;
   className?: string;
@@ -74,8 +75,8 @@ export function BotonEtiqueta({
   return (
     <button
       type="button"
-      onClick={() => imprimirEtiquetas(pedido, sucursal, indices)}
-      title={`Imprimir ${n} ${n === 1 ? 'etiqueta' : 'etiquetas'} (50 × 80 mm)`}
+      onClick={() => imprimirEtiquetas(pedido, indices)}
+      title={`Imprimir ${n} ${n === 1 ? 'etiqueta' : 'etiquetas'} (80 × 50 mm)`}
       className={cn(
         'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-tira/50 bg-tira-soft px-3 text-xs font-semibold text-ink hover:border-tira focus-visible:outline-2 focus-visible:outline-ink',
         className,

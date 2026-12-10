@@ -11,13 +11,10 @@ export function DetallePedido({
   pedido,
   moneda,
   alCerrar,
-  sucursal = '',
 }: {
   pedido: PedidoVista | null;
   moneda: string;
   alCerrar: () => void;
-  /** Nombre de la sucursal para la etiqueta del pedido. */
-  sucursal?: string;
 }) {
   return (
     <Dialog open={pedido !== null} onOpenChange={(o) => !o && alCerrar()}>
@@ -51,7 +48,6 @@ export function DetallePedido({
                 <div className="pt-1">
                   <BotonEtiqueta
                     pedido={pedido}
-                    sucursal={sucursal}
                     texto={
                       pedido.lineas.length === 1
                         ? 'Imprimir etiqueta'
@@ -104,7 +100,7 @@ export function DetallePedido({
                     <td className="numero">
                       <span className="block">{dinero(l.importeCent, moneda)}</span>
                       {pedido.lineas.length > 1 && (
-                        <BotonEtiqueta pedido={pedido} sucursal={sucursal} indices={[i]} className="mt-1.5" />
+                        <BotonEtiqueta pedido={pedido} indices={[i]} className="mt-1.5" />
                       )}
                     </td>
                   </tr>

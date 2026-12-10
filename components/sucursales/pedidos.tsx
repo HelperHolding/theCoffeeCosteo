@@ -183,7 +183,7 @@ export function Pedidos({
                                   >
                                     Ver<span className="sr-only"> pedido {p.id}</span>
                                   </button>
-                                  <BotonEtiqueta pedido={p} sucursal={datos.sucursal.nombre} />
+                                  <BotonEtiqueta pedido={p} />
                                 </span>
                               </td>
                             </tr>
@@ -225,12 +225,7 @@ export function Pedidos({
           )}
         </>
       )}
-      <DetallePedido
-        pedido={pedido}
-        moneda={m}
-        alCerrar={() => setPedido(null)}
-        sucursal={datos?.sucursal.nombre ?? ''}
-      />
+      <DetallePedido pedido={pedido} moneda={m} alCerrar={() => setPedido(null)} />
     </div>
   );
 }
