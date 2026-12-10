@@ -1009,7 +1009,7 @@ const JARABES_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
  * - Americano y Cold brew con leche: 40 ml (Canva: «añada 40 ml de leche vaporizada»); deslactosada y vegetales, los
  *   mismos ml. Una sola leche por bebida: si el ticket trae «With Milk» y «Lactose free», cuenta la deslactosada.
  * - Agua de la Fresh Soda: Topo Chico (insumo de preparación; Perrier es solo de venta); la tónica es Schweppes.
- *   Matcha Iced Latte «With Sprinkles»: 4 g de chip. Los tres van en la lista de sustitutos (migración 121).
+ *   Matcha Iced Latte «With Sprinkles»: 4 g de chip. Los tres van en la lista de sustitutos (migración 122).
  * - Sora Iced Latte: el blend es mitad coco y mitad vainilla (receta 7.5 + 7.5 = 15 ml); Más y Menos = 20 y 10 ml.
  *   El Sora Latte caliente lleva el blend como subreceta: su Más/Menos sigue sin calcularse.
  */
