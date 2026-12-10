@@ -5,8 +5,8 @@ import { precioRealTamano, type CanalReal, type PreciosReales } from '@/lib/sucu
  * Listas por sucursal (Costeo): por cada producto enlazado al POS, su costo de Costeo, el precio de lista del portal y el
  * precio REAL que cobró la sucursal (API del POS), en Mostrador/App y en Rappi. El «estándar» de cada producto es el
  * precio real que más sucursales cobran; una sucursal con lista distinta (p. ej. Cancún o Tijuana) se ve contra él.
- * En Mostrador/App, el precio del portal es el de la LISTA de la sucursal (migración 115): A = producto_tamanos
- * (canal Mostrador), B y C = precios_lista. No cambia nada: solo compara.
+ * El precio del portal es el de la LISTA de la sucursal: A = producto_tamanos (canal Mostrador) y el canal Rappi de
+ * Costeo; B y C = precios_lista (migraciones 115 y 116, por canal). No cambia nada: solo compara.
  */
 
 export type Lista = 'A' | 'B' | 'C';
@@ -104,7 +104,7 @@ export function armarListas(a: {
   sucursales: Sucursal[];
   /** company_id → lista B o C (las demás, A). */
   listas?: Map<number, Exclude<Lista, 'A'>>;
-  /** Precios de las listas B y C: `${producto_id}:${tamano_id}:${lista}` → precio con IVA. */
+  /** Precios de las listas B y C: `${producto_id}:${tamano_id}:${lista}:${'mostrador' | 'rappi'}` → precio con IVA. */
   preciosLista?: Map<string, number>;
 }): { sucursales: ResumenSucursal[]; filas: Map<number, FilaLista[]> } {
   // Producto × tamaño de Costeo, con el precio de lista de cada canal.
@@ -152,10 +152,12 @@ export function armarListas(a: {
           const kk = `${k}:${c}`;
           vistos.set(kk, [...(vistos.get(kk) ?? []), pesos]);
         }
-        // Mostrador/App: el precio de SU lista; Rappi: el del canal Rappi del portal.
+        // El precio de la lista de la sucursal: A = el del portal (Mostrador o Rappi); B y C = precios_lista del canal.
         const precioPortal =
-          c === 'pos' && listaSuc !== 'A'
-            ? (a.preciosLista?.get(`${r.producto_id}:${r.tamano_id}:${listaSuc}`) ?? null)
+          listaSuc !== 'A'
+            ? (a.preciosLista?.get(
+                `${r.producto_id}:${r.tamano_id}:${listaSuc}:${c === 'pos' ? 'mostrador' : 'rappi'}`,
+              ) ?? null)
             : (portal[c] ?? null);
         canales[c] = {
           portal: precioPortal,

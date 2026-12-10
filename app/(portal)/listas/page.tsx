@@ -19,7 +19,7 @@ export default async function ListasPage({ searchParams }: { searchParams: Promi
     todas(db, 'producto_codigo_pos', 'codigo'),
     db.rpc('costeo_precios_reales', { p_desde: desde, p_hasta: hoy }),
     todas(db, 'listas_precio_sucursal', 'company_id'),
-    todas(db, 'precios_lista', 'producto_id,tamano_id,lista'),
+    todas(db, 'precios_lista', 'producto_id,tamano_id,lista,canal'),
   ]);
   if (rpc.error) throw new Error(`No se pudieron leer los precios del POS: ${rpc.error.message}`);
   const { sucursales, filas } = armarListas({
@@ -27,7 +27,7 @@ export default async function ListasPage({ searchParams }: { searchParams: Promi
     enlaces,
     listas: new Map(asignadas.map((x) => [x.company_id, x.lista])),
     preciosLista: new Map(
-      preciosLista.map((x) => [`${x.producto_id}:${x.tamano_id}:${x.lista}`, Number(x.precio)]),
+      preciosLista.map((x) => [`${x.producto_id}:${x.tamano_id}:${x.lista}:${x.canal}`, Number(x.precio)]),
     ),
     precios: armarPreciosReales((rpc.data ?? []) as unknown as PrecioRealRpc[]),
     sucursales: sucursalesConfiguradas.map((s) => ({

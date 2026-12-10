@@ -109,7 +109,7 @@ for (const s of SUCURSALES) {
     });
     if (p.tam.some(([t]) => t === 'Grande'))
       rpc.push({ c: s.companyId, k: p.codigo, o: 'mostrador', t: 'l', f: '2026-12-08', h: { '1200': 6 } });
-    if (s.menu === 0 && p.codigo !== 'BRO13')
+    if (p.codigo !== 'BRO13')
       rpc.push({
         c: s.companyId,
         k: p.codigo,
@@ -155,9 +155,15 @@ export function VistaListasSucursal() {
     preciosLista: new Map(
       PRODUCTOS.flatMap((p) =>
         p.tam.flatMap(([t]) =>
-          ([1, 2] as const).map((m) => [
-            `${p.id}:t-${t}:${m === 1 ? 'B' : 'C'}`,
-            MENU[p.codigo][m] + (t === 'Grande' ? 12 : 0),
+          ([1, 2] as const).flatMap((m) => [
+            [
+              `${p.id}:t-${t}:${m === 1 ? 'B' : 'C'}:mostrador`,
+              MENU[p.codigo][m] + (t === 'Grande' ? 12 : 0),
+            ] as const,
+            [
+              `${p.id}:t-${t}:${m === 1 ? 'B' : 'C'}:rappi`,
+              Math.round(MENU[p.codigo][m] * 1.25) + (t === 'Grande' ? 15 : 0),
+            ] as const,
           ]),
         ),
       ),
