@@ -489,7 +489,14 @@ export function ExistenciasFranq({
                   </td>
                   <td className="px-3 py-2.5 text-right tabular">{f.base ? `−${num(f.mermas)}` : '—'}</td>
                   <td className="px-3 py-2.5 text-right font-display text-base font-black tabular">
-                    {f.esperado === null ? '—' : num(f.esperado)}
+                    {f.esperado === null ? (
+                      '—'
+                    ) : (
+                      <span className="whitespace-nowrap">
+                        {num(f.esperado)}
+                        <span className="ml-1.5 font-sans text-xs font-semibold text-ink-2">{f.unidad}</span>
+                      </span>
+                    )}
                     {f.esperado !== null && f.esperado < 0 && (
                       <span className="block text-[11px] font-semibold text-bad">
                         Revisa entradas o conteo
