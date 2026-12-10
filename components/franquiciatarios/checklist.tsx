@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Banknote,
   Check,
@@ -487,6 +488,15 @@ function Ronda({
     porTurno !== null && punto.siguienteDesde !== null && ahora < Date.parse(punto.siguienteDesde);
   // Ronda por turno: los botones solo cuando toca otra vez (sin doble registro).
   const puedeRegistrar = editable && !(porTurno && (punto.turnoCompleto || esperando));
+  // Turno completo: el cambio de turno puede firmarse en otro dispositivo; se relee cada 2 min para que vuelvan los
+  // botones de la tarde sin recargar.
+  const router = useRouter();
+  const completo = editable && porTurno !== null && punto.turnoCompleto;
+  useEffect(() => {
+    if (!completo) return;
+    const t = setInterval(() => router.refresh(), 120_000);
+    return () => clearInterval(t);
+  }, [completo, router]);
   const [obs, setObs] = useState('');
   const [dato, setDato] = useState('');
   const [error, setError] = useState<string | null>(null);

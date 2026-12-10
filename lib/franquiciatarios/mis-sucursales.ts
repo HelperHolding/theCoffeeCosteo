@@ -57,7 +57,7 @@ export async function leerMisSucursales(db: Db, ids: number[]): Promise<Map<numb
           secciones: (d?.secciones ?? []).map((s) => ({
             clave: s.clave,
             nombre: s.nombre,
-            avance: s.puntos.length ? Math.min(1, s.respondidos / s.puntos.length) : 0,
+            avance: s.avance.total ? Math.min(1, s.avance.hechos / s.avance.total) : 0,
             estado: s.estado,
           })),
           avisos: (d?.secciones ?? []).reduce((s, x) => s + x.noes, 0) + (d?.incidencias.length ?? 0),

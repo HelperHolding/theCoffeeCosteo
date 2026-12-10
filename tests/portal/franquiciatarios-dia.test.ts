@@ -290,4 +290,14 @@ describe('armarDia · rondas por turno (migración 118)', () => {
     );
     expect(tarea(d).porTurno).toEqual({ manana: 1, tarde: 0 });
   });
+
+  it('la espera de 30 min cuenta desde el registro original, no desde su corrección (igual que la base)', () => {
+    const r1 = resp(20, 125, '10:00', { turno: 'manana', ronda: 1 });
+    const d = armar(
+      [r1, resp(20, 125, '10:20', { turno: 'manana', ronda: 1, corrige_id: r1.id })],
+      [],
+      '10:21',
+    );
+    expect(tarea(d).siguienteDesde).toBe(t('10:30'));
+  });
 });

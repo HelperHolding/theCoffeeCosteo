@@ -283,7 +283,7 @@ export async function resumenFranquiciatarios(): Promise<Lectura<ResumenFranquic
           secciones: dias[i].secciones.map((s) => ({
             clave: s.clave,
             nombre: s.nombre,
-            avance: s.puntos.length ? Math.min(1, s.respondidos / s.puntos.length) : 0,
+            avance: s.avance.total ? Math.min(1, s.avance.hechos / s.avance.total) : 0,
             estado: s.estado,
             noes: s.noes,
           })),

@@ -208,8 +208,12 @@ export function armarDia(entrada: {
             manana: rondas.filter((r) => r.turno === 'manana').length,
             tarde: rondas.filter((r) => r.turno === 'tarde').length,
           };
-          const ultimaTurno = rondas.filter((r) => r.turno === turno).at(-1);
-          const libre = ultimaTurno ? Date.parse(ultimaTurno.registrado_en) + ESPERA_RONDA_MIN * MIN : null;
+          // La espera cuenta desde el registro original más reciente del turno (una corrección no la reinicia),
+          // igual que franq_responder.
+          const originales = hist
+            .filter((r) => r.corrige_id === null && r.turno === turno)
+            .map((r) => Date.parse(r.registrado_en));
+          const libre = originales.length ? Math.max(...originales) + ESPERA_RONDA_MIN * MIN : null;
           return {
             ...base,
             respuesta: rondas.at(-1) ?? null,

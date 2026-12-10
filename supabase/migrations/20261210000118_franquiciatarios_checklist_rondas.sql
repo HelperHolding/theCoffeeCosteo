@@ -31,8 +31,8 @@ language sql stable security definer set search_path = public, pg_temp as $$
       and c.seccion in ('medio', 'cambio') and f.tipo = 'entrega'
   ) then 'tarde' else 'manana' end
 $$;
-revoke all on function public.franq_turno_actual(integer) from public, anon;
-grant execute on function public.franq_turno_actual(integer) to authenticated;
+-- Interna de franq_responder (no se expone: diría si otra sucursal ya entregó el medio turno).
+revoke all on function public.franq_turno_actual(integer) from public, anon, authenticated;
 
 -- 4. Responder. Misma firma que la migración 79.
 create or replace function public.franq_responder(p_company integer, p_seccion text, p_punto bigint, p_cumple boolean,

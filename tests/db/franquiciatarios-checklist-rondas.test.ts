@@ -160,11 +160,11 @@ describe('migración 118 · durante la operación por turno', () => {
 
   it('la tarde empieza al firmar «Entrega» del medio turno y tiene sus propios 2 registros', async () => {
     const barra = (await puntosV3('durante')).find((p) => p.actividad === 'Reabastecer barra')!;
-    expect((await uno(tienda, 'select public.franq_turno_actual($1) t', [E])).t).toBe('manana');
+    expect((await db.query<F>('select public.franq_turno_actual($1) t', [E])).rows[0].t).toBe('manana');
     for (const p of await puntosV3('medio'))
       await responder(tienda, 'medio', p.id, true, null, ana, p.dato ? 'ok' : null);
     await uno(tienda, `select public.franq_firmar($1,'medio','entrega',$2,'x') id`, [E, ana]);
-    expect((await uno(tienda, 'select public.franq_turno_actual($1) t', [E])).t).toBe('tarde');
+    expect((await db.query<F>('select public.franq_turno_actual($1) t', [E])).rows[0].t).toBe('tarde');
     await responder(tienda, 'durante', barra.id, true, null, beto);
     expect((await rondas(barra.id)).at(-1)).toMatchObject({ turno: 'tarde', ronda: 1, nombre: 'Beto' });
     expect(await responderFalla(tienda, 'durante', barra.id, true, null)).toMatch(/siguiente vez/);

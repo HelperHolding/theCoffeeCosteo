@@ -25,6 +25,8 @@ const fecha = (iso: string | null) =>
         .replace(/\./g, '')
     : 'Sin fecha';
 const cantidad = (n: number) => n.toLocaleString('es-MX', { maximumFractionDigits: 2 });
+/** Lo que entra al inventario: con los mismos 3 decimales con los que se guarda. */
+const entra = (n: number) => n.toLocaleString('es-MX', { maximumFractionDigits: 3 });
 
 /**
  * Pedidos de la sucursal a la Comercializadora y su recepción. Los montos solo llegan si el servidor los mandó
@@ -394,7 +396,7 @@ function Recepcion({
                 <li key={e.insumo} className="flex justify-between gap-3">
                   <span className="min-w-0">{e.nombre}</span>
                   <span className="shrink-0 font-semibold tabular text-ink">
-                    {cantidad(e.cantidad)} {e.unidad}
+                    {entra(e.cantidad)} {e.unidad}
                   </span>
                 </li>
               ))}
@@ -473,7 +475,7 @@ function EntraLinea({
     <span className="block text-xs font-medium text-ink-2">
       Entra:{' '}
       {destinos
-        .map((d) => `${cantidad(usarPeso ? pesado! : recibido * d.porUnidad)} ${d.unidad} de ${d.nombre}`)
+        .map((d) => `${entra(usarPeso ? pesado! : recibido * d.porUnidad)} ${d.unidad} de ${d.nombre}`)
         .join(' · ')}
     </span>
   );

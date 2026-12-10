@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { CircleCheck, CircleDashed, CircleDot, Clock, TriangleAlert } from 'lucide-react';
 import { cn } from 'cn';
-import type { Dia, EstadoSeccion } from '@/lib/franquiciatarios/dia';
+import { NOMBRE_TURNO, type Dia, type EstadoSeccion } from '@/lib/franquiciatarios/dia';
 import { hora } from './formato';
 import { ICONO_SECCION, TONO } from './colores';
 
@@ -102,13 +102,15 @@ export function ResumenDia({ dia, base, consulta = '' }: { dia: Dia; base: strin
                   </p>
                 )}
                 <p className="text-xs text-ink-2">
-                  {rondas
-                    ? siguiente
-                      ? `Siguiente: ${siguiente.actividad.toLowerCase()} a las ${hora(siguiente.proxima!)}`
-                      : 'Se registran cada vez que se hacen'
-                    : ultima
-                      ? `Firmó ${ultima.nombre} a las ${hora(ultima.registrado_en)}`
-                      : 'Sin firma'}
+                  {porTurno
+                    ? `Turno de la ${NOMBRE_TURNO[dia.turno]}: ${s.puntos.filter((p) => p.turnoCompleto).length} de ${total} tareas listas`
+                    : rondas
+                      ? siguiente
+                        ? `Siguiente: ${siguiente.actividad.toLowerCase()} a las ${hora(siguiente.proxima!)}`
+                        : 'Se registran cada vez que se hacen'
+                      : ultima
+                        ? `Firmó ${ultima.nombre} a las ${hora(ultima.registrado_en)}`
+                        : 'Sin firma'}
                 </p>
               </div>
             </Link>
