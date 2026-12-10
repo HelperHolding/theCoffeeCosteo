@@ -446,7 +446,7 @@ export function EnVivo({
                             </span>
                             <span className="tabular font-semibold">{dinero(p.ventaCent, m)}</span>
                           </button>
-                          <BotonEtiqueta pedido={p} sucursal={d.sucursal.nombre} />
+                          <BotonEtiqueta pedido={p} />
                         </li>
                       ))}
                     </ul>
@@ -532,12 +532,7 @@ export function EnVivo({
           </>
         )}
       </div>
-      <DetallePedido
-        pedido={pedido}
-        moneda={m}
-        alCerrar={() => setPedido(null)}
-        sucursal={datos?.sucursal.nombre ?? ''}
-      />
+      <DetallePedido pedido={pedido} moneda={m} alCerrar={() => setPedido(null)} />
     </div>
   );
 }
