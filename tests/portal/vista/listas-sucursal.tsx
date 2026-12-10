@@ -132,6 +132,7 @@ const resumen = PRODUCTOS.flatMap((p) =>
       activo: true,
       categoria: p.cat,
       tamano,
+      tamano_id: `t-${tamano}`,
       tamano_orden: i + 1,
       canal: canal as string,
       precio_canal: precio_canal as number,
@@ -148,6 +149,19 @@ export function VistaListasSucursal() {
     enlaces: PRODUCTOS.map((p) => ({ codigo: p.codigo, receta_id: p.id })),
     precios: armarPreciosReales(rpc),
     sucursales: SUCURSALES,
+    listas: new Map(
+      SUCURSALES.filter((s) => s.menu > 0).map((s) => [s.companyId, s.menu === 1 ? 'B' : 'C'] as const),
+    ),
+    preciosLista: new Map(
+      PRODUCTOS.flatMap((p) =>
+        p.tam.flatMap(([t]) =>
+          ([1, 2] as const).map((m) => [
+            `${p.id}:t-${t}:${m === 1 ? 'B' : 'C'}`,
+            MENU[p.codigo][m] + (t === 'Grande' ? 12 : 0),
+          ]),
+        ),
+      ),
+    ),
   });
   const pedida = Number(new URLSearchParams(window.location.search).get('s') ?? 583);
   return (
