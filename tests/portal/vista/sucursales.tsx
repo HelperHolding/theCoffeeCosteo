@@ -9,6 +9,7 @@ import {
   construirPedidos,
   construirTendencias,
   construirProductos,
+  construirRango,
   construirVivo,
   sucursalInfo,
 } from '../../../lib/sucursales/datos';
@@ -403,7 +404,7 @@ const fetchNavegador = window.fetch.bind(window);
 window.fetch = async (entrada, init) => {
   const url = new URL(String(entrada), window.location.origin);
   const m =
-    /^\/api\/sucursales\/(\d+)\/(vivo|tendencias|productos|pedidos|costeo|consumo|rappi-portal|servicio|menu)$/.exec(
+    /^(?:\/thecoffee)?\/api\/sucursales\/(\d+)\/(vivo|rango|tendencias|productos|pedidos|costeo|consumo|rappi-portal|servicio|menu)$/.exec(
       url.pathname,
     );
   if (!m) return fetchNavegador(entrada, init);
@@ -446,6 +447,7 @@ window.fetch = async (entrada, init) => {
           .pedidos.map((p) => pedidoRappiAPos(p))
           .filter((p) => p !== null)
     : undefined;
+  if (m[2] === 'rango') return Response.json(await construirRango(cfg, origen, desde, hasta, { rappi }));
   if (m[2] === 'costeo')
     return Response.json(await construirCosteo(cfg, desde, hasta, origen, costeo!, null, rappi));
   if (m[2] === 'consumo')

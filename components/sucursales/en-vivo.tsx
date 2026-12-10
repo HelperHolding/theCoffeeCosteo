@@ -14,7 +14,8 @@ import {
 } from 'lucide-react';
 import type { PedidoVista, RespuestaVivo } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
-import { enZona, fechaValida, frescura, sumarDias, type Frescura } from '@/lib/sucursales/tiempo';
+import { diasEntre, enZona, fechaValida, frescura, sumarDias, type Frescura } from '@/lib/sucursales/tiempo';
+import { DIAS_MAXIMOS } from '@/lib/sucursales/periodo';
 import { claseCampo } from '@/lib/crm/formato';
 import { Segmentos } from '@/components/ui/segmentos';
 import { Kpi, Tarjeta, Vacio } from '@/components/portal/piezas';
@@ -40,6 +41,7 @@ import {
 import { useLectura } from './use-lectura';
 import { useSonidoVentas } from './sonido-ventas';
 import { NetoRappi } from './neto-rappi';
+import { VentasRango } from './ventas-rango';
 
 export const NOTA_LINEAS =
   'Líneas de producto. Unidades = estimación: una línea por unidad; pendiente de confirmar.';
@@ -81,6 +83,71 @@ function guardarDiaEnUrl(dia: string, hoy: string) {
   window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}`);
 }
 
+/**
+ * Rango elegido en la URL (?rdesde&rhasta; desde/hasta ya son del periodo compartido de Productos y Costeo). Válido:
+ * fechas reales, sin futuro, en orden y de hasta 62 días; si no, null (el modo de un día).
+ */
+function rangoDeUrl(hoy: string): { desde: string; hasta: string } | null {
+  if (typeof window === 'undefined') return null;
+  const q = new URLSearchParams(window.location.search);
+  const d = q.get('rdesde');
+  const h = q.get('rhasta');
+  if (!d || !h || !fechaValida(d) || !fechaValida(h) || d > h || h > hoy) return null;
+  return diasEntre(d, h) < DIAS_MAXIMOS ? { desde: d, hasta: h } : null;
+}
+function guardarRangoEnUrl(r: { desde: string; hasta: string } | null) {
+  const params = new URLSearchParams(window.location.search);
+  params.delete('rdesde');
+  params.delete('rhasta');
+  if (r) {
+    params.set('rdesde', r.desde);
+    params.set('rhasta', r.hasta);
+  }
+  const s = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}`);
+}
+
+/**
+ * Campo de fecha que no aplica fechas a medio escribir: al teclear el año, el navegador reporta 0002-…, 0020-… y
+ * 0202-… antes de 2025-…; solo una fecha completa de 19xx o 20xx llega a `alElegir`. Lo tecleado se queda en el campo
+ * mientras tanto y, al salir, vuelve al valor aplicado.
+ */
+function CampoFecha({
+  etiqueta,
+  valor,
+  min,
+  max,
+  alElegir,
+}: {
+  etiqueta: string;
+  valor: string;
+  min?: string;
+  max: string;
+  alElegir: (v: string) => void;
+}) {
+  const [borrador, setBorrador] = useState({ de: valor, texto: valor });
+  // Si el valor aplicado cambia por fuera (recorte a 62 días, otro modo), el campo muestra el nuevo.
+  const texto = borrador.de === valor ? borrador.texto : valor;
+  return (
+    <label className="text-sm">
+      <span className="sr-only">{etiqueta}</span>
+      <input
+        type="date"
+        value={texto}
+        min={min}
+        max={max}
+        onChange={(e) => {
+          const v = e.target.value;
+          setBorrador({ de: valor, texto: v });
+          if (/^(19|20)\d{2}-\d{2}-\d{2}$/.test(v) && fechaValida(v)) alElegir(v);
+        }}
+        onBlur={() => setBorrador({ de: valor, texto: valor })}
+        className={`${claseCampo} w-40`}
+      />
+    </label>
+  );
+}
+
 export function EnVivo({
   companyId,
   origen,
@@ -103,6 +170,20 @@ export function EnVivo({
   const [dia, setDia] = useState(() => diaDeUrl(hoyFecha, minimo));
   // «Otro día» abre el calendario aunque el día elegido sea hoy o ayer.
   const [otroDia, setOtroDia] = useState(false);
+  // Rango de fechas: solo Sucursales (Franquiciatarios limita a 7 días y usa su propia API, sin ruta de rango).
+  const conRango = api === '/api/sucursales' && diasAtras === undefined;
+  const [rango, setRango] = useState(() => (conRango ? rangoDeUrl(hoyFecha) : null));
+  const elegirRango = (r: { desde: string; hasta: string } | null) => {
+    if (r) {
+      if (!fechaValida(r.desde) || !fechaValida(r.hasta)) return;
+      const [a, b0] = r.desde <= r.hasta ? [r.desde, r.hasta] : [r.hasta, r.desde];
+      const b = b0 > hoyFecha ? hoyFecha : b0;
+      // Más de 62 días: se recorta desde la fecha final, como el selector de periodo.
+      r = { desde: diasEntre(a, b) >= DIAS_MAXIMOS ? sumarDias(b, -(DIAS_MAXIMOS - 1)) : a, hasta: b };
+    }
+    setRango(r);
+    guardarRangoEnUrl(r);
+  };
   const esHoy = dia >= hoyFecha;
   const elegirDia = (d: string) => {
     if (!fechaValida(d) || d > hoyFecha || (minimo !== undefined && d < minimo)) return;
@@ -110,7 +191,7 @@ export function EnVivo({
     guardarDiaEnUrl(d, hoyFecha);
   };
   const { datos, error, cargando, recibidoEn, recargar } = useLectura<RespuestaVivo>(
-    `${api}/${companyId}/vivo?origen=${origen}${esHoy ? '' : `&fecha=${dia}`}`,
+    rango ? null : `${api}/${companyId}/vivo?origen=${origen}${esHoy ? '' : `&fecha=${dia}`}`,
     // Un día cerrado no cambia: sin refresco periódico.
     { intervaloMs: esHoy ? 60_000 : undefined },
   );
@@ -124,39 +205,78 @@ export function EnVivo({
     completa ? datos!.kpis.pedidos : null,
   );
 
-  const segmento =
-    otroDia || (dia !== hoyFecha && dia !== ayer) ? 'fecha' : dia === hoyFecha ? 'hoy' : 'ayer';
+  const segmento = rango
+    ? 'rango'
+    : otroDia || (dia !== hoyFecha && dia !== ayer)
+      ? 'fecha'
+      : dia === hoyFecha
+        ? 'hoy'
+        : 'ayer';
   const selectorDia = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div data-selector-dia="" className="flex flex-wrap items-center gap-2">
       <Segmentos
         etiqueta="Día"
         opciones={[
           { id: 'hoy', texto: 'Hoy' },
           { id: 'ayer', texto: 'Ayer' },
           { id: 'fecha', texto: 'Otro día' },
+          ...(conRango ? [{ id: 'rango', texto: 'Rango' }] : []),
         ]}
         activa={segmento}
         alCambiar={(id) => {
+          // Entrar o salir de «Rango» cambia el árbol (VentasRango tiene su propia barra) y el selector se vuelve a
+          // montar: si el foco estaba en él, se devuelve a la opción elegida para no perder el lugar con el teclado.
+          if ((id === 'rango') !== !!rango && document.activeElement?.closest('[data-selector-dia]'))
+            requestAnimationFrame(() =>
+              document.querySelector<HTMLButtonElement>(`[data-selector-dia] [data-id="${id}"]`)?.focus(),
+            );
+          if (id === 'rango') {
+            // Por omisión, los últimos 7 días (hoy incluido).
+            if (!rango) elegirRango({ desde: sumarDias(hoyFecha, -6), hasta: hoyFecha });
+            return;
+          }
+          if (rango) elegirRango(null);
           setOtroDia(id === 'fecha');
           if (id !== 'fecha') elegirDia(id === 'hoy' ? hoyFecha : ayer);
           else if (dia === hoyFecha) elegirDia(ayer);
         }}
       />
       {segmento === 'fecha' && (
-        <label className="text-sm">
-          <span className="sr-only">Día a consultar</span>
-          <input
-            type="date"
-            value={dia}
-            min={minimo}
+        <CampoFecha etiqueta="Día a consultar" valor={dia} min={minimo} max={hoyFecha} alElegir={elegirDia} />
+      )}
+      {rango && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <CampoFecha
+            etiqueta="Desde"
+            valor={rango.desde}
             max={hoyFecha}
-            onChange={(e) => elegirDia(e.target.value)}
-            className={`${claseCampo} w-40`}
+            alElegir={(v) => elegirRango({ desde: v, hasta: rango.hasta })}
           />
-        </label>
+          <span aria-hidden="true" className="text-muted-foreground">
+            a
+          </span>
+          <CampoFecha
+            etiqueta="Hasta"
+            valor={rango.hasta}
+            max={hoyFecha}
+            alElegir={(v) => elegirRango({ desde: rango.desde, hasta: v })}
+          />
+          <span className="text-xs text-muted-foreground">Hasta {DIAS_MAXIMOS} días</span>
+        </div>
       )}
     </div>
   );
+
+  if (rango)
+    return (
+      <VentasRango
+        companyId={companyId}
+        origen={origen}
+        desde={rango.desde}
+        hasta={rango.hasta}
+        selector={selectorDia}
+      />
+    );
 
   if (!datos)
     return (

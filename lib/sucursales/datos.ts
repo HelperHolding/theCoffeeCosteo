@@ -8,6 +8,7 @@ import type {
   RespuestaCosteo,
   RespuestaPedidos,
   RespuestaProductos,
+  RespuestaRango,
   RespuestaTendencias,
   SemanaTendencia,
   RespuestaVivo,
@@ -65,8 +66,9 @@ export interface LecturaNormal {
 }
 
 let deps: Dependencias = dependenciasReales;
-// Un día por entrada: 13 sucursales × 62 días caben (Productos, Costeo y Consumo leen por días; docs/sucursales/13).
-const lecturas = new CacheTtl<LecturaNormal>(1_000);
+// Un día por entrada: 13 sucursales × 124 días caben (Productos, Costeo y Consumo leen hasta 62 días por días;
+// En vivo · Rango lee 62 más su periodo anterior de 62; docs/sucursales/13).
+const lecturas = new CacheTtl<LecturaNormal>(2_000);
 const catalogo = new CacheTtl<{ ok: true; sucursales: SucursalApi[] } | { ok: false; error: CodigoError }>(1);
 
 /** Solo para pruebas: dependencias falsas y cachés vacías. */
@@ -351,6 +353,83 @@ export async function construirVivo(
         ? []
         : insightsVivo({ hoy, base, baseFecha, corte, completos, evidencia, catalogo }),
     conciliacion: conciliar(hoy),
+  };
+}
+
+/**
+ * "En vivo" en modo Rango: los días `desde`–`hasta` (ya validados por la ruta, hasta 62) leídos día por día, contra
+ * el periodo anterior del mismo largo (p. ej. 1–7 dic contra 24–30 nov). Si el periodo incluye hoy, hoy cuenta hasta
+ * ahora (sin los pedidos con hora posterior) y, como el corte de En vivo, el último día de la base (el que queda frente
+ * a hoy) se corta a la misma hora: si no, el cambio contra el periodo anterior saldría de menos.
+ */
+export async function construirRango(
+  cfg: ConfigSucursal,
+  origen: FiltroOrigen,
+  desde: string,
+  hasta: string,
+  opciones: { catalogo?: CatalogoNombres | null; rappi?: FuenteRappi } = {},
+): Promise<RespuestaRango> {
+  const hoyReal = hoyLocal(cfg);
+  const dias = diasEntre(desde, hasta) + 1;
+  const baseHasta = sumarDias(desde, -1);
+  const baseDesde = sumarDias(desde, -dias);
+  const [lp, lb] = await Promise.all([
+    leerDias(cfg, desde, hasta).then((l) => conRappi(l, opciones.rappi)),
+    leerDias(cfg, baseDesde, baseHasta).then((l) => conRappi(l, opciones.rappi)),
+  ]);
+  const incluyeHoy = hasta >= hoyReal.fecha;
+  // Hoy solo puede ser el último día del periodo (la ruta no acepta fechas futuras); su par en la base es baseHasta.
+  const antesDelCorte = (dia: string) => (p: PedidoNormal) =>
+    !incluyeHoy || p.fecha !== dia || p.segundo <= hoyReal.segundo;
+  const todos = lp.pedidos.filter(antesDelCorte(hoyReal.fecha));
+  const ps = filtrarOrigen(todos, origen);
+  const base = filtrarOrigen(lb.pedidos.filter(antesDelCorte(baseHasta)), origen);
+  const baseCompleta = lb.estado === 'completa';
+  const kpis = resumen(ps);
+  const kpisBase = baseCompleta ? resumen(base) : null;
+  const sumaDia = (xs: PedidoNormal[], f: string) => {
+    let pedidos = 0;
+    let ventaCent = 0;
+    for (const p of xs)
+      if (p.fecha === f) {
+        pedidos++;
+        ventaCent += p.ventaCent;
+      }
+    return { pedidos, ventaCent };
+  };
+  const horas = (xs: PedidoNormal[]) => porHora(xs).map(({ pedidos, ventaCent }) => ({ pedidos, ventaCent }));
+  return {
+    sucursal: sucursalInfo(cfg),
+    origen,
+    periodo: { desde, hasta, dias, incluyeHoy },
+    base: { desde: baseDesde, hasta: baseHasta },
+    generadoEn: deps.ahora(),
+    lecturas: { periodo: info(lp, ps.length), base: info(lb, base.length) },
+    kpis,
+    kpisBase,
+    comparativo:
+      lp.estado === 'completa' && kpisBase
+        ? {
+            venta: variacion(kpis.ventaCent, kpisBase.pedidos ? kpisBase.ventaCent : null),
+            pedidos: variacion(kpis.pedidos, kpisBase.pedidos || null),
+            ticket: kpis.ticketCent === null ? null : variacion(kpis.ticketCent, kpisBase.ticketCent),
+          }
+        : null,
+    porDia: Array.from({ length: dias }, (_, i) => {
+      const fecha = sumarDias(desde, i);
+      const fb = sumarDias(baseDesde, i);
+      return {
+        fecha,
+        ...sumaDia(ps, fecha),
+        base: baseCompleta ? { fecha: fb, ...sumaDia(base, fb) } : null,
+      };
+    }),
+    porHora: { periodo: horas(ps), base: baseCompleta ? horas(base) : null },
+    origenes: origenes(filtrarOrigen(todos, 'todos')),
+    // La identidad de las líneas sin código se aprende de todo el periodo, como en Productos.
+    productosTop: productos(ps, todos, opciones.catalogo ?? undefined).slice(0, 10),
+    pagos: pagos(ps),
+    conciliacion: conciliar(ps),
   };
 }
 
