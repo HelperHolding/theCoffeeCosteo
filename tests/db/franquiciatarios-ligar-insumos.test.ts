@@ -122,6 +122,11 @@ describe('ligar artículos del inventario con Costeo', () => {
               franq_factor_costeo('piezas', 'gr', 280)::text g, franq_factor_costeo('paquete de 6', 'pza', 6)::text z`,
     );
     expect(f.rows[0]).toEqual({ p: '280', m: '1000', g: null, z: '6' });
+    // Migración 121: «botella (N ml)» también convierte con la presentación.
+    const b = await db.query<{ b: string }>(
+      `select franq_factor_costeo('Botella (355 ml)', 'ml', 355)::text b`,
+    );
+    expect(b.rows[0].b).toBe('355');
   });
 
   it('exige quién liga y no deja dos artículos en el mismo insumo de Costeo', async () => {
