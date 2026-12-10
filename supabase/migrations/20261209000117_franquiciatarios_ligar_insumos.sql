@@ -6,7 +6,9 @@
 -- historial), así que el enlace se hace solo por esta función, que:
 -- - acepta únicamente un insumo de Costeo activo cuya unidad convierte con la del artículo (franq_factor_costeo); un
 --   enlace sin conversión no surtiría efecto y quedaría engañoso;
+-- - un insumo de Costeo va a un solo artículo por sucursal (índice franq_insumos_costeo): si otro ya lo tiene, lo dice;
 -- - deja registro de cada enlace (antes, después, quién, cuándo y por qué) en franq_insumo_enlaces, solo inserción;
+--   quien liga se pasa explícito (el servicio no trae usuario en la sesión);
 -- - la usa el servicio (cargas revisadas); no tiene permiso para usuarios del portal.
 
 -- 1. Registro de enlaces.
@@ -16,7 +18,7 @@ create table public.franq_insumo_enlaces (
   antes uuid references public.insumos (id),
   despues uuid references public.insumos (id),
   nota text not null check (char_length(btrim(nota)) between 3 and 500),
-  registrado_por uuid,
+  registrado_por uuid not null references auth.users (id),
   registrado_en timestamptz not null default now()
 );
 create index franq_insumo_enlaces_insumo on public.franq_insumo_enlaces (franq_insumo_id, id desc);
@@ -43,13 +45,18 @@ begin
 end $$;
 
 -- 3. Ligar (o corregir el enlace de) un artículo del inventario de la sucursal.
-create function public.franq_insumo_ligar(p_franq_insumo bigint, p_insumo uuid, p_nota text)
+create function public.franq_insumo_ligar(p_franq_insumo bigint, p_insumo uuid, p_nota text, p_registrado_por uuid)
 returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_f public.franq_insumos;
   v_i public.insumos;
+  v_por uuid := coalesce(auth.uid(), p_registrado_por);
+  v_otro text;
 begin
+  if v_por is null or not exists (select 1 from auth.users where id = v_por) then
+    raise exception 'Indica quién liga (usuario del portal)';
+  end if;
   select * into v_f from public.franq_insumos where id = p_franq_insumo for update;
   if not found then raise exception 'No existe el artículo % del inventario', p_franq_insumo; end if;
   if p_nota is null or char_length(btrim(p_nota)) < 3 then raise exception 'Escribe por qué se liga'; end if;
@@ -62,10 +69,15 @@ begin
     end if;
   end if;
   if v_f.insumo_id is not distinct from p_insumo then return; end if;
+  select nombre || ' (' || id || case when activo then '' else ', desactivado' end || ')' into v_otro
+  from public.franq_insumos where company_id = v_f.company_id and insumo_id = p_insumo and id <> v_f.id;
+  if v_otro is not null then
+    raise exception 'Ese insumo de Costeo ya está ligado a «%» en esta sucursal', v_otro;
+  end if;
   perform set_config('franq.ligando', v_f.id::text, true);
   update public.franq_insumos set insumo_id = p_insumo where id = v_f.id;
   perform set_config('franq.ligando', '', true);
   insert into public.franq_insumo_enlaces (franq_insumo_id, antes, despues, nota, registrado_por)
-  values (v_f.id, v_f.insumo_id, p_insumo, btrim(p_nota), auth.uid());
+  values (v_f.id, v_f.insumo_id, p_insumo, btrim(p_nota), v_por);
 end $$;
-revoke all on function public.franq_insumo_ligar(bigint, uuid, text) from public, anon, authenticated;
+revoke all on function public.franq_insumo_ligar(bigint, uuid, text, uuid) from public, anon, authenticated;

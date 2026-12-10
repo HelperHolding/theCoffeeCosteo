@@ -64,24 +64,30 @@ describe('ligar artículos del inventario con Costeo', () => {
 
   it('franq_insumo_ligar liga, deja registro y la bandera no queda abierta', async () => {
     const id = await articulo('Aceite de Oliva Extra Virgen Nutun Pet 1 L', 'litros');
-    await db.query(`select franq_insumo_ligar($1, $2, 'Nombre distinto en la tienda')`, [id, aceite]);
+    await db.query(`select franq_insumo_ligar($1, $2, 'Nombre distinto en la tienda', $3)`, [
+      id,
+      aceite,
+      gerente,
+    ]);
     expect(await ligado(id)).toBe(aceite);
     const reg = (
-      await db.query<{ antes: string | null; despues: string; nota: string }>(
-        'select antes, despues, nota from franq_insumo_enlaces where franq_insumo_id = $1',
+      await db.query<{ antes: string | null; despues: string; nota: string; registrado_por: string }>(
+        'select antes, despues, nota, registrado_por from franq_insumo_enlaces where franq_insumo_id = $1',
         [id],
       )
     ).rows;
-    expect(reg).toEqual([{ antes: null, despues: aceite, nota: 'Nombre distinto en la tienda' }]);
+    expect(reg).toEqual([
+      { antes: null, despues: aceite, nota: 'Nombre distinto en la tienda', registrado_por: gerente },
+    ]);
     // Después de la función, un cambio directo en la misma transacción vuelve a estar prohibido.
     await expect(
       db.transaction(async (tx) => {
-        await tx.query(`select franq_insumo_ligar($1, $2, 'Otra vez')`, [id, aceite]);
+        await tx.query(`select franq_insumo_ligar($1, $2, 'Otra vez', $3)`, [id, aceite, gerente]);
         await tx.query('update franq_insumos set insumo_id = null where id = $1', [id]);
       }),
     ).rejects.toThrow(/Solo cambian/);
     // Corregir un enlace también deja registro.
-    await db.query(`select franq_insumo_ligar($1, null, 'Se desliga por prueba')`, [id]);
+    await db.query(`select franq_insumo_ligar($1, null, 'Se desliga por prueba', $2)`, [id, gerente]);
     expect(await ligado(id)).toBeNull();
     expect(
       (await db.query('select 1 from franq_insumo_enlaces where franq_insumo_id = $1', [id])).rows,
@@ -91,20 +97,44 @@ describe('ligar artículos del inventario con Costeo', () => {
   it('rechaza unidades sin conversión, insumos inactivos y notas vacías', async () => {
     const plancha = await articulo('PLANCHA FOCACCIA', 'piezas');
     await expect(
-      db.query(`select franq_insumo_ligar($1, $2, 'Prueba')`, [plancha, focaccia]),
+      db.query(`select franq_insumo_ligar($1, $2, 'Prueba', $3)`, [plancha, focaccia, gerente]),
     ).rejects.toThrow(/no convierte/);
     await expect(
-      db.query(`select franq_insumo_ligar($1, $2, 'Prueba')`, [plancha, inactivo]),
+      db.query(`select franq_insumo_ligar($1, $2, 'Prueba', $3)`, [plancha, inactivo, gerente]),
     ).rejects.toThrow(/no está activo/);
     const otro = await articulo('Otro', 'piezas');
-    await expect(db.query(`select franq_insumo_ligar($1, null, '  ')`, [otro])).rejects.toThrow(/por qué/);
+    await expect(db.query(`select franq_insumo_ligar($1, null, '  ', $2)`, [otro, gerente])).rejects.toThrow(
+      /por qué/,
+    );
     expect(await ligado(plancha)).toBeNull();
+  });
+
+  it('exige quién liga y no deja dos artículos en el mismo insumo de Costeo', async () => {
+    const id = await articulo('Aceite garrafa', 'litros');
+    await expect(db.query(`select franq_insumo_ligar($1, $2, 'Prueba', null)`, [id, aceite])).rejects.toThrow(
+      /quién liga/,
+    );
+    const a = await articulo('Pesto frasco', 'kg');
+    const b = await articulo('Pesto bote', 'kg');
+    const pesto = await crearInsumo(db, {
+      nombre: 'PESTO',
+      costoPaquete: 210,
+      presentacion: 600,
+      unidad: 'gr',
+    });
+    await db.query(`select franq_insumo_ligar($1, $2, 'Prueba', $3)`, [a, pesto, gerente]);
+    await expect(
+      db.query(`select franq_insumo_ligar($1, $2, 'Prueba', $3)`, [b, pesto, gerente]),
+    ).rejects.toThrow(/ya está ligado a «Pesto frasco/);
+    expect(await ligado(b)).toBeNull();
   });
 
   it('el portal no puede llamarla ni leer el registro', async () => {
     const id = await articulo('Aceite', 'litros');
     await expect(
-      comoUsuario(db, gerente, () => db.query(`select franq_insumo_ligar($1, $2, 'Prueba')`, [id, aceite])),
+      comoUsuario(db, gerente, () =>
+        db.query(`select franq_insumo_ligar($1, $2, 'Prueba', $3)`, [id, aceite, gerente]),
+      ),
     ).rejects.toThrow(/permission denied/);
     await expect(
       comoUsuario(db, gerente, () => db.query('select * from franq_insumo_enlaces')),
