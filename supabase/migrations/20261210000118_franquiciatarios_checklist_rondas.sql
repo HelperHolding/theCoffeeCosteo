@@ -192,3 +192,60 @@ begin
     end if;
   end loop;
 end $$;
+
+-- 7. Entrada directa (llegó sin solicitud) sin doble registro: la misma entrada (mismo proveedor y mismos renglones)
+--    dentro de 3 minutos se rechaza (doble toque, reintento o dos teléfonos). Igual que la migración 113, más el candado.
+create or replace function public.franq_entrada_directa(p_company integer, p_proveedor bigint, p_lineas jsonb,
+                                                        p_nota text, p_barista bigint, p_dispositivo text)
+returns bigint
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare q record; v_id bigint; v_rec bigint;
+begin
+  select * into q from public.franq_quien(p_company, p_barista);
+  perform pg_advisory_xact_lock(hashtextextended('franq_entrada_directa:' || p_company, 0));
+  if not exists (select 1 from public.franq_proveedores where id = p_proveedor and company_id = p_company and activo) then
+    raise exception 'Elige el proveedor que lo trajo.' using errcode = 'P0001';
+  end if;
+  insert into public.franq_compras (company_id, proveedor_id, sin_solicitud, nota, barista_id, nombre, registrado_por,
+                                    sesion, dispositivo)
+  values (p_company, p_proveedor, true, nullif(btrim(coalesce(p_nota, '')), ''), q.o_barista, q.o_nombre, auth.uid(),
+          auth.jwt()->>'session_id', left(p_dispositivo, 300))
+  returning id into v_id;
+  insert into public.franq_compra_lineas (compra_id, company_id, orden, insumo_id, descripcion, unidad, cantidad, precio)
+  select v_id, p_company, r.orden, r.insumo_id, r.descripcion, r.unidad, r.cantidad,
+         case when q.o_rol = 'barista' then null else r.precio end
+  from public.franq_compra_renglones(p_company, p_lineas, false) r;
+  if exists (
+    select 1 from public.franq_compras c
+    where c.company_id = p_company and c.sin_solicitud and c.proveedor_id = p_proveedor and c.id <> v_id
+      and c.registrado_en > now() - interval '3 minutes'
+      and (select array_agg(coalesce(l.insumo_id::text, lower(l.descripcion)) || '=' || l.cantidad order by l.orden)
+           from public.franq_compra_lineas l where l.compra_id = c.id)
+        = (select array_agg(coalesce(l.insumo_id::text, lower(l.descripcion)) || '=' || l.cantidad order by l.orden)
+           from public.franq_compra_lineas l where l.compra_id = v_id)
+  ) then
+    raise exception 'Esta entrada ya se registró hace un momento; revisa «Recibido» antes de capturarla otra vez.'
+      using errcode = 'P0001';
+  end if;
+  perform public.franq_peso_valido(l.insumo_id, public.franq_peso_de(x.e), l.cantidad)
+  from jsonb_array_elements(p_lineas) with ordinality x(e, n)
+  join public.franq_compra_lineas l on l.compra_id = v_id and l.orden = x.n;
+  insert into public.franq_compra_recepciones (compra_id, company_id, completo, observacion, barista_id, nombre,
+                                               registrado_por, sesion, dispositivo)
+  values (v_id, p_company, true, 'Llegó sin solicitud', q.o_barista, q.o_nombre, auth.uid(),
+          auth.jwt()->>'session_id', left(p_dispositivo, 300))
+  returning id into v_rec;
+  insert into public.franq_compra_recibido (recepcion_id, linea_id, company_id, recibido, pesado)
+  select v_rec, l.id, p_company, l.cantidad, public.franq_peso_de(x.e)
+  from public.franq_compra_lineas l
+  join jsonb_array_elements(p_lineas) with ordinality x(e, n) on x.n = l.orden
+  where l.compra_id = v_id;
+  insert into public.franq_entradas (company_id, dia, insumo_id, cantidad, cantidad_nominal, origen,
+                                     compra_recepcion_id, nombre, barista_id, registrado_por, sesion, dispositivo)
+  select p_company, public.franq_dia_operacion(now()), l.insumo_id, coalesce(r.pesado, r.recibido),
+         case when r.pesado is not null and r.pesado <> r.recibido then r.recibido end, 'compra', v_rec, q.o_nombre,
+         q.o_barista, auth.uid(), auth.jwt()->>'session_id', left(p_dispositivo, 300)
+  from public.franq_compra_lineas l join public.franq_compra_recibido r on r.linea_id = l.id and r.recepcion_id = v_rec
+  where l.compra_id = v_id and l.insumo_id is not null;
+  return v_id;
+end $$;

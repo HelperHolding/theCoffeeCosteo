@@ -5,7 +5,7 @@ import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { recibirPedido, type Resultado } from '@/app/(franquiciatarios)/franquiciatarios/acciones';
 import type { PedidoFranq } from '@/lib/franquiciatarios/pedidos';
-import type { Pesable } from '@/lib/franquiciatarios/existencias';
+import { previaEntradas, type DestinoSku, type Pesable } from '@/lib/franquiciatarios/existencias';
 import { CampoPeso, leerPeso } from './peso';
 import { Franja } from './colores';
 import { hora } from './formato';
@@ -38,12 +38,15 @@ export function PedidosFranq({
   cifras = true,
   vacio = 'No hay pedidos en los últimos 120 días.',
   pesables = {},
+  conversiones = null,
 }: {
   companyId: number;
   pedidos: PedidoFranq[];
   conMontos: boolean;
   /** SKUs que se pesan o se miden al recibir (van a un solo insumo en kg, gramos, litros o ml). */
   pesables?: Record<string, Pesable>;
+  /** A qué artículo de la lista entra cada SKU y cuánto da (null = no se pudo leer: se recibe sin vista previa). */
+  conversiones?: Record<string, DestinoSku[]> | null;
   /** false: solo registro (Compras); la recepción se captura en Recepciones. */
   recibir?: boolean;
   cifras?: boolean;
@@ -75,6 +78,7 @@ export function PedidosFranq({
               conMontos={conMontos}
               recibir={recibir}
               pesables={pesables}
+              conversiones={conversiones}
             />
           ))}
         </ul>
@@ -98,12 +102,14 @@ function Pedido({
   conMontos,
   recibir,
   pesables,
+  conversiones,
 }: {
   companyId: number;
   pedido: PedidoFranq;
   conMontos: boolean;
   recibir: boolean;
   pesables: Record<string, Pesable>;
+  conversiones: Record<string, DestinoSku[]> | null;
 }) {
   const [abierto, setAbierto] = useState(pedido.recibible && recibir);
   const [recibiendo, setRecibiendo] = useState(false);
@@ -181,6 +187,7 @@ function Pedido({
             companyId={companyId}
             pedido={pedido}
             pesables={pesables}
+            conversiones={conversiones}
             alTerminar={() => setRecibiendo(false)}
           />
         ) : (
@@ -232,18 +239,24 @@ function Pedido({
   );
 }
 
-/** Captura de lo recibido: cada renglón trae lo pedido; solo se cambia lo que llegó distinto. */
+/**
+ * Captura de lo recibido: cada renglón trae lo pedido; solo se cambia lo que llegó distinto. Cada renglón dice cuánto
+ * entra al inventario en la unidad del artículo (piezas, litros, kg) y, antes de guardar, se confirma ese resumen.
+ */
 function Recepcion({
   companyId,
   pedido,
   pesables,
+  conversiones,
   alTerminar,
 }: {
   companyId: number;
   pedido: PedidoFranq;
   pesables: Record<string, Pesable>;
+  conversiones: Record<string, DestinoSku[]> | null;
   alTerminar: () => void;
 }) {
+  const [revisando, setRevisando] = useState(false);
   const [recibidos, setRecibidos] = useState(pedido.lineas.map((l) => String(l.cantidad)));
   const [pesos, setPesos] = useState(pedido.lineas.map(() => ''));
   const [obs, setObs] = useState('');
@@ -257,6 +270,15 @@ function Recepcion({
   );
   const invalidos =
     numeros.some((x) => !Number.isFinite(x) || x < 0) || pesados.some((p) => p !== null && Number.isNaN(p));
+  const previa = conversiones
+    ? previaEntradas(
+        pedido.lineas.map((l, i) => ({ sku: l.sku, recibido: numeros[i], pesado: pesados[i] })),
+        conversiones,
+      )
+    : null;
+  const sinSeguir = conversiones
+    ? pedido.lineas.filter((l, i) => numeros[i] > 0 && !(l.sku && conversiones[l.sku]?.length))
+    : [];
   const diferencias = useMemo(
     () => pedido.lineas.filter((l, i) => Number.isFinite(numeros[i]) && numeros[i] !== l.cantidad).length,
     [numeros, pedido.lineas],
@@ -299,6 +321,13 @@ function Recepcion({
                 {l.nombre}
                 {l.variante && <span className="text-muted-foreground"> · {l.variante}</span>}
                 <span className="block text-xs text-muted-foreground">Pedido: {cantidad(l.cantidad)}</span>
+                {conversiones && (
+                  <EntraLinea
+                    destinos={l.sku ? (conversiones[l.sku] ?? []) : []}
+                    recibido={numeros[i]}
+                    pesado={pesados[i]}
+                  />
+                )}
               </span>
               <label className="sr-only" htmlFor={`rec-${pedido.id}-${i}`}>
                 Recibido de {l.nombre}
@@ -307,7 +336,10 @@ function Recepcion({
                 id={`rec-${pedido.id}-${i}`}
                 inputMode="decimal"
                 value={recibidos[i]}
-                onChange={(e) => setRecibidos((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
+                onChange={(e) => {
+                  setRevisando(false);
+                  setRecibidos((v) => v.map((x, j) => (j === i ? e.target.value : x)));
+                }}
                 className={cn(
                   'h-11 w-20 rounded-xl border bg-surface px-2 text-right text-[15px] tabular outline-none focus-visible:ring-[3px] focus-visible:ring-crema/35',
                   distinto ? 'border-bad text-bad' : 'border-line-strong text-ink',
@@ -321,7 +353,10 @@ function Recepcion({
                     medida={porLinea[i]!.medida}
                     valor={pesos[i]}
                     sugerido={Math.round(numeros[i] * porLinea[i]!.porUnidad * 1000) / 1000}
-                    alCambiar={(v) => setPesos((x) => x.map((y, j) => (j === i ? v : y)))}
+                    alCambiar={(v) => {
+                      setRevisando(false);
+                      setPesos((x) => x.map((y, j) => (j === i ? v : y)));
+                    }}
                     nombre={l.nombre}
                   />
                 </div>
@@ -346,18 +381,67 @@ function Recepcion({
           />
         </label>
       )}
+      {revisando && previa && (
+        <div
+          role="region"
+          aria-label="Lo que entra al inventario"
+          className="rounded-xl border border-line-strong bg-surface-2 p-3"
+        >
+          <p className="text-sm font-semibold text-ink">Revisa: esto entra al inventario</p>
+          {previa.length ? (
+            <ul className="mt-2 space-y-1 text-sm">
+              {previa.map((e) => (
+                <li key={e.insumo} className="flex justify-between gap-3">
+                  <span className="min-w-0">{e.nombre}</span>
+                  <span className="shrink-0 font-semibold tabular text-ink">
+                    {cantidad(e.cantidad)} {e.unidad}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm text-ink-2">Nada de este pedido se sigue en el inventario.</p>
+          )}
+          {sinSeguir.length > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              No entran al inventario (no están en la lista de la sucursal):{' '}
+              {sinSeguir.map((l) => l.nombre).join(', ')}.
+            </p>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
+        {previa && !revisando ? (
+          <Button
+            size="lg"
+            variant={diferencias ? 'destructive' : 'default'}
+            disabled={pendiente || invalidos || (diferencias > 0 && obs.trim().length < 3)}
+            onClick={() => setRevisando(true)}
+          >
+            {diferencias ? 'Revisar recepción con diferencias' : 'Revisar: llegó completo'}
+          </Button>
+        ) : (
+          <Button
+            size="lg"
+            variant={diferencias ? 'destructive' : 'default'}
+            disabled={pendiente || invalidos || (diferencias > 0 && obs.trim().length < 3)}
+            onClick={guardar}
+          >
+            {pendiente && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+            {previa
+              ? 'Sí, meter al inventario'
+              : diferencias
+                ? 'Guardar recepción con diferencias'
+                : 'Confirmar: llegó completo'}
+          </Button>
+        )}
         <Button
           size="lg"
-          variant={diferencias ? 'destructive' : 'default'}
-          disabled={pendiente || invalidos || (diferencias > 0 && obs.trim().length < 3)}
-          onClick={guardar}
+          variant="ghost"
+          disabled={pendiente}
+          onClick={revisando ? () => setRevisando(false) : alTerminar}
         >
-          {pendiente && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-          {diferencias ? 'Guardar recepción con diferencias' : 'Confirmar: llegó completo'}
-        </Button>
-        <Button size="lg" variant="ghost" disabled={pendiente} onClick={alTerminar}>
-          Cancelar
+          {revisando ? 'Cambiar cantidades' : 'Cancelar'}
         </Button>
       </div>
       {error && (
@@ -367,5 +451,30 @@ function Recepcion({
         </p>
       )}
     </div>
+  );
+}
+
+/** Lo que entra al inventario por un renglón, en la unidad del artículo de la lista. */
+function EntraLinea({
+  destinos,
+  recibido,
+  pesado,
+}: {
+  destinos: DestinoSku[];
+  recibido: number;
+  pesado: number | null;
+}) {
+  if (!(recibido > 0)) return null;
+  if (!destinos.length)
+    return <span className="block text-xs text-muted-foreground">No se sigue en el inventario</span>;
+  const usarPeso =
+    destinos.length === 1 && typeof pesado === 'number' && Number.isFinite(pesado) && pesado > 0;
+  return (
+    <span className="block text-xs font-medium text-ink-2">
+      Entra:{' '}
+      {destinos
+        .map((d) => `${cantidad(usarPeso ? pesado! : recibido * d.porUnidad)} ${d.unidad} de ${d.nombre}`)
+        .join(' · ')}
+    </span>
   );
 }

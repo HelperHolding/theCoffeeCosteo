@@ -56,6 +56,7 @@ import { armarPedidos } from '../../../lib/franquiciatarios/pedidos';
 import { EntradasFranq, ExistenciasFranq } from '../../../components/franquiciatarios/existencias';
 import {
   armarExistencias,
+  conversionesDePedido,
   pesablesDePedido,
   vigentesEntrada,
   type ConsumoPorDia,
@@ -1554,6 +1555,12 @@ function RecepcionesArnes() {
             conMontos={false}
             cifras={false}
             pesables={pesablesDePedido({
+              skus: pedidos.flatMap((x) => x.lineas.map((l) => l.sku)),
+              equivalencias: tienda.equivalencias,
+              insumos: tienda.insumos,
+              presentaciones: tienda.presentaciones,
+            })}
+            conversiones={conversionesDePedido({
               skus: pedidos.flatMap((x) => x.lineas.map((l) => l.sku)),
               equivalencias: tienda.equivalencias,
               insumos: tienda.insumos,
