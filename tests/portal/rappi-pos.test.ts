@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
-import { horaRappiEnZona, lineasDe, mismaHoraQueRappi, opcionPos, pedidoRappiAPos } from '@/lib/sucursales/rappi-pos';
+import {
+  horaRappiEnZona,
+  lineasDe,
+  mismaHoraQueRappi,
+  opcionPos,
+  pedidoRappiAPos,
+} from '@/lib/sucursales/rappi-pos';
 import type { PedidoRappi, ProductoRappi } from '@/lib/sucursales/rappi-portal';
 import { conRappi, type LecturaNormal } from '@/lib/sucursales/datos';
 import { claveCosto, costear, type DatosCosteo } from '@/lib/sucursales/costeo';
@@ -64,6 +70,16 @@ describe('acompañamientos de Rappi → personalizaciones del POS', () => {
     expect(opcionPos('Elige el tamaño', 'Mediano 440 ml', '5IL')).toBe('Regular - 440ml');
     expect(opcionPos('Leche.', 'Deslactosada', '5IL')).toBe('Lactose free');
     expect(opcionPos('Leche Latte', 'Leche De Coco', '5IL')).toBe('Coconut Milk');
+    // Medición de #285: agua de la Fresh Soda y grano del café filtrado con su nombre del POS
+    expect(opcionPos('Elige el Agua de tu Fresh Soda', 'Con Agua con Gas', 'FSOD2')).toBe(
+      'With Sparkling Water (Fresh Soda)',
+    );
+    expect(opcionPos('Elige el Agua de tu Fresh Soda', 'Con Agua Tónica Tradicional', 'FSOD4')).toBe(
+      'With Tonic (Fresh Soda)',
+    );
+    expect(opcionPos('Elige tu Café Filtrado', 'White', '1HDV60')).toBe('Hot Drip White');
+    expect(opcionPos('Elige tu Café Filtrado', 'Kraft', '1CDV60')).toBe('Cold Drip V60 Kraft');
+    expect(opcionPos('Elige tu Café Filtrado', 'Black', '1CDV60M')).toBe('Cold Drip V60 + Milk Black');
     expect(opcionPos('Café', 'Extra Double Shot (+36ml)', '2AM')).toBe('Extra Double shot (36ml)');
     // La vainilla depende de la receta: 10 ml en Vanilla Latte, 15 ml en Iced Vanilla.
     expect(opcionPos('Vainilla', 'Medio', '2VLT')).toBe('Average Vanilla (10ml)');
@@ -628,7 +644,10 @@ describe('hora de Rappi en la zona de la sucursal', () => {
       expect(mismaHoraQueRappi(z, '2026-11-12')).toBe(false);
   });
   it('pedidoRappiAPos usa la zona de la sucursal', () => {
-    const p = pedidoRappiAPos(pedido('7', 'finished', [producto('Iced Latte', 89)], '2026-11-12T00:15:09'), 'Etc/GMT+7')!;
+    const p = pedidoRappiAPos(
+      pedido('7', 'finished', [producto('Iced Latte', 89)], '2026-11-12T00:15:09'),
+      'Etc/GMT+7',
+    )!;
     expect(p).toMatchObject({ fecha: '2026-11-11', hora: '23:15:09', segundo: 23 * 3600 + 15 * 60 + 9 });
   });
 });

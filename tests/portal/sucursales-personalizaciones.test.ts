@@ -622,3 +622,59 @@ describe('respuestas del PDF de Essentia (Carlos, 2026-12-10, recetario de Canva
     expect(tamanoVerificado(l, 'otro', { unicas: new Set(['otro']) })).toBeNull();
   });
 });
+
+describe('pendientes de la medición de #285 (Carlos, 2026-12-10)', () => {
+  it('Cold Drip V60 y + Milk: Black, White y Kraft son la misma cantidad de grano (se costea con White)', () => {
+    for (const n of ['Cold Drip V60 Black', 'Cold Drip V60 White', 'Cold Drip V60 Kraft'])
+      expect(personalizacionNeutra('7799a6fe-bf6f-4247-842c-a071588cd9ac', n), n).toBe(true);
+    for (const n of [
+      'Cold Drip V60 + Milk Black',
+      'Cold Drip V60 + Milk White',
+      'Cold Drip V60 + Milk Kraft',
+    ])
+      expect(personalizacionNeutra('49ef4055-997e-4fcc-a52d-16aca66d964b', n), n).toBe(true);
+  });
+
+  it('«Milk» de Rappi en Americano = «With Milk»: 40 ml de leche entera, una sola vez', () => {
+    const AMERICANO = '500360bd-fd76-4e22-bf01-9bd3ed6e2ae7';
+    expect(cambiosPersonalizaciones(AMERICANO, ['Milk'], [])).toEqual(new Map([['LECHE ENTERA', 40]]));
+    expect(cambiosPersonalizaciones(AMERICANO, ['With Milk (Americano)', 'Milk'], [])).toEqual(
+      new Map([['LECHE ENTERA', 40]]),
+    );
+    expect(cambiosPersonalizaciones('00f47aba-88e6-4ebc-a815-5833f8b29871', ['Milk', 'Oatmilk'], [])).toEqual(
+      new Map([['LECHE AVENA', 40]]),
+    );
+  });
+
+  it('Iced Blueberry Matcha y Chai Latte + Lemon Cake: las leches cambian la entera, mismos ml', () => {
+    expect(
+      cambiosPersonalizaciones(
+        '4fb97fb3-b62f-4d7d-a9f5-db9d5cf5b5c9',
+        ['Lactose free'],
+        [{ insumo: 'LECHE ENTERA', cantidad: 290 }],
+      ),
+    ).toEqual(
+      new Map([
+        ['LECHE ENTERA', -290],
+        ['LECHE DESLACTOSADAS', 290],
+      ]),
+    );
+    const CHAI_LEMON = '07382fb6-ea6e-4c4e-bd98-a112daf1d62f';
+    expect(
+      cambiosPersonalizaciones(CHAI_LEMON, ['Oatmilk'], [{ insumo: 'LECHE ENTERA', cantidad: 170 }]),
+    ).toEqual(
+      new Map([
+        ['LECHE ENTERA', -170],
+        ['LECHE AVENA', 170],
+      ]),
+    );
+    expect(cambiosPersonalizaciones(CHAI_LEMON, ['With Coffee (Dirty Chai)'], [])).toEqual(
+      new Map([['CAFÉ TOSTADO EN GRANO WHITE 1.5 KG', 18]]),
+    );
+  });
+
+  it('«Without Sprinkles» es la receta en Matcha Iced Mint y Matcha Iced Latte + Lemon Cake (no llevan chispas)', () => {
+    expect(personalizacionNeutra('4b651700-0745-42fe-8e78-7b44dbdb66ee', 'Without Sprinkles')).toBe(true);
+    expect(personalizacionNeutra('a1455ee0-cb6d-4195-bd11-01660fc56cb3', 'Without Sprinkles')).toBe(true);
+  });
+});
