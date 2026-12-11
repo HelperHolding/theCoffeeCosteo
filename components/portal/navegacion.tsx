@@ -44,6 +44,7 @@ import {
   Link2,
   Send,
   Gauge,
+  Trophy,
   Ship,
   CalendarRange,
   Waypoints,
@@ -71,8 +72,23 @@ type Enlace = {
 };
 type Grupo = { titulo: string; enlaces: Enlace[] };
 export type Seccion = 'inicio' | IdModulo | 'soporte';
-/** Sucursal abierta en Franquiciatarios. gestor = gerente, franquiciatario o admin del módulo. */
-export type Franquicia = { companyId: number; nombre: string; gestor: boolean; varias: boolean };
+/**
+ * Sucursal abierta en Franquiciatarios. gestor = gerente, franquiciatario o admin del módulo; panel = franquiciatario
+ * (o admin) con varias sucursales: lleva el grupo «Mis sucursales» (panel, rendimiento y comparativa). Sin sucursal
+ * abierta ({ panel: true }) solo va ese grupo.
+ */
+export type Franquicia =
+  | { companyId: number; nombre: string; gestor: boolean; varias: boolean; panel?: boolean }
+  | { panel: true };
+
+const grupoPanel: Grupo = {
+  titulo: 'Mis sucursales',
+  enlaces: [
+    { href: '/franquiciatarios', nombre: 'Panel', icono: LayoutGrid, exacto: true },
+    { href: '/franquiciatarios/mis-sucursales', nombre: 'Rendimiento', icono: Gauge },
+    { href: '/franquiciatarios/comparativa', nombre: 'Comparativa', icono: Trophy },
+  ],
+};
 
 const entradaModulo = (m: IdModulo): Enlace => {
   const def = modulos.find((x) => x.id === m)!;
@@ -81,6 +97,7 @@ const entradaModulo = (m: IdModulo): Enlace => {
 
 /** Navegación de una sucursal en Franquiciatarios: la operación del día y, para gestores, avisos y equipo. */
 export function gruposFranquicia(f: Franquicia): Grupo[] {
+  if (!('companyId' in f)) return [grupoPanel];
   const b = `/franquiciatarios/${f.companyId}`;
   const g: Grupo[] = [
     {
@@ -113,7 +130,8 @@ export function gruposFranquicia(f: Franquicia): Grupo[] {
         { href: `${b}/equipo`, nombre: 'Baristas', icono: UsersRound },
       ],
     });
-  if (f.varias)
+  if (f.panel) g.push(grupoPanel);
+  else if (f.varias)
     g.push({
       titulo: 'Sucursales',
       enlaces: [{ href: '/franquiciatarios', nombre: 'Mis sucursales', icono: LayoutGrid, exacto: true }],

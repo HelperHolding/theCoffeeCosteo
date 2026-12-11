@@ -1,4 +1,4 @@
-import { contextoSucursal } from '@/lib/franquiciatarios/pagina';
+import { contextoSucursal, vistaFranquiciatario } from '@/lib/franquiciatarios/pagina';
 import { MarcoFranq } from '@/components/franquiciatarios/marco-franq';
 import { VerComo } from '@/components/franquiciatarios/ver-como';
 
@@ -20,6 +20,8 @@ export default async function SucursalLayout({
         nombre: c.cfg.nombre,
         gestor: c.gestor,
         varias: c.sucursales.size > 1,
+        // El mismo filtro que las páginas del grupo (para el admin, solo las de un franquiciatario activo).
+        panel: (await vistaFranquiciatario(c)) !== null,
       }}
     >
       {c.admin && <VerComo rol={c.verComo} />}

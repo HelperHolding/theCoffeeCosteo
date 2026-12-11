@@ -13,6 +13,7 @@ import { VistaSucursales } from './sucursales';
 import { VistaTableroGuadalajara, VistaTableroMexico } from './tablero-mexico';
 import { VistaBi } from './bi';
 import { VistaFranquiciatarios } from './franquiciatarios';
+import { VistaPanelFranq } from './franq-panel';
 import { VistaSoporte_ } from './soporte';
 import { VistaQuePedir } from './que-pedir';
 import { VistaInventarioCom } from './inventario-com';
@@ -61,6 +62,8 @@ createRoot(document.getElementById('root')!).render(
     <VistaQuePedir />
   ) : new URLSearchParams(window.location.search).has('soporte') ? (
     <VistaSoporte_ />
+  ) : new URLSearchParams(window.location.search).has('franq-panel') ? (
+    <VistaPanelFranq />
   ) : new URLSearchParams(window.location.search).has('franquiciatarios') ? (
     <VistaFranquiciatarios />
   ) : window.location.search.includes('pipeline') ? (

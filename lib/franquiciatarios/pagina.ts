@@ -1,6 +1,8 @@
 import 'server-only';
 import { notFound } from 'next/navigation';
 import { esGestorFranq, sesionFranquiciatarios } from '../supabase/sesion';
+import { clienteServicio } from '../sucursales/corte-servidor';
+import { sucursalesDelFranquiciatario } from './panel/acceso';
 import { resolverFranq } from './servidor';
 
 /**
@@ -19,4 +21,35 @@ export async function contextoGestor(params: Promise<{ companyId: string }>) {
   const c = await contextoSucursal(params);
   if (!c.gestor) notFound();
   return c;
+}
+
+/**
+ * Vista del franquiciatario (panel, Mis sucursales, comparativa): franquiciatario o admin con 2+ sucursales; si no,
+ * 404. El admin (que ve todas las configuradas) la ve con las sucursales que tienen un franquiciatario activo: lo mismo
+ * que ve el franquiciatario, no el país entero.
+ */
+export async function contextoFranquiciatario() {
+  const s = await sesionFranquiciatarios();
+  const r = await vistaFranquiciatario(s);
+  if (!r) notFound();
+  return { s, ...r };
+}
+
+/** Lo mismo sin 404: null si la sesión no lleva la vista (el inicio decide entre panel y lista). */
+export async function vistaFranquiciatario(s: Awaited<ReturnType<typeof sesionFranquiciatarios>>) {
+  let roles = s.sucursales;
+  if (s.admin) {
+    const servicio = clienteServicio();
+    const r = servicio
+      ? await servicio
+          .from('franq_miembros')
+          .select('company_id')
+          .eq('rol', 'franquiciatario')
+          .eq('activo', true)
+      : null;
+    if (r?.error) console.error('[franquiciatarios] franquiciatarios activos:', r.error.message);
+    const con = new Set((r?.data ?? []).map((x) => Number(x.company_id)));
+    roles = new Map([...s.sucursales].filter(([id]) => con.has(id)));
+  }
+  return sucursalesDelFranquiciatario(roles);
 }
