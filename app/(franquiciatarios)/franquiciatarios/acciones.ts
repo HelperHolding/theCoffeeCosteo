@@ -1,6 +1,8 @@
 'use server';
 import { cookies, headers } from 'next/headers';
 import { refresh } from 'next/cache';
+import { after } from 'next/server';
+import { invocarFuncion } from '@/lib/comercializadora/funciones';
 import {
   COOKIE_VER_COMO,
   ROLES_VISTA,
@@ -300,7 +302,7 @@ export async function recibirPedido(datos: {
     presentaciones: eq.presentaciones,
   });
   const disp = await dispositivo();
-  return ejecutar(() =>
+  const r = await ejecutar(() =>
     c.db.rpc('franq_recibir', {
       p_company: datos.companyId,
       p_pedido: pedido.id,
@@ -312,6 +314,11 @@ export async function recibirPedido(datos: {
       p_entradas: entradas,
     }),
   );
+  // La recepción dejó su pendiente para Zoho (migración 124). Se lleva al momento, sin hacer esperar a la sucursal;
+  // si falla o no está configurado, el cron de zoho-entregas lo reintenta.
+  if ('ok' in r)
+    after(() => invocarFuncion('zoho-entregas', {}, { timeoutMs: 120_000 }).then(() => undefined));
+  return r;
 }
 
 /** Conteo de insumos críticos de hoy (apertura o medio turno). Cualquier rol de la sucursal; la base exige completo. */

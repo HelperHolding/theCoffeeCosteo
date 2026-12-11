@@ -77,8 +77,9 @@ export class ZohoClient {
     return this.pedir<T>("GET", path, params);
   }
 
-  post<T>(path: string, body: unknown): Promise<T> {
-    return this.pedir<T>("POST", path, {}, body);
+  /** params: parámetros de la URL además de organization_id (p. ej. salesorder_id al crear un paquete). */
+  post<T>(path: string, body: unknown, params: Record<string, string> = {}): Promise<T> {
+    return this.pedir<T>("POST", path, params, body);
   }
 
   /** Igual que post: no reintenta 5xx (la escritura pudo haberse aplicado ya). */

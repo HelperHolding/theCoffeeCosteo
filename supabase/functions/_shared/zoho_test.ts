@@ -38,6 +38,13 @@ Deno.test("reintenta 429 y luego responde", async () => {
   assertEquals(z.llamadas, 2);
 });
 
+Deno.test("POST manda sus parámetros en la URL junto con organization_id", async () => {
+  const log: string[] = [];
+  const z = new ZohoClient(cfg([tok, { status: 200, body: { code: 0 } }], log));
+  await z.post("/packages", { date: "2026-12-11" }, { salesorder_id: "SO1" });
+  assertEquals(log[1].startsWith("POST https://www.zohoapis.com/books/v3/packages?organization_id=891749429&salesorder_id=SO1"), true);
+});
+
 Deno.test("POST con 500 lanza sin reintentar (evita OC duplicada)", async () => {
   const log: string[] = [];
   const z = new ZohoClient(cfg([tok, { status: 500, body: {} }], log));
