@@ -1184,6 +1184,8 @@ describe('«Añade una bebida» como combo (Carlos, 2026-12-11)', () => {
         ['AÑADE LECHE', 'Sin Leche'],
       ]),
     );
+    // Nombre propio: no comparte nombre con el alimento solo (las líneas sin código de la App se ligan por nombre).
+    expect(banana.nombre).toBe('Banana Cake + bebida');
     expect(banana.partes?.map((p) => [p.codigo, nombres(p.customs)])).toEqual([
       ['2AM', ['Single Shot (18ml)', 'Regular - 240ml', 'No Milk (Americano)']],
       ['CAKBANAPP', []],
@@ -1203,6 +1205,7 @@ describe('«Añade una bebida» como combo (Carlos, 2026-12-11)', () => {
   it('sin bebida añadida, el alimento sigue solo', () => {
     const [l] = lineasDe(producto('Banana Cake', 63));
     expect(l.codigo).toBe('CAKBANAPP');
+    expect(l.nombre).toBe('Banana Cake');
     expect(l.partes).toBeUndefined();
   });
 });

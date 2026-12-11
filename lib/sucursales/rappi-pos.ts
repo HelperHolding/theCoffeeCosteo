@@ -655,6 +655,10 @@ export function lineasDe(x: ProductoRappi): (LineaNormal & { partes?: ParteLinea
   }
   if (combo) {
     codigo = conBebida ? `RAPPI-COMBO:${clave} + bebida` : `RAPPI-COMBO:${clave}`;
+    // Con bebida añadida, la línea no se llama como el alimento solo: si compartiera el nombre con otro código, las
+    // líneas sin código de la App con ese nombre dejarían de ligarse (identidad por nombre único en el periodo).
+    const alimento = nombre;
+    if (conBebida) nombre = `${alimento} + bebida`;
     // Todos los acompañamientos con precio quedan en la línea (importe); las partes llevan sus personalizaciones.
     lineaCustoms = x.opciones
       .filter((o) => o.precio)
