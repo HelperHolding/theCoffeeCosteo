@@ -26,9 +26,9 @@ interface Props {
 
 const FALLO = 'No se pudieron leer los datos de tus sucursales. Recarga la página en un momento.';
 
-async function leer(p: Props, periodo?: ClavePeriodo) {
+async function leer(p: Props) {
   try {
-    return await leerEntradaVista(p.db, p.sucursales, p.cfgs, periodo);
+    return await leerEntradaVista(p.db, p.sucursales, p.cfgs);
   } catch (err) {
     console.error('[franquiciatarios/panel]', err instanceof Error ? err.message : err);
     return null;
@@ -42,13 +42,13 @@ export async function DatosPanel(p: Props) {
 }
 
 export async function DatosRendimiento({ periodo, ...p }: Props & { periodo: ClavePeriodo }) {
-  const e = await leer(p, periodo);
+  const e = await leer(p);
   if (!e) return <FalloPanel texto={FALLO} />;
   return <RendimientoSucursales datos={armarRendimiento(e, periodoDe(periodo, e.hoy))} />;
 }
 
 export async function DatosComparativa({ periodo, ...p }: Props & { periodo: ClavePeriodo }) {
-  const e = await leer(p, periodo);
+  const e = await leer(p);
   if (!e) return <FalloPanel texto={FALLO} />;
   return <ComparativaSucursales datos={armarComparativa(e, periodoDe(periodo, e.hoy))} />;
 }

@@ -1,6 +1,7 @@
 import 'server-only';
 import type { ConfigSucursal } from '../../sucursales/config';
 import { clienteServicio } from '../../sucursales/corte-servidor';
+import { CacheTtl } from '../../sucursales/cache';
 import { armarHoy, type RpcHoy } from '../../sucursales/resumen';
 import { enZona, sumarDias } from '../../sucursales/tiempo';
 import type { CosteoResumen } from '../../sucursales/costeo';
@@ -169,6 +170,14 @@ async function leerOperacion(
         t: 0,
       });
       hoyOp = {
+        secciones: d.secciones.map((x) => ({
+          clave: x.clave,
+          nombre: x.nombre,
+          hechos: x.avance.hechos,
+          total: x.avance.total,
+          noes: x.noes,
+          atrasos: x.atrasos,
+        })),
         avisos: d.secciones.reduce((s, x) => s + x.noes, 0) + d.incidencias.length,
         avance: t.t ? Math.min(1, t.h / t.t) : 0,
       };
@@ -183,30 +192,47 @@ async function leerOperacion(
   });
 }
 
-/**
- * Todo lo que necesitan el panel, el rendimiento y la comparativa, de una vez: ventas desde el inicio del periodo
- * anterior (o 14 días / el mes, lo que sea antes) hasta hoy, metas, costeo, Rappi, menú y operación.
- */
-export async function leerEntradaVista(
-  db: Db,
-  sucursales: SucursalBase[],
-  cfgs: ConfigSucursal[],
-  /** Periodo que se va a mostrar (para leer desde su periodo anterior); sin él, el mes en curso. */
-  clave: ClavePeriodo = 'mes',
-): Promise<EntradaVista> {
-  const servicio = clienteServicio();
-  if (!servicio) throw new Error('Falta la llave de servicio para leer las ventas.');
-  const ids = sucursales.map((s) => s.companyId);
-  const hoy = enZona(new Date(), cfgs[0].zona).fecha;
-  const desde = leerDesde(hoy, periodoDe(clave, hoy));
-  const mesDesde = `${sumarDias(`${desde.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
+/** Columnas de Rappi que usa sumar() de Nivel de servicio (no todo el renglón). */
+const COLUMNAS_RAPPI =
+  'fecha,pedidos,rech_cbpi,rech_cbpr,rech_tienda_cerrada,rech_sin_stock,rech_demora,finalizados,recl_mal_estado,' +
+  'recl_faltante,recl_incorrecto,disponibilidad,indisponibilidad,cocina_pedidos,cocina_demorada,sin_disp_minutos,' +
+  'espera_repartidor,rappi_tienda_id';
 
-  const tiendasP = servicio
-    .from('rappi_tiendas')
-    .select('rappi_tienda_id,company_id')
-    .in('company_id', ids)
-    .eq('activa', true);
-  const [hoyRpc, dias, metas, metasDiarias, costeo, tiendas, menu, operacion] = await Promise.all([
+/**
+ * Ventana fija de lectura: alcanza para cualquier periodo (30 días y sus 30 anteriores, el mes y el mismo tramo del
+ * mes pasado) y la tendencia de 14 días. Así Panel, Rendimiento y Comparativa comparten la misma lectura en caché.
+ */
+export function ventanaLectura(hoy: string) {
+  const desde = (['mes', '7d', '30d'] as ClavePeriodo[])
+    .map((c) => leerDesde(hoy, periodoDe(c, hoy)))
+    .sort()[0];
+  // Operación: solo el periodo actual más largo (30 días o el mes) y los 14 días de «usa la plataforma».
+  const desdeOp = [sumarDias(hoy, -31), `${hoy.slice(0, 7)}-01`].sort()[0];
+  return { desde, desdeOp };
+}
+
+type Servicio = NonNullable<ReturnType<typeof clienteServicio>>;
+type Lectura = Omit<EntradaVista, 'operacion' | 'sucursales'>;
+
+/**
+ * Caché en memoria por sucursales + día: las tablas cerradas cambian con el corte (cada ~10 min); 2 minutos de vida
+ * hace que pasar del Panel a Rendimiento o Comparativa (o cambiar de periodo) no vuelva a leer. Solo se llama
+ * después de autorizar las sucursales: la clave no lleva datos de sesión.
+ */
+const cacheVentas = new CacheTtl<Lectura>(20);
+const cacheOperacion = new CacheTtl<OperacionSucursal[]>(20);
+const TTL_VENTAS = 120_000;
+const TTL_OPERACION = 60_000;
+
+async function leerVentas(
+  servicio: Servicio,
+  ids: number[],
+  cfgs: ConfigSucursal[],
+  hoy: string,
+): Promise<Lectura> {
+  const { desde, desdeOp } = ventanaLectura(hoy);
+  const mesDesde = `${sumarDias(`${desde.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
+  const [hoyRpc, dias, metas, metasDiarias, costeo, rappi, apagados, conTienda] = await Promise.all([
     servicio.rpc('sucursales_tablero_hoy_base', { p_companias: ids, p_hoys: ids.map(() => hoy) }),
     todas<EntradaVista['dias'][number]>('las ventas', (a, b) =>
       servicio
@@ -231,94 +257,125 @@ export async function leerEntradaVista(
         .order('fecha')
         .range(a, b),
     ),
+    // Solo el margen del costeo (no el resumen completo por origen).
     servicio
       .from('sucursales_costeo_mes_sucursal')
-      .select('company_id,mes,completa,resumen')
+      .select('company_id,mes,completa,completo:resumen->todos->completo')
       .in('company_id', ids)
       .gte('mes', mesDesde),
-    tiendasP,
-    servicio.rpc('sucursales_menu_nacional_base', { p_companias: ids }),
-    leerOperacion(db, ids, desde, hoy),
+    // Rappi en una sola consulta (con la sucursal de su tienda), sin esperar la lista de tiendas.
+    todas<
+      Omit<RappiDia, 'company_id' | 'tienda'> & {
+        rappi_tienda_id: string;
+        rappi_tiendas: { company_id: number };
+      }
+    >('Rappi', (a, b) =>
+      servicio
+        .from('rappi_servicio_dia')
+        .select(`${COLUMNAS_RAPPI},rappi_tiendas!inner(company_id)`)
+        .in('rappi_tiendas.company_id', ids)
+        .eq('rappi_tiendas.activa', true)
+        .gte('fecha', desdeOp) // Rappi solo se usa en el periodo actual (≤ 31 días)
+        .lte('fecha', hoy)
+        .order('rappi_tienda_id')
+        .order('fecha')
+        .range(a, b),
+    ),
+    // Del menú solo hacen falta los apagados (la función del menú nacional arma todo y tarda segundos).
+    todas<{
+      rappi_tienda_id: string;
+      nombre: string;
+      nombre_norm: string;
+      rappi_tiendas: { company_id: number };
+    }>('el menú de Rappi', (a, b) =>
+      servicio
+        .from('rappi_menu_productos')
+        .select('rappi_tienda_id,nombre,nombre_norm,rappi_tiendas!inner(company_id)')
+        .in('rappi_tiendas.company_id', ids)
+        .eq('rappi_tiendas.activa', true)
+        .eq('activo', true)
+        .is('eliminado_en', null)
+        .eq('disponible', false)
+        .order('rappi_tienda_id')
+        .order('producto_id')
+        .range(a, b),
+    ).catch((e) => {
+      // Sin menú el panel sigue (solo faltan los apagados).
+      console.error('[franquiciatarios/panel] menú de Rappi:', e instanceof Error ? e.message : e);
+      return [];
+    }),
+    servicio.from('rappi_tiendas').select('company_id').in('company_id', ids).eq('activa', true),
   ]);
-  if (hoyRpc.error || metas.error || costeo.error || tiendas.error)
+  if (hoyRpc.error || metas.error || costeo.error || conTienda.error)
     throw new Error('No se pudieron leer las ventas o las metas. Intenta de nuevo.');
 
-  const tiendaDe = new Map(
-    ((tiendas.data ?? []) as { rappi_tienda_id: string; company_id: number }[]).map((t) => [
-      t.rappi_tienda_id,
-      t.company_id,
-    ]),
-  );
-  const rappi = tiendaDe.size
-    ? await todas<Omit<RappiDia, 'company_id' | 'tienda'> & { rappi_tienda_id: string }>('Rappi', (a, b) =>
-        servicio
-          .from('rappi_servicio_dia')
-          .select('*')
-          .in('rappi_tienda_id', [...tiendaDe.keys()])
-          .gte('fecha', desde)
-          .lte('fecha', hoy)
-          .order('rappi_tienda_id')
-          .order('fecha')
-          .range(a, b),
-      )
-    : [];
-
-  // Menú de Rappi por sucursal: productos (el mayor de sus tiendas) y los apagados de cualquiera de ellas.
-  type Menu = {
-    por_tienda?: { tienda: string; productos: number }[];
-    apagados?: { tienda: string; tipo: string; nombre: string; nombre_norm: string }[];
-  } | null;
   const menuDe = new Map<number, EntradaVista['menu'][number]>();
-  const fila = (id: number) => {
-    const x = menuDe.get(id) ?? { company_id: id, productos: 0, apagados: [] };
-    menuDe.set(id, x);
-    return x;
-  };
-  if (menu.error) console.error('[franquiciatarios/panel] menú de Rappi:', menu.error.message);
-  else {
-    const m = menu.data as Menu;
-    for (const t of m?.por_tienda ?? []) {
-      const id = tiendaDe.get(t.tienda);
-      if (id !== undefined) fila(id).productos = Math.max(fila(id).productos, Number(t.productos));
-    }
-    for (const x of m?.apagados ?? []) {
-      const id = tiendaDe.get(x.tienda);
-      if (id !== undefined && x.tipo === 'producto')
-        fila(id).apagados.push({ clave: x.nombre_norm, nombre: x.nombre });
-    }
+  for (const x of apagados) {
+    const id = x.rappi_tiendas.company_id;
+    const m = menuDe.get(id) ?? { company_id: id, apagados: [] };
+    m.apagados.push({ clave: x.nombre_norm, nombre: x.nombre });
+    menuDe.set(id, m);
   }
-
   return {
     hoy,
     diaOperacion: diaOperacion(),
-    sucursales,
     tablero: armarHoy(hoyRpc.data as RpcHoy, cfgs).sucursales,
     dias,
     metas: (metas.data ?? []) as EntradaVista['metas'],
     metasDiarias,
     costeo: (
-      (costeo.data ?? []) as {
+      (costeo.data ?? []) as unknown as {
         company_id: number;
         mes: string;
         completa: boolean;
-        resumen: Record<string, CosteoResumen>;
+        completo: CosteoResumen['completo'] | null;
       }[]
-    ).map((c) => {
-      const r = c.resumen?.todos?.completo;
-      return {
-        company_id: c.company_id,
-        mes: c.mes,
-        completa: c.completa,
-        margen: r && r.ventaSinIvaCent > 0 ? r.margenCent / r.ventaSinIvaCent : null,
-      };
-    }),
-    rappi: rappi.map((r) => ({
+    ).map((c) => ({
+      company_id: c.company_id,
+      mes: c.mes,
+      completa: c.completa,
+      margen:
+        c.completo && Number(c.completo.ventaSinIvaCent) > 0
+          ? Number(c.completo.margenCent) / Number(c.completo.ventaSinIvaCent)
+          : null,
+    })),
+    rappi: rappi.map(({ rappi_tiendas, ...r }) => ({
       ...r,
       tienda: r.rappi_tienda_id,
-      company_id: tiendaDe.get(r.rappi_tienda_id)!,
+      company_id: rappi_tiendas.company_id,
     })),
-    conRappi: [...new Set(tiendaDe.values())],
+    conRappi: [
+      ...new Set(((conTienda.data ?? []) as { company_id: number }[]).map((t) => Number(t.company_id))),
+    ],
     menu: [...menuDe.values()],
-    operacion,
   };
+}
+
+/**
+ * Todo lo que necesitan el panel, el rendimiento y la comparativa: ventas, metas, costeo, Rappi y menú (servicio, en
+ * caché) y la operación (checklist y conteos, con la sesión del usuario), en paralelo.
+ */
+export async function leerEntradaVista(
+  db: Db,
+  sucursales: SucursalBase[],
+  cfgs: ConfigSucursal[],
+): Promise<EntradaVista> {
+  const servicio = clienteServicio();
+  if (!servicio) throw new Error('Falta la llave de servicio para leer las ventas.');
+  const ids = sucursales.map((s) => s.companyId).sort((a, b) => a - b);
+  const hoy = enZona(new Date(), cfgs[0].zona).fecha;
+  const clave = `${ids.join(',')}|${hoy}`;
+  const [ventas, operacion] = await Promise.all([
+    cacheVentas.obtener(
+      clave,
+      () => leerVentas(servicio, ids, cfgs, hoy),
+      () => TTL_VENTAS,
+    ),
+    cacheOperacion.obtener(
+      `${clave}|${diaOperacion()}`,
+      () => leerOperacion(db, ids, ventanaLectura(hoy).desdeOp, hoy),
+      () => TTL_OPERACION,
+    ),
+  ]);
+  return { ...ventas, sucursales, operacion };
 }
