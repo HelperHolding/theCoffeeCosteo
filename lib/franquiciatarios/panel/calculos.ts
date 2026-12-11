@@ -24,6 +24,9 @@ import {
   type Periodo,
   type Ranking,
   type Rendimiento,
+  type DiaSerie,
+  type OperacionTarjeta,
+  type SeccionHoy,
   type SucursalBase,
   type TarjetaPanel,
 } from './tipos';
@@ -52,7 +55,6 @@ export interface CosteoMes {
 export type RappiDia = FilaDiaRpc & { company_id: number };
 export interface MenuSucursal {
   company_id: number;
-  productos: number;
   /** Productos activos del menú que no se pueden pedir (clave = nombre normalizado). */
   apagados: { clave: string; nombre: string }[];
 }
@@ -64,8 +66,8 @@ export interface OperacionSucursal {
   checklist: { dia: string; avance: number }[];
   /** Días con conteo registrado. */
   conteos: string[];
-  /** Día en curso: «No» vigentes + incidencias y avance (0–1); null si no se pudo leer. */
-  hoy: { avisos: number; avance: number } | null;
+  /** Día en curso: «No» vigentes + incidencias, avance (0–1) y fases; null si aún no empieza. */
+  hoy: { avisos: number; avance: number; secciones?: SeccionHoy[] } | null;
 }
 
 export interface EntradaVista {
@@ -183,7 +185,8 @@ function indices(e: EntradaVista): Indices {
     metaMes: new Map(e.metas.map((m) => [`${m.company_id}|${m.mes}`, Number(m.venta_cent)])),
     rappi,
     oper: new Map(e.operacion.map((o) => [o.company_id, o])),
-    ...menuSeparado(e.menu),
+    // Denominador: sucursales con menú leído (el servidor manda también las que no tienen apagados).
+    ...menuSeparado(e.menu, e.menu.length),
   };
 }
 
@@ -191,7 +194,7 @@ function indices(e: EntradaVista): Indices {
  * El menú de Rappi es de marca: un producto apagado en casi todas las tiendas (≥ 80 % de las que tienen menú, con 3 o
  * más) se apagó para todas; se dice una vez y no se carga a cada sucursal.
  */
-function menuSeparado(menu: MenuSucursal[]): Pick<Indices, 'menu' | 'apagadosMarca'> {
+function menuSeparado(menu: MenuSucursal[], tiendas: number): Pick<Indices, 'menu' | 'apagadosMarca'> {
   const cuenta = new Map<string, { nombre: string; n: number }>();
   for (const m of menu)
     for (const a of new Map(m.apagados.map((x) => [x.clave, x])).values()) {
@@ -200,9 +203,7 @@ function menuSeparado(menu: MenuSucursal[]): Pick<Indices, 'menu' | 'apagadosMar
       cuenta.set(a.clave, c);
     }
   const marca = new Set(
-    menu.length >= 3
-      ? [...cuenta].filter(([, c]) => c.n >= Math.ceil(menu.length * 0.8)).map(([k]) => k)
-      : [],
+    tiendas >= 3 ? [...cuenta].filter(([, c]) => c.n >= Math.ceil(tiendas * 0.8)).map(([k]) => k) : [],
   );
   return {
     apagadosMarca: [...cuenta]
@@ -342,8 +343,50 @@ export function armarPanel(e: EntradaVista): Panel {
       (_, i) => ix.venta.get(s.companyId)?.get(sumarDias(e.hoy, i - 14))?.venta ?? 0,
     );
     const op = ix.oper.get(s.companyId);
-    const usa = usaPlataforma(op?.ultimoRegistro ?? null, e.diaOperacion ?? e.hoy);
+    const diaOp = e.diaOperacion ?? e.hoy;
+    const usa = usaPlataforma(op?.ultimoRegistro ?? null, diaOp);
     const r = rappiDe(ix, s.companyId, desde7, ayer, conRappi.has(s.companyId));
+
+    // 14 días con su meta, promedio y días en meta.
+    const dias: DiaSerie[] = serie.map((v, i) => {
+      const fecha = sumarDias(e.hoy, i - 14);
+      return { fecha, ventaCent: v, metaCent: ix.metaDia.get(s.companyId)?.get(fecha) ?? null };
+    });
+    const conVenta = dias.filter((d) => d.ventaCent > 0);
+    const conMetaDia = dias.filter((d) => d.metaCent !== null && d.metaCent > 0);
+    // Canales y ticket del mes (días cerrados + hoy).
+    const porOrigen: Partial<Record<Origen, number>> = {};
+    let pedidosMes = 0;
+    const sumarCifras = (c: Cifras) => {
+      for (const o of ORIGENES) {
+        const x = c[o];
+        if (!x) continue;
+        porOrigen[o] = (porOrigen[o] ?? 0) + Number(x.venta_cent);
+        pedidosMes += Number(x.pedidos);
+      }
+    };
+    for (const [fecha, v] of ix.venta.get(s.companyId) ?? [])
+      if (fecha >= mes && fecha <= ayer) sumarCifras(v.origenes);
+    if (t && !t.sinCorte) sumarCifras(t.hoy);
+    const totalOrigen = Object.values(porOrigen).reduce((a, b) => a + b, 0);
+    const mezclaMes: Partial<Record<Origen, number>> = {};
+    for (const [o, v] of Object.entries(porOrigen) as [Origen, number][])
+      if (totalOrigen > 0 && v > 0) mezclaMes[o] = v / totalOrigen;
+    // Checklist: hoy por fase y los últimos 7 días de operación cerrados.
+    const operacion: OperacionTarjeta | null =
+      usa && op
+        ? {
+            hoy: op.hoy
+              ? { avance: op.hoy.avance, avisos: op.hoy.avisos, secciones: op.hoy.secciones ?? [] }
+              : null,
+            semana: Array.from({ length: 7 }, (_, i) => {
+              const dia = sumarDias(diaOp, i - 7);
+              return { dia, avance: op.checklist.find((c) => c.dia === dia)?.avance ?? null };
+            }),
+            ultimoConteo: [...op.conteos].sort().at(-1) ?? null,
+            conteoAyer: op.conteos.includes(sumarDias(diaOp, -1)),
+          }
+        : null;
 
     const insignias: Insignia[] = [];
     if (ritmo !== null && ritmo < UMBRALES.metaRitmo)
@@ -381,7 +424,20 @@ export function armarPanel(e: EntradaVista): Panel {
       ritmo,
       esperadoMes: metaMes && metaAyer ? metaAyer / metaMes : null,
       serie,
-      insignias: insignias.slice(0, 3),
+      dias,
+      promedio14Cent: conVenta.length
+        ? Math.round(conVenta.reduce((a, d) => a + d.ventaCent, 0) / conVenta.length)
+        : null,
+      diasEnMeta: conMetaDia.filter((d) => d.ventaCent >= d.metaCent!).length,
+      diasConMeta: conMetaDia.length,
+      mezclaMes,
+      pedidosMes,
+      ticketMesCent: pedidosMes > 0 ? Math.round(totalOrigen / pedidosMes) : null,
+      operacion,
+      rappi7: r
+        ? { pedidos: r.pedidos, disponibilidad: r.disponibilidad, cocina: r.cocina, reclamos: r.reclamos }
+        : null,
+      insignias: insignias.slice(0, 4),
       usaPlataforma: usa,
       urgencia,
     };
@@ -463,6 +519,14 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
         ? (op?.checklist ?? []).filter((c) => enPeriodo(c.dia)).reduce((a, c) => a + c.avance, 0) / dias
         : null,
       conteos: usa ? new Set((op?.conteos ?? []).filter(enPeriodo)).size / dias : null,
+      diario: Array.from({ length: dias }, (_, i) => {
+        const fecha = sumarDias(periodo.desde, i);
+        return {
+          fecha,
+          ventaCent: ix.venta.get(s.companyId)?.get(fecha)?.venta ?? 0,
+          metaCent: ix.metaDia.get(s.companyId)?.get(fecha) ?? null,
+        };
+      }),
     };
   });
 
@@ -505,6 +569,21 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
       cumplimiento: t.metaCent ? ventaConMeta / t.metaCent : null,
       margen:
         ventaMargen > 0 ? conMargen.reduce((s, f) => s + f.margen! * f.ventaCent, 0) / ventaMargen : null,
+      // Día a día del grupo: Σ venta y Σ meta. La meta solo si todas la tienen ese día: la venta de todas contra
+      // la meta de unas cuantas no se compara.
+      diario: Array.from({ length: dias }, (_, i) => {
+        const fecha = sumarDias(periodo.desde, i);
+        let venta = 0;
+        let meta = 0;
+        let todas = filas.length > 0;
+        for (const f of filas) {
+          const d = f.diario[i];
+          venta += d.ventaCent;
+          if (d.metaCent === null) todas = false;
+          else meta += d.metaCent;
+        }
+        return { fecha, ventaCent: venta, metaCent: todas ? meta : null };
+      }),
     },
     hallazgos: armarHallazgos(e),
   };
@@ -728,7 +807,7 @@ export function armarComparativa(e: EntradaVista, periodo: Periodo): Comparativa
   const { filas } = armarRendimiento(e, periodo);
   const total = filas.length;
   const ranking = (
-    r: Omit<Ranking, 'filas' | 'conDatos' | 'total' | 'sinDatos'>,
+    r: Omit<Ranking, 'filas' | 'todas' | 'conDatos' | 'total' | 'sinDatos'>,
     valor: (f: FilaRendimiento) => number | null,
     texto: (v: number, f: FilaRendimiento) => string,
     detalle?: (f: FilaRendimiento) => string | undefined,
@@ -744,18 +823,20 @@ export function armarComparativa(e: EntradaVista, periodo: Periodo): Comparativa
           (desempate ? desempate(a.f) - desempate(b.f) : 0) ||
           a.f.nombre.localeCompare(b.f.nombre, 'es'),
       );
-    const filasR: FilaRanking[] = ordenadas.slice(0, 5).map(({ f, v }) => ({
+    const todas: FilaRanking[] = ordenadas.map(({ f, v }) => ({
       companyId: f.companyId,
       nombre: f.nombre,
       ubicacion: f.ubicacion,
       valor: v,
       texto: texto(v, f),
       detalle: detalle?.(f),
+      desempate: desempate?.(f),
     }));
     const sinDatos = filas.filter((f) => valor(f) === null).map((f) => f.nombre);
     return {
       ...r,
-      filas: filasR,
+      filas: todas.slice(0, 5),
+      todas,
       conDatos: con.length,
       total,
       sinDatos,
@@ -768,119 +849,159 @@ export function armarComparativa(e: EntradaVista, periodo: Periodo): Comparativa
   };
   const signo = (x: number) => `${x >= 0 ? '+' : '−'}${pct(Math.abs(x), 1)}`;
 
-  return {
-    periodo,
-    rankings: [
-      ranking(
-        {
-          id: 'ventas',
-          titulo: 'Top 5 en ventas',
-          criterio: 'Venta del periodo (POS + Rappi neto)',
-          fuente: 'Ventas del POS y portal de Rappi',
-          orden: 'mayor',
-        },
-        (f) => (f.ventaCent > 0 ? f.ventaCent : null),
-        (v) => pesos(v),
-        (f) => `${f.pedidos.toLocaleString('es-MX')} pedidos`,
-      ),
-      ranking(
-        {
-          id: 'tiempos',
-          titulo: 'Top 5 en tiempos',
-          criterio: 'Menor % de pedidos con cocina demorada; empata la menor espera del repartidor',
-          fuente: `Nivel de servicio Rappi (solo Rappi; mínimo ${MIN_PEDIDOS_RAPPI} pedidos)`,
-          orden: 'menor',
-          aviso: 'El POS no registra tiempos de preparación: este ranking es solo de pedidos de Rappi.',
-        },
-        (f) =>
-          f.rappi && f.rappi.cocina !== null && f.rappi.pedidos >= MIN_PEDIDOS_RAPPI ? f.rappi.cocina : null,
-        (v) => `${pct(v, 1)} demorados`,
-        (f) =>
-          f.rappi?.espera != null ? `Espera del repartidor ${f.rappi.espera.toFixed(1)} min` : undefined,
-        (f) => f.rappi?.espera ?? Number.POSITIVE_INFINITY,
-      ),
-      ranking(
-        {
-          id: 'checklist',
-          titulo: 'Top 5 en checklist',
-          criterio: 'Avance promedio del checklist por día del periodo (día sin checklist = 0)',
-          fuente: 'Checklist de la sucursal (solo las que usan la plataforma)',
-          orden: 'mayor',
-        },
-        (f) => f.checklist,
-        (v) => `${pct(v)} de avance`,
-      ),
-      ranking(
-        {
-          id: 'inventario',
-          titulo: 'Mejor inventario',
-          criterio: 'Días del periodo con conteo diario registrado',
-          fuente: 'Conteos de la sucursal (solo las que usan la plataforma)',
-          orden: 'mayor',
-        },
-        (f) => f.conteos,
-        (v) => `${pct(v)} de los días`,
-      ),
-      ranking(
-        {
-          id: 'meta',
-          titulo: 'Avance contra la meta',
-          criterio: 'Venta del periodo ÷ meta del periodo',
-          fuente: 'Metas BI diarias',
-          orden: 'mayor',
-        },
-        (f) => f.cumplimiento,
-        (v) => pct(v),
-        (f) => (f.metaCent !== null ? `Meta ${pesos(f.metaCent)}` : undefined),
-      ),
-      ranking(
-        {
-          id: 'margen',
-          titulo: 'Margen bruto',
-          criterio: 'Margen con el costeo y los precios de la sucursal',
-          fuente: 'Costeo mensual por sucursal',
-          orden: 'mayor',
-        },
-        (f) => f.margen,
-        (v) => pct(v, 1),
-      ),
-      ranking(
-        {
-          id: 'rappi',
-          titulo: 'Salud en Rappi',
-          criterio: 'Mayor tiempo abierta en Rappi; empatan menos reclamos',
-          fuente: 'Nivel de servicio Rappi (portal)',
-          orden: 'mayor',
-        },
-        (f) => f.rappi?.disponibilidad ?? null,
-        (v) => `${pct(v, 1)} abierta`,
-        (f) => (f.rappi?.reclamos != null ? `${pct(f.rappi.reclamos, 1)} reclamos` : undefined),
-        (f) => f.rappi?.reclamos ?? Number.POSITIVE_INFINITY,
-      ),
-      ranking(
-        {
-          id: 'ticket',
-          titulo: 'Ticket promedio',
-          criterio: 'Venta ÷ pedidos del periodo',
-          fuente: 'Ventas del POS y portal de Rappi',
-          orden: 'mayor',
-        },
-        (f) => f.ticketCent,
-        (v) => pesos(v),
-        (f) => (f.crecimiento !== null ? `Venta ${signo(f.crecimiento)} vs periodo anterior` : undefined),
-      ),
-      ranking(
-        {
-          id: 'crecimiento',
-          titulo: 'Crecimiento',
-          criterio: 'Venta contra el periodo anterior de la misma duración',
-          fuente: 'Ventas del POS y portal de Rappi',
-          orden: 'mayor',
-        },
-        (f) => f.crecimiento,
-        (v) => signo(v),
-        (f) => `${pesos(f.ventaCent)} vs ${pesos(f.ventaAnteriorCent)}`,
-      ),
-    ],
-  };
+  const rankings: Ranking[] = [
+    ranking(
+      {
+        id: 'ventas',
+        titulo: 'Top 5 en ventas',
+        criterio: 'Venta del periodo (POS + Rappi neto)',
+        fuente: 'Ventas del POS y portal de Rappi',
+        orden: 'mayor',
+      },
+      (f) => (f.ventaCent > 0 ? f.ventaCent : null),
+      (v) => pesos(v),
+      (f) => `${f.pedidos.toLocaleString('es-MX')} pedidos`,
+    ),
+    ranking(
+      {
+        id: 'tiempos',
+        titulo: 'Top 5 en tiempos',
+        criterio: 'Menor % de pedidos con cocina demorada; empata la menor espera del repartidor',
+        fuente: `Nivel de servicio Rappi (solo Rappi; mínimo ${MIN_PEDIDOS_RAPPI} pedidos)`,
+        orden: 'menor',
+        aviso: 'El POS no registra tiempos de preparación: este ranking es solo de pedidos de Rappi.',
+      },
+      (f) =>
+        f.rappi && f.rappi.cocina !== null && f.rappi.pedidos >= MIN_PEDIDOS_RAPPI ? f.rappi.cocina : null,
+      (v) => `${pct(v, 1)} demorados`,
+      (f) => (f.rappi?.espera != null ? `Espera del repartidor ${f.rappi.espera.toFixed(1)} min` : undefined),
+      (f) => f.rappi?.espera ?? Number.POSITIVE_INFINITY,
+    ),
+    ranking(
+      {
+        id: 'checklist',
+        titulo: 'Top 5 en checklist',
+        criterio: 'Avance promedio del checklist por día del periodo (día sin checklist = 0)',
+        fuente: 'Checklist de la sucursal (solo las que usan la plataforma)',
+        orden: 'mayor',
+      },
+      (f) => f.checklist,
+      (v) => `${pct(v)} de avance`,
+    ),
+    ranking(
+      {
+        id: 'inventario',
+        titulo: 'Mejor inventario',
+        criterio: 'Días del periodo con conteo diario registrado',
+        fuente: 'Conteos de la sucursal (solo las que usan la plataforma)',
+        orden: 'mayor',
+      },
+      (f) => f.conteos,
+      (v) => `${pct(v)} de los días`,
+    ),
+    ranking(
+      {
+        id: 'meta',
+        titulo: 'Avance contra la meta',
+        criterio: 'Venta del periodo ÷ meta del periodo',
+        fuente: 'Metas BI diarias',
+        orden: 'mayor',
+      },
+      (f) => f.cumplimiento,
+      (v) => pct(v),
+      (f) => (f.metaCent !== null ? `Meta ${pesos(f.metaCent)}` : undefined),
+    ),
+    ranking(
+      {
+        id: 'margen',
+        titulo: 'Margen bruto',
+        criterio: 'Margen con el costeo y los precios de la sucursal',
+        fuente: 'Costeo mensual por sucursal',
+        orden: 'mayor',
+      },
+      (f) => f.margen,
+      (v) => pct(v, 1),
+    ),
+    ranking(
+      {
+        id: 'rappi',
+        titulo: 'Salud en Rappi',
+        criterio: 'Mayor tiempo abierta en Rappi; empatan menos reclamos',
+        fuente: 'Nivel de servicio Rappi (portal)',
+        orden: 'mayor',
+      },
+      (f) => f.rappi?.disponibilidad ?? null,
+      (v) => `${pct(v, 1)} abierta`,
+      (f) => (f.rappi?.reclamos != null ? `${pct(f.rappi.reclamos, 1)} reclamos` : undefined),
+      (f) => f.rappi?.reclamos ?? Number.POSITIVE_INFINITY,
+    ),
+    ranking(
+      {
+        id: 'ticket',
+        titulo: 'Ticket promedio',
+        criterio: 'Venta ÷ pedidos del periodo',
+        fuente: 'Ventas del POS y portal de Rappi',
+        orden: 'mayor',
+      },
+      (f) => f.ticketCent,
+      (v) => pesos(v),
+      (f) => (f.crecimiento !== null ? `Venta ${signo(f.crecimiento)} vs periodo anterior` : undefined),
+    ),
+    ranking(
+      {
+        id: 'crecimiento',
+        titulo: 'Crecimiento',
+        criterio: 'Venta contra el periodo anterior de la misma duración',
+        fuente: 'Ventas del POS y portal de Rappi',
+        orden: 'mayor',
+      },
+      (f) => f.crecimiento,
+      (v) => signo(v),
+      (f) => `${pesos(f.ventaCent)} vs ${pesos(f.ventaAnteriorCent)}`,
+    ),
+  ];
+
+  // Puntaje general: en cada ranking con 2+ sucursales con datos, la primera vale 1 y la última 0; se promedia.
+  // Tiempos, checklist e inventario solo cuentan para quien tiene datos (no castigan a las que no usan la plataforma).
+  const acumulado = new Map<number, { suma: number; n: number; primeros: number }>();
+  for (const r of rankings) {
+    if (r.todas.length < 2) continue;
+    // Empates: el mismo valor ocupa el mismo lugar (el promedio de las posiciones que comparten).
+    const n = r.todas.length;
+    const lugar: number[] = [];
+    for (let k = 0; k < n;) {
+      let j = k;
+      // Empate = mismo valor y misma clave de desempate (como en la tarjeta del ranking).
+      while (
+        j + 1 < n &&
+        r.todas[j + 1].valor === r.todas[k].valor &&
+        r.todas[j + 1].desempate === r.todas[k].desempate
+      )
+        j++;
+      for (let m = k; m <= j; m++) lugar[m] = (k + j) / 2;
+      k = j + 1;
+    }
+    r.todas.forEach((x, k) => {
+      const a = acumulado.get(x.companyId) ?? { suma: 0, n: 0, primeros: 0 };
+      a.suma += 1 - lugar[k] / (n - 1);
+      a.n++;
+      if (lugar[k] === lugar[0]) a.primeros++;
+      acumulado.set(x.companyId, a);
+    });
+  }
+  const general = filas
+    .filter((f) => acumulado.has(f.companyId))
+    .map((f) => {
+      const a = acumulado.get(f.companyId)!;
+      return {
+        companyId: f.companyId,
+        nombre: f.nombre,
+        ubicacion: f.ubicacion,
+        puntaje: a.suma / a.n,
+        rankings: a.n,
+        primeros: a.primeros,
+      };
+    })
+    .sort((a, b) => b.puntaje - a.puntaje || a.nombre.localeCompare(b.nombre, 'es'));
+  return { periodo, rankings, filas, general };
 }

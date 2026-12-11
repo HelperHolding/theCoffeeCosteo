@@ -112,7 +112,7 @@ function sintetico(): EntradaVista {
     e.costeo.push({ company_id: id, mes, completa: false, margen: 0.66 + (k % 5) * 0.012 });
     e.menu.push({
       company_id: id,
-      productos: 158,
+
       apagados: [
         { clave: 'rosca', nombre: 'Rosca de Reyes' },
         ...(k === 8 ? [{ clave: 'croissant', nombre: 'Croissant de queso y jamón' }] : []),

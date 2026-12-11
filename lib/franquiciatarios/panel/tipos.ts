@@ -73,10 +73,54 @@ export interface TarjetaPanel extends SucursalBase {
   esperadoMes: number | null;
   /** Venta de los últimos 14 días cerrados (centavos), del más viejo al más nuevo. */
   serie: number[];
+  /** Los mismos 14 días con su meta diaria (null sin meta), para la gráfica de columnas. */
+  dias: DiaSerie[];
+  /** Promedio diario de esos 14 días (solo días con venta) y días que llegaron a su meta. */
+  promedio14Cent: number | null;
+  diasEnMeta: number;
+  diasConMeta: number;
+  /** Canales del mes (0–1). */
+  mezclaMes: Partial<Record<Origen, number>>;
+  pedidosMes: number;
+  ticketMesCent: number | null;
+  /** Checklist y conteo (null si no usa la plataforma). */
+  operacion: OperacionTarjeta | null;
+  /** Rappi, últimos 7 días cerrados (null sin tienda). */
+  rappi7: {
+    pedidos: number;
+    disponibilidad: number | null;
+    cocina: number | null;
+    reclamos: number | null;
+  } | null;
   insignias: Insignia[];
   usaPlataforma: boolean;
   /** Para ordenar: más alto = más urgente. */
   urgencia: number;
+}
+
+export interface DiaSerie {
+  fecha: string;
+  ventaCent: number;
+  metaCent: number | null;
+}
+
+export interface SeccionHoy {
+  clave: string;
+  nombre: string;
+  hechos: number;
+  total: number;
+  /** «No» vigentes y rondas atrasadas. */
+  noes: number;
+  atrasos: number;
+}
+
+export interface OperacionTarjeta {
+  /** Día de operación en curso: avance (0–1), avisos («No» + incidencias) y fases. null = aún no empieza. */
+  hoy: { avance: number; avisos: number; secciones: SeccionHoy[] } | null;
+  /** Últimos 7 días de operación cerrados, del más viejo al más nuevo (avance 0–1; null = sin checklist). */
+  semana: { dia: string; avance: number | null }[];
+  ultimoConteo: string | null;
+  conteoAyer: boolean;
 }
 
 export interface Panel {
@@ -138,6 +182,8 @@ export interface FilaRendimiento extends SucursalBase {
   checklist: number | null;
   /** Días del periodo con conteo registrado ÷ días del periodo (solo las que usan la plataforma). */
   conteos: number | null;
+  /** Cada día del periodo: venta y meta (para la tendencia y el mapa de calor). */
+  diario: DiaSerie[];
 }
 
 export interface Rendimiento {
@@ -152,6 +198,8 @@ export interface FilaRanking extends SucursalBase {
   /** Texto del valor ya formateado («$123,400», «4.2 %»). */
   texto: string;
   detalle?: string;
+  /** Clave de desempate del ranking (si tiene): dos filas solo empatan si coinciden valor y desempate. */
+  desempate?: number;
 }
 
 export interface Ranking {
@@ -162,6 +210,8 @@ export interface Ranking {
   /** «mayor» = gana el valor más alto. */
   orden: 'mayor' | 'menor';
   filas: FilaRanking[];
+  /** Todas las que tienen datos, en orden (la matriz de la comparativa usa el lugar de cada una). */
+  todas: FilaRanking[];
   conDatos: number;
   total: number;
   /** Las que no entran por no tener datos (nombres), para decirlo una vez. */
@@ -172,4 +222,8 @@ export interface Ranking {
 export interface Comparativa {
   periodo: Periodo;
   rankings: Ranking[];
+  /** Filas del periodo (para la gráfica de venta contra crecimiento). */
+  filas: FilaRendimiento[];
+  /** Puntaje general: promedio del percentil en cada ranking donde tiene datos (0–1, 1 = la mejor). */
+  general: (SucursalBase & { puntaje: number; rankings: number; primeros: number })[];
 }

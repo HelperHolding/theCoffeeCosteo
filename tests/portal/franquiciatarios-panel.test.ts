@@ -93,16 +93,15 @@ function entrada(): EntradaVista {
     conRappi: [514, 384],
     // «Rosca» apagada en las 3 = de marca; Ventura además apaga 4 propios.
     menu: [
-      { company_id: 514, productos: 80, apagados: [{ clave: 'rosca', nombre: 'Rosca de Reyes' }] },
+      { company_id: 514, apagados: [{ clave: 'rosca', nombre: 'Rosca de Reyes' }] },
       {
         company_id: 384,
-        productos: 80,
         apagados: ['rosca', 'a', 'b', 'c', 'd'].map((clave) => ({
           clave,
           nombre: clave === 'rosca' ? 'Rosca de Reyes' : clave,
         })),
       },
-      { company_id: 459, productos: 80, apagados: [{ clave: 'rosca', nombre: 'Rosca de Reyes' }] },
+      { company_id: 459, apagados: [{ clave: 'rosca', nombre: 'Rosca de Reyes' }] },
     ],
     operacion: [
       {
@@ -177,11 +176,12 @@ describe('panel de inicio', () => {
     expect(p.metaMesCent).toBe(27_900_000 + 24_800_000);
   });
 
-  it('insignias: meta en riesgo y Rappi primero; «sin plataforma» neutra; máximo 3; las urgentes arriba', () => {
+  it('insignias: meta en riesgo y Rappi primero; «sin plataforma» neutra; máximo 4; las urgentes arriba', () => {
     expect(t(384).insignias.map((i) => i.texto)).toEqual([
       'Meta en riesgo · 63 %',
       'Rappi disponible 80 %',
       '4 productos apagados en Rappi',
+      'Reclamos Rappi 10.0 %',
     ]);
     expect(t(514).insignias.map((i) => i.tono)).toEqual(['warn']);
     expect(t(514).insignias[0].texto).toBe('2 avisos del checklist');
@@ -346,5 +346,70 @@ describe('correcciones de la revisión', () => {
     );
     const f = armarRendimiento(e, periodoDe('7d', HOY)).filas.find((x) => x.companyId === 514)!;
     expect(f.rappi!.espera).toBe(4);
+  });
+});
+
+describe('datos de la tarjeta y de las gráficas', () => {
+  const e = entrada();
+  const p = armarPanel(e);
+  const t = (id: number) => p.tarjetas.find((x) => x.companyId === id)!;
+  it('14 días con meta, promedio, días en meta, canales y ticket del mes', () => {
+    expect(t(514).dias).toHaveLength(14);
+    expect(t(514).dias[13]).toEqual({ fecha: '2026-12-10', ventaCent: 1_000_000, metaCent: 900_000 });
+    expect(t(514).promedio14Cent).toBe(1_000_000);
+    expect(t(514)).toMatchObject({ diasEnMeta: 14, diasConMeta: 14 });
+    expect(t(384)).toMatchObject({ diasEnMeta: 0, diasConMeta: 14 });
+    expect(t(459).diasConMeta).toBe(0);
+    expect(t(514).mezclaMes.rappi).toBeCloseTo((10 * 200_000) / (10 * 1_000_000 + 400_000));
+    expect(t(514).pedidosMes).toBe(10 * 52 + 10);
+  });
+  it('checklist: semana de operación (sin checklist = null), conteo de ayer; sin plataforma = null', () => {
+    const op = t(514).operacion!;
+    expect(op.semana.map((d) => d.avance)).toEqual([1, 1, 1, 1, 1, 1, 0.5]);
+    expect(op.hoy).toMatchObject({ avance: 0.4, avisos: 2 });
+    expect(op.conteoAyer).toBe(false);
+    expect(op.ultimoConteo).toBe('2026-12-09');
+    expect(t(384).operacion).toBeNull();
+    expect(t(514).rappi7).toMatchObject({ pedidos: 70 });
+  });
+  it('rendimiento diario y comparativa: todas en orden y puntaje general', () => {
+    const r = armarRendimiento(e, periodoDe('mes', HOY));
+    expect(r.filas[0].diario).toHaveLength(10);
+    // Gran Plaza (459) no tiene meta: la del grupo no se compara contra una meta parcial.
+    expect(r.total.diario[0]).toEqual({ fecha: '2026-12-01', ventaCent: 2_200_000, metaCent: null });
+    const conMeta = armarRendimiento(
+      { ...e, sucursales: e.sucursales.filter((x) => x.companyId !== 459) },
+      periodoDe('mes', HOY),
+    );
+    expect(conMeta.total.diario[0].metaCent).toBe(1_700_000);
+    const c = armarComparativa(e, periodoDe('mes', HOY));
+    expect(c.rankings.find((x) => x.id === 'ventas')!.todas.map((x) => x.companyId)).toEqual([514, 459, 384]);
+    expect(c.general[0].companyId).toBe(514);
+    expect(c.general.every((g) => g.puntaje >= 0 && g.puntaje <= 1)).toBe(true);
+  });
+});
+
+describe('revisión: empates y menú de la marca', () => {
+  it('empate en un ranking: mismo puntaje y las dos cuentan como primer lugar', () => {
+    const e = entrada();
+    // Mismo margen para 514 y 384.
+    const c = armarComparativa(
+      { ...e, costeo: e.costeo.map((x) => ({ ...x, margen: 0.6 })) },
+      periodoDe('mes', HOY),
+    );
+    const margen = c.rankings.find((r) => r.id === 'margen')!;
+    expect(margen.todas.map((x) => x.valor)).toEqual([0.6, 0.6]);
+    const g = (id: number) => c.general.find((x) => x.companyId === id)!;
+    expect(g(514).primeros).toBeGreaterThanOrEqual(1);
+    expect(g(384).primeros).toBeGreaterThanOrEqual(1);
+  });
+  it('sucursal con menú leído y sin apagados cuenta en el denominador de «marca»', () => {
+    const e = entrada();
+    // 4 menús leídos, «rosca» apagada solo en 3: 3 < ceil(4 × 0.8) = 4, ya no es de marca.
+    const h = armarHallazgos({ ...e, menu: [...e.menu, { company_id: 515, apagados: [] }] });
+    expect(h.some((x) => x.id === 'apagados-marca')).toBe(false);
+    // Tiendas sin menú leído no cuentan: 5 con Rappi, 3 menús leídos y «rosca» en los 3 = de marca.
+    const h2 = armarHallazgos({ ...e, conRappi: [514, 384, 459, 515, 516] });
+    expect(h2.some((x) => x.id === 'apagados-marca')).toBe(true);
   });
 });
