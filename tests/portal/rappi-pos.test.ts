@@ -1135,3 +1135,21 @@ describe('últimos pendientes de Rappi (Carlos, 2026-12-11)', () => {
     expect(PRODUCTOS_RAPPI['croissant con crema de matcha']).toBe('CROMATAPP');
   });
 });
+
+describe('pendientes chicos de Rappi (2026-12-11)', () => {
+  it('agua con gas en Black Ginger y Espresso Tonic; en otras bebidas queda a la vista', () => {
+    expect(opcionPos('Agua', 'Con Agua con Gas', '3BG')).toBe('With Sparkling Water (Fresh Soda)');
+    expect(opcionPos('Agua', 'Con Agua con Gas', 'ESPTONAPP')).toBe('With Sparkling Water (Fresh Soda)');
+    expect(opcionPos('Agua', 'Con Agua con Gas', '2AM')).toBe('Agua: Con Agua con Gas');
+  });
+
+  it('color del Tumbler con los ml de cada uno', () => {
+    expect(opcionPos('Elige el Color de Tu Tumbler', 'Tumbler Negro', '3TBB')).toBe('Black Tumbler (360ml)');
+    expect(opcionPos('Elige el Color de Tu Tumbler', 'Tumbler Blanco', '4TBS')).toBe('White Tumbler (240ml)');
+  });
+
+  it('almendra y coco en los Gelato Frappé', () => {
+    expect(opcionPos('Leche para tú Gelato Frappé', 'Almendra', 'SHCO')).toBe('Almond Milk');
+    expect(opcionPos('Leche', 'Leche de coco', 'SHMA')).toBe('Coconut Milk');
+  });
+});

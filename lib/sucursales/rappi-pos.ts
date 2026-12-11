@@ -414,6 +414,11 @@ const LECHES_GELATO: Readonly<Record<string, string>> = {
   'sin lactosa': 'Lactose free (Gelato)',
   avena: 'Oatmilk (Gelato)',
   'leche de avena': 'Oatmilk (Gelato)',
+  // El POS no tiene almendra ni coco «(Gelato)»: se usan los nombres normales (regla de la receta, 2026-12-11).
+  almendra: 'Almond Milk',
+  'leche de almendras': 'Almond Milk',
+  coco: 'Coconut Milk',
+  'leche de coco': 'Coconut Milk',
 };
 const leche = (d: string, codigo: string) => (GELATO.has(codigo) ? LECHES_GELATO[d] : undefined) ?? LECHES[d];
 const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string | null | undefined>> = {
@@ -425,6 +430,12 @@ const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string 
   'añade leche': (d, codigo) =>
     d === 'sin leche' && SIN_LECHE_EN_RECETA.has(codigo) ? null : leche(d, codigo),
   'leche para tú gelato frappé': (d) => LECHES_GELATO[d],
+  // Color del Tumbler: el POS lo nombra con los ml de cada uno; el color no cambia el costo (2026-12-11).
+  'elige el color de tu tumbler': (d, codigo) => {
+    const ml = ({ '4TBS': '240ml', '3TBB': '360ml' } as Record<string, string>)[codigo];
+    const color = ({ 'tumbler negro': 'Black', 'tumbler blanco': 'White' } as Record<string, string>)[d];
+    return ml && color ? `${color} Tumbler (${ml})` : undefined;
+  },
   café: cafe,
   cafe,
   'añade café': cafe,
@@ -478,7 +489,13 @@ const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string 
           'con agua con gas': 'With Sparkling Water (Fresh Soda)',
           'con tónica tradicional': 'With Tonic (Fresh Soda)',
         }[d]
-      : { 'con tónica tradicional': 'Traditional Tonic' }[d],
+      : {
+          'con tónica tradicional': 'Traditional Tonic',
+          // Black Ginger y Espresso Tonic: el agua con gas cambia la tónica por Topo Chico (2026-12-11)
+          ...(codigo === '3BG' || codigo === 'ESPTONAPP'
+            ? { 'con agua con gas': 'With Sparkling Water (Fresh Soda)' }
+            : {}),
+        }[d],
   // Grano del café filtrado (V60): el nombre del POS de cada bebida (Hot Drip cambia el grano; los Cold Drip son neutros).
   'elige tu café filtrado': (d, codigo) => {
     const grano = ({ black: 'Black', white: 'White', kraft: 'Kraft' } as Record<string, string>)[d];
