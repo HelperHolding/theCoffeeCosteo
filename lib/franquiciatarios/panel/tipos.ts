@@ -198,6 +198,8 @@ export interface FilaRanking extends SucursalBase {
   /** Texto del valor ya formateado («$123,400», «4.2 %»). */
   texto: string;
   detalle?: string;
+  /** Clave de desempate del ranking (si tiene): dos filas solo empatan si coinciden valor y desempate. */
+  desempate?: number;
 }
 
 export interface Ranking {

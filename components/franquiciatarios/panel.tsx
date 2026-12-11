@@ -1542,6 +1542,8 @@ function Dispersion({ filas }: { filas: FilaRendimiento[] }) {
                   <span
                     className={cn(
                       'pointer-events-none absolute top-1/2 -translate-y-1/2 text-[10px] font-semibold whitespace-nowrap text-ink group-hover:underline',
+                      // Ancho tope: el nombre no se sale del recuadro aunque el punto quede a media gráfica.
+                      'max-w-24 truncate',
                       derecha ? 'right-full mr-0.5' : 'left-full ml-0.5',
                     )}
                   >
@@ -1598,11 +1600,15 @@ function TarjetaRanking({ r }: { r: Ranking }) {
   const valores = r.todas.map((f) => f.valor);
   const max = Math.max(...valores, 0);
   const min = Math.min(...valores, 0);
+  // Una sola fila o todas iguales: barras completas (no hay nada que distinga).
+  const iguales = max - min === 0 || new Set(valores).size === 1;
   const rango = max - min || 1;
   // Escala con el 0 (o el mínimo, si hay negativos, como en crecimiento) a la izquierda: un valor más bajo nunca
   // tiene la barra más larga. En «menor» gana el valor más bajo: la barra más larga es la del primero.
   const ancho = (v: number) =>
-    Math.max(4, (r.orden === 'menor' ? 1 - (v - min) / (rango * 1.15) : (v - min) / rango) * 100);
+    iguales
+      ? 100
+      : Math.max(4, (r.orden === 'menor' ? 1 - (v - min) / (rango * 1.15) : (v - min) / rango) * 100);
   const fila = (f: Ranking['todas'][number], i: number) => (
     <li key={f.companyId}>
       <Link

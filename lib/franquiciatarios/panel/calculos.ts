@@ -830,6 +830,7 @@ export function armarComparativa(e: EntradaVista, periodo: Periodo): Comparativa
       valor: v,
       texto: texto(v, f),
       detalle: detalle?.(f),
+      desempate: desempate?.(f),
     }));
     const sinDatos = filas.filter((f) => valor(f) === null).map((f) => f.nombre);
     return {
@@ -970,7 +971,13 @@ export function armarComparativa(e: EntradaVista, periodo: Periodo): Comparativa
     const lugar: number[] = [];
     for (let k = 0; k < n;) {
       let j = k;
-      while (j + 1 < n && r.todas[j + 1].valor === r.todas[k].valor) j++;
+      // Empate = mismo valor y misma clave de desempate (como en la tarjeta del ranking).
+      while (
+        j + 1 < n &&
+        r.todas[j + 1].valor === r.todas[k].valor &&
+        r.todas[j + 1].desempate === r.todas[k].desempate
+      )
+        j++;
       for (let m = k; m <= j; m++) lugar[m] = (k + j) / 2;
       k = j + 1;
     }

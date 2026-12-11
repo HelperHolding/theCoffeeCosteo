@@ -106,7 +106,9 @@ export function ColumnasDia({
             {dias.map((d, i) => {
               const h = (d.ventaCent / tope) * 100;
               // El mejor día solo lleva cifra si no queda pegado al último (se encimarían).
-              const etiqueta = (i === ultimo || (i === mejor && ultimo - mejor > 2)) && d.ventaCent > 0;
+              const etiqueta =
+                (i === ultimo || (i === mejor && (ultimo - mejor > 2 || dias[ultimo].ventaCent <= 0))) &&
+                d.ventaCent > 0;
               return (
                 <li
                   key={d.fecha}

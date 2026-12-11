@@ -408,5 +408,8 @@ describe('revisión: empates y menú de la marca', () => {
     // 4 menús leídos, «rosca» apagada solo en 3: 3 < ceil(4 × 0.8) = 4, ya no es de marca.
     const h = armarHallazgos({ ...e, menu: [...e.menu, { company_id: 515, apagados: [] }] });
     expect(h.some((x) => x.id === 'apagados-marca')).toBe(false);
+    // Tiendas sin menú leído no cuentan: 5 con Rappi, 3 menús leídos y «rosca» en los 3 = de marca.
+    const h2 = armarHallazgos({ ...e, conRappi: [514, 384, 459, 515, 516] });
+    expect(h2.some((x) => x.id === 'apagados-marca')).toBe(true);
   });
 });
