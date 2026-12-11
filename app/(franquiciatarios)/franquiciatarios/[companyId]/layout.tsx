@@ -1,4 +1,5 @@
 import { contextoSucursal } from '@/lib/franquiciatarios/pagina';
+import { sucursalesDelFranquiciatario } from '@/lib/franquiciatarios/panel/acceso';
 import { MarcoFranq } from '@/components/franquiciatarios/marco-franq';
 import { VerComo } from '@/components/franquiciatarios/ver-como';
 
@@ -20,6 +21,7 @@ export default async function SucursalLayout({
         nombre: c.cfg.nombre,
         gestor: c.gestor,
         varias: c.sucursales.size > 1,
+        panel: sucursalesDelFranquiciatario(c.sucursales) !== null,
       }}
     >
       {c.admin && <VerComo rol={c.verComo} />}

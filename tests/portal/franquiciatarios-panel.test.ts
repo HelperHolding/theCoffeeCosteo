@@ -10,6 +10,7 @@ import {
   type RappiDia,
 } from '@/lib/franquiciatarios/panel/calculos';
 import { sucursalesDelFranquiciatario } from '@/lib/franquiciatarios/panel/acceso';
+import { gruposFranquicia } from '@/components/portal/navegacion';
 import type { SucursalTablero } from '@/lib/sucursales/resumen';
 import { sumarDias } from '@/lib/sucursales/tiempo';
 
@@ -302,5 +303,22 @@ describe('acceso a la vista del franquiciatario', () => {
         ]),
       ),
     ).toBeNull();
+  });
+});
+
+describe('menú «Mis sucursales»', () => {
+  const titulos = (g: ReturnType<typeof gruposFranquicia>) => g.map((x) => x.titulo);
+  const base = { companyId: 514, nombre: 'Essentia', gestor: true, varias: true };
+  it('franquiciatario: Panel, Rendimiento y Comparativa; gerente con varias: la lista de siempre', () => {
+    expect(titulos(gruposFranquicia({ panel: true }))).toEqual(['Mis sucursales']);
+    const f = gruposFranquicia({ ...base, panel: true });
+    expect(titulos(f)).toEqual(['Essentia', 'Gerencia', 'Mis sucursales']);
+    expect(f.at(-1)!.enlaces.map((e) => e.href)).toEqual([
+      '/franquiciatarios',
+      '/franquiciatarios/mis-sucursales',
+      '/franquiciatarios/comparativa',
+    ]);
+    expect(titulos(gruposFranquicia(base))).toEqual(['Essentia', 'Gerencia', 'Sucursales']);
+    expect(titulos(gruposFranquicia({ ...base, gestor: false, varias: false }))).toEqual(['Essentia']);
   });
 });

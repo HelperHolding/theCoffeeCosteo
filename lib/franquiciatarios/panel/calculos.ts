@@ -367,6 +367,7 @@ export function armarPanel(e: EntradaVista): Panel {
       metaMesCent: metaMes,
       avanceMes: metaMes ? ventaMes / metaMes : null,
       ritmo,
+      esperadoMes: metaMes && metaAyer ? metaAyer / metaMes : null,
       serie,
       insignias: insignias.slice(0, 3),
       usaPlataforma: usa,
@@ -385,6 +386,7 @@ export function armarPanel(e: EntradaVista): Panel {
     metaMesCent: conMeta ? metaTotal : null,
     avanceMes: conMeta && metaTotal > 0 ? mesTotal / metaTotal : null,
     ritmo: div(ritmoVenta, ritmoMeta),
+    esperadoMes: conMeta && metaTotal > 0 && ritmoMeta > 0 ? ritmoMeta / metaTotal : null,
     alertas: tarjetas.reduce((s, t) => s + (t.urgencia > 0 ? 1 : 0), 0),
     sinPlataforma: tarjetas.filter((t) => !t.usaPlataforma).length,
     tarjetas,
@@ -515,7 +517,7 @@ export function armarHallazgos(e: EntradaVista): Hallazgo[] {
   const lista: Hallazgo[] = [];
   const agregar = (
     h: Omit<Hallazgo, 'sucursales'>,
-    filtro: (s: SucursalBase) => { dato: string; seccion?: string } | null,
+    filtro: (s: SucursalBase) => { dato?: string; seccion?: string } | null,
   ) => {
     const sucursales = e.sucursales.flatMap((s) => {
       const r = filtro(s);
@@ -694,10 +696,7 @@ export function armarHallazgos(e: EntradaVista): Hallazgo[] {
       detalle: `Sin checklist ni conteos en los últimos ${UMBRALES.diasPlataforma} días: su operación no se puede medir.`,
       fuente: 'Checklist y conteos',
     },
-    (s) =>
-      usaPlataforma(ix.oper.get(s.companyId)?.ultimoRegistro ?? null, e.hoy)
-        ? null
-        : { dato: 'sin registros' },
+    (s) => (usaPlataforma(ix.oper.get(s.companyId)?.ultimoRegistro ?? null, e.hoy) ? null : {}),
   );
   const orden = { alta: 0, media: 1, info: 2 };
   return lista.sort(

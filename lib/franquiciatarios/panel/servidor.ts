@@ -7,7 +7,7 @@ import type { CosteoResumen } from '../../sucursales/costeo';
 import { armarDia, diaOperacion, plantillaVigente } from '../dia';
 import type { Db } from '../servidor';
 import { leerDesde, periodoDe, type EntradaVista, type OperacionSucursal, type RappiDia } from './calculos';
-import { UMBRALES, type Periodo, type SucursalBase } from './tipos';
+import { UMBRALES, type ClavePeriodo, type SucursalBase } from './tipos';
 
 /**
  * Lecturas de la vista del franquiciatario. Las sucursales salen SOLO de la sesión (contextoFranquiciatario en ../pagina): con ellas
@@ -178,13 +178,14 @@ export async function leerEntradaVista(
   db: Db,
   sucursales: SucursalBase[],
   cfgs: ConfigSucursal[],
-  periodo?: Periodo,
+  /** Periodo que se va a mostrar (para leer desde su periodo anterior); sin él, el mes en curso. */
+  clave: ClavePeriodo = 'mes',
 ): Promise<EntradaVista> {
   const servicio = clienteServicio();
   if (!servicio) throw new Error('Falta la llave de servicio para leer las ventas.');
   const ids = sucursales.map((s) => s.companyId);
   const hoy = enZona(new Date(), cfgs[0].zona).fecha;
-  const desde = leerDesde(hoy, periodo ?? periodoDe('mes', hoy));
+  const desde = leerDesde(hoy, periodoDe(clave, hoy));
   const mesDesde = `${sumarDias(`${desde.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
 
   const tiendasP = servicio

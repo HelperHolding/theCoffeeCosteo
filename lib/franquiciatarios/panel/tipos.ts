@@ -69,6 +69,8 @@ export interface TarjetaPanel extends SucursalBase {
   avanceMes: number | null;
   /** Venta a ayer ÷ meta acumulada a ayer (null el día 1 o sin meta). */
   ritmo: number | null;
+  /** Meta acumulada a ayer ÷ meta del mes: dónde debería ir la barra del mes. */
+  esperadoMes: number | null;
   /** Venta de los últimos 14 días cerrados (centavos), del más viejo al más nuevo. */
   serie: number[];
   insignias: Insignia[];
@@ -88,6 +90,7 @@ export interface Panel {
   metaMesCent: number | null;
   avanceMes: number | null;
   ritmo: number | null;
+  esperadoMes: number | null;
   alertas: number;
   sinPlataforma: number;
   tarjetas: TarjetaPanel[];
