@@ -120,7 +120,7 @@ El BI **nunca frena** el corte del Tablero México: un día que no se guarda en 
 - Mostrador + app **exacto en 2025** (4 tiendas, 14 días): venta y tickets idénticos a Zoho.
 - En 2026, tickets ±4 por tienda en 84 días y venta arriba de 0.3 % a 2.8 % por la comisión de la app; corregido con la
   migración 42 (el BI muestra el neto).
-- Rappi queda pendiente de F3.
+- Rappi: F3 en curso (docs/bi/06-RAPPI-ZOHO.md); Ventura ya cargada el 2026-12-10.
 
 ### Zoho cambió de criterio el 2026-03-01
 

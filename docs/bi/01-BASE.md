@@ -196,7 +196,7 @@ desechable Eat Here» de Zoho no se puede replicar. Es una pregunta abierta para
    - script de historial;
    - piloto con 6 tiendas, comparado contra Zoho;
    - pasar `p_rappi_portal` en cada guardado `pos` de las tiendas con portal.
-2. **F3 · Rappi de Zoho:** importar su historial (`zoho_rappi`).
+2. **F3 · Rappi de Zoho:** importar su historial (`zoho_rappi`). En curso: docs/bi/06-RAPPI-ZOHO.md.
 3. **F4 · Tablero:** la pantalla con los 17 filtros.
 4. **F5 · Metas y punto de equilibrio:** captura en `bi_metas` y `bi_punto_equilibrio`.
 

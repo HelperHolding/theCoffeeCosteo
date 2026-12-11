@@ -153,7 +153,7 @@ La revisión de Zoho mostró que la mayoría de los errores vienen de cómo est�
 | F1 · Base (`bi_lineas`, catálogos, funciones) | Hecha (migraciones 40–43) |
 | F2 · Carga desde la API del POS | Hecha. Piloto exacto contra Zoho en 2025; en 2026 cuadra con el neto (migración 42). **Por confirmar:** que la historia completa desde 2024 esté cargada |
 | F4 · Tablero con los 17 filtros y bloques 1, 3, 6, 7 y 8 | En producción (PR #102–#105) |
-| **F3 · Rappi de las tiendas sin portal** | Pendiente |
+| **F3 · Rappi de las tiendas sin portal** | En curso: piloto de Ventura cargado y cuadrado el 2026-12-10; plan por lotes en docs/bi/06-RAPPI-ZOHO.md |
 | **F4.1 · Margen del ranking con Costeo** | Pendiente |
 | **F5 · Metas y punto de equilibrio** | Pendiente |
 
