@@ -60,7 +60,9 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   ],
   // Coffee bag 250g + Tumbler 240ml: la receta trae la bolsa White (Carlos, 2026-12-10)
   '95c66c8f-c54a-4387-aa43-b3feb46c8e4b': [
+    'Black Tumbler (240ml)', // color; un solo insumo TUMBLER (240ML), mismo costo (Carlos, 2026-12-11)
     'Coffee bag 250g - White', // bolsa White, la de la receta
+    'White Tumbler (240ml)', // color; un solo insumo TUMBLER (240ML), mismo costo (Carlos, 2026-12-11)
   ],
   // Coffee Frap
   'ad75d625-2fef-4ce3-8a3f-1e3c049ebbcf': [
@@ -620,9 +622,13 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
     'Lactose free': DESLACTOSADA_POR_ENTERA,
     Oatmilk: AVENA_POR_ENTERA,
   },
-  // Iced Latte + Cookie Tradicional
+  // Iced Latte + Cookie Tradicional: leche entera directa en Chica y Grande desde que tiene tamaños (Carlos, 2026-12-11)
   '480a3080-d543-4540-adfc-d4e64ba06248': {
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
   },
   // Iced Latte + Ham & Cheese Sandwich
   'e95e45e9-b5fc-4d10-ab5c-170e13cedf15': {
@@ -869,9 +875,13 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
     'Lactose free': DESLACTOSADA_POR_ENTERA,
     Oatmilk: AVENA_POR_ENTERA,
   },
-  // True White + Pain Au Chocolat
+  // True White + Pain Au Chocolat: leche entera directa en Chica y Grande desde que tiene tamaños (Carlos, 2026-12-11)
   '370a151c-2cc8-4d54-bea6-0b81310637e7': {
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
+    'Almond Milk': ALMENDRA_POR_ENTERA,
+    'Coconut Milk': COCO_POR_ENTERA,
+    'Lactose free': DESLACTOSADA_POR_ENTERA,
+    Oatmilk: AVENA_POR_ENTERA,
   },
   // True White + Pan de Muerto
   'e500b148-2921-4139-bdf0-184dcb567900': {

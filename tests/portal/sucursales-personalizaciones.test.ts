@@ -758,3 +758,29 @@ describe('decisiones de Carlos (2026-12-10): Sora caliente, chispas, Coffee bag,
         );
   });
 });
+
+describe('pendientes de la medición de #288 (Carlos, 2026-12-11)', () => {
+  it('combos con Chica y Grande: las leches cambian la entera directa de cada tamaño', () => {
+    for (const [r, ml] of [
+      ['370a151c-2cc8-4d54-bea6-0b81310637e7', 250],
+      ['480a3080-d543-4540-adfc-d4e64ba06248', 290],
+    ] as const)
+      for (const [n, leche] of [
+        ['Lactose free', 'LECHE DESLACTOSADAS'],
+        ['Oatmilk', 'LECHE AVENA'],
+        ['Almond Milk', 'LECHE ALMENDRA'],
+        ['Coconut Milk', 'LECHE COCO'],
+      ] as const)
+        expect(cambiosPersonalizaciones(r, [n], [{ insumo: 'LECHE ENTERA', cantidad: ml }]), `${r} ${n}`).toEqual(
+          new Map([
+            ['LECHE ENTERA', -ml],
+            [leche, ml],
+          ]),
+        );
+  });
+
+  it('Coffee bag + Tumbler: el color del termo no cambia el costo', () => {
+    for (const n of ['Black Tumbler (240ml)', 'White Tumbler (240ml)'])
+      expect(personalizacionNeutra('95c66c8f-c54a-4387-aa43-b3feb46c8e4b', n), n).toBe(true);
+  });
+});
