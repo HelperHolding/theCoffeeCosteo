@@ -7,6 +7,7 @@ import {
   mismaHoraQueRappi,
   opcionPos,
   pedidoRappiAPos,
+  PRODUCTOS_RAPPI,
 } from '@/lib/sucursales/rappi-pos';
 import type { PedidoRappi, ProductoRappi } from '@/lib/sucursales/rappi-portal';
 import { conRappi, type LecturaNormal } from '@/lib/sucursales/datos';
@@ -1119,5 +1120,18 @@ describe('Pumpkin Latte de Rappi (grande, con creamer)', () => {
       ['Elige el tamaño', 'Grande 590 ml'],
     ]);
     expect(r.parcial.motivos.personalizacion).toBe(1);
+  });
+});
+
+describe('últimos pendientes de Rappi (Carlos, 2026-12-11)', () => {
+  it('Jengibre Más / Menos / Sin del Black Ginger usan la regla del POS', () => {
+    expect(opcionPos('Jengibre', 'Más', '3BG')).toBe('More Gengibre (Black Ginger)');
+    expect(opcionPos('Jengibre', 'Menos', '3BG')).toBe('Less Gengibre (Black Ginger)');
+    expect(opcionPos('Jengibre', 'Sin', '3BG')).toBe('No ginger');
+    expect(opcionPos('Jengibre', 'Promedio', '3BG')).toBe('Average Gengibre (Black Ginger)');
+  });
+
+  it('Croissant con crema de matcha es el CROMATAPP del POS', () => {
+    expect(PRODUCTOS_RAPPI['croissant con crema de matcha']).toBe('CROMATAPP');
   });
 });

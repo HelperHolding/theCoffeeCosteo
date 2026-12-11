@@ -33,6 +33,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Traditional Tonic', // tónica de la receta
+    'With tonic Zero Sugar', // se costea con la tónica normal de la receta (Carlos, 2026-12-11)
   ],
   // Black edition 250g
   'd22e139c-c4d7-49b7-b8e6-9b13b40a3519': [
@@ -115,6 +116,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Single Shot (18ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
     'Traditional Tonic', // tónica de la receta (Carlo, 2026-10-30)
+    'With tonic Zero Sugar', // se costea con la tónica normal de la receta (Carlos, 2026-12-11)
   ],
   // Flat Caramel
   'f33b95a8-a338-4009-8c03-42edfd81bb6a': [
@@ -241,6 +243,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   // Isopure Iced Matcha
   'be97f8cd-e66b-4dca-a38a-c971bdecd3d3': [
     'Milk', // leche entera, la de la receta
+    'Without Honey', // la receta no lleva miel
   ],
   // Kraft edition 250g
   '8359cad0-fe26-402b-9389-70775647164c': [
@@ -977,6 +980,9 @@ const RECETAS_CON_MIEL = [
   'e95e45e9-b5fc-4d10-ab5c-170e13cedf15', // Iced Latte + Ham & Cheese Sandwich (MISICEDAPP)
   '480a3080-d543-4540-adfc-d4e64ba06248', // Iced Latte + Cookie Tradicional
   'fd4c5628-6681-47dd-ab01-2d0de8ae6d28', // True White + Croissant filled with cheese and ham (TRWCROAPP)
+  // Isopure: Less / Average / More Honey agregan la miel; sin miel no se consume (Carlos, 2026-12-11)
+  '1a316b88-1212-4403-9dfd-4de2652653ab', // Isopure Iced Latte
+  'be97f8cd-e66b-4dca-a38a-c971bdecd3d3', // Isopure Iced Matcha
 ];
 /**
  * Jarabes con Más/Menos sin ml en el nombre (los de vainilla ya traen los ml): Menos y Más = receta ∓ 5 ml. Calientes
@@ -1073,11 +1079,14 @@ const TONICA = 'SCHWEPPES AGUA TÓNICA 296 ML';
 const ESSENTIA_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
   // Fresh Soda: agua con gas Topo Chico en la receta; «With Tonic» la cambia por tónica Schweppes, mismos ml (Canva:
   // «se puede personalizar con agua de filtro o tónica, la misma cantidad»; Carlos, 2026-12-10).
+  // «With tonic Zero Sugar» se costea con la tónica normal (Carlos, 2026-12-11).
   'e5b9dc6b-e750-4a91-8120-065cd719582c': {
     'With Tonic (Fresh Soda)': { cambia: { de: TOPO_CHICO, a: TONICA } },
+    'With tonic Zero Sugar': { cambia: { de: TOPO_CHICO, a: TONICA } },
   },
   '6465a09a-6612-4542-8298-67108c507e12': {
     'With Tonic (Fresh Soda)': { cambia: { de: TOPO_CHICO, a: TONICA } },
+    'With tonic Zero Sugar': { cambia: { de: TOPO_CHICO, a: TONICA } },
   },
   // Black Ginger y Espresso Tonic: tónica en la receta; «With Sparkling Water» la cambia por Topo Chico, mismos ml.
   'af7eeb7f-d1e2-4ea8-a8ab-d3c0f96b2e95': {

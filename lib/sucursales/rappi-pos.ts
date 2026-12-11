@@ -43,6 +43,8 @@ export const PRODUCTOS_RAPPI: Readonly<Record<string, string>> = {
   'croissant relleno de queso y jamón': 'CROSTUAPP',
   'croissant serrano & gouda': 'CROGOUAPP',
   'croissant traditional': '2FOOD2',
+  // Mismo producto del POS: «Croissant with matcha cream» (CROMATAPP), con receta en Costeo (Carlos, 2026-12-11)
+  'croissant con crema de matcha': 'CROMATAPP',
   'flat caramel': '1FC',
   'gelato frappé coffee': 'SHCO',
   'hazelnut cream croissant': 'HALCRCAPP',
@@ -439,7 +441,16 @@ const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string 
   // «Medio» del menú anterior; «Promedio» de diciembre solo en las bebidas de la tabla.
   caramelo: (d, codigo) => CARAMELO[codigo]?.[d] ?? (d === 'medio' ? 'Average Caramelo (hot)' : undefined),
   'coco vainilla': (d, codigo) => COCO_VAINILLA[codigo]?.[d],
-  jengibre: (d) => ({ médio: 'Average Gengibre (Black Ginger)' })[d],
+  // Más / Menos: la misma regla del POS (Canva, jarabes fríos 10 / 15 / 20 ml); Sin = sin jarabe (Carlos, 2026-12-11).
+  jengibre: (d) =>
+    ({
+      médio: 'Average Gengibre (Black Ginger)',
+      medio: 'Average Gengibre (Black Ginger)',
+      más: 'More Gengibre (Black Ginger)',
+      mas: 'More Gengibre (Black Ginger)',
+      menos: 'Less Gengibre (Black Ginger)',
+      sin: 'No ginger',
+    })[medio(d)],
   menta: (d) => ({ medio: 'Average Mint', menos: 'Less Mint', mas: 'More Mint' })[d],
   chispitas: (d) =>
     ({
