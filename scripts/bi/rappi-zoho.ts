@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { createClient } from '@supabase/supabase-js';
 import { leerEnvLocal } from '../zoho/cliente';
-import { leerFilasRappiZoho, lineasRappiZoho } from '../../lib/bi/rappi-zoho';
+import { aHorasTienda, leerFilasRappiZoho, lineasRappiZoho, ZONA_ZOHO } from '../../lib/bi/rappi-zoho';
+import { configDe } from '../../lib/sucursales/config';
 import { diasEntre, sumarDias } from '../../lib/sucursales/tiempo';
 
 /**
@@ -45,7 +46,9 @@ if (inicioPortal && hasta >= inicioPortal)
     `El portal de Rappi de ${company} empieza el ${inicioPortal}: usa --hasta antes de esa fecha.`,
   );
 
-const filas = leerFilasRappiZoho(await readFile(archivo, 'utf8'));
+// «Date» de Zoho está en hora del centro: se pasa a la zona de la tienda antes de agrupar por día.
+const zona = configDe(company)?.zona ?? ZONA_ZOHO;
+const filas = aHorasTienda(leerFilasRappiZoho(await readFile(archivo, 'utf8')), zona);
 const fuera = filas.filter((f) => f.fecha < desde || f.fecha > hasta);
 if (fuera.length)
   throw new Error(

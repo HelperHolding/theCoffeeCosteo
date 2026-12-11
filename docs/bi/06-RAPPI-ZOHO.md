@@ -52,6 +52,19 @@ WHERE ls."Store ID" = 301 AND ls."Place or Sale" = 'RAPPI'
 - **Control:** se pide aparte el total por día (pedidos, neto y productos) y se coteja contra lo que saldría al BI.
 - **Columnas de Zoho:** todas las filas de Rappi vienen con «Status» = DELIVERED y «Payment Method» = RAPPI. No hay
   RAPPI TURBO en Zoho. «Default Code» suele venir vacío; entonces el código es el nombre, como en el POS.
+- **Hora:** «Date» de Zoho está en **hora del centro** para todas las tiendas. Cotejado contra el portal en octubre de
+  2026: Tijuana y Hermosillo salen una hora después de lo real y Cancún una antes; Ventura y Cd. Juárez coinciden. El
+  cargador pasa cada fila a la zona de la tienda (`zona` de lib/sucursales/config.ts) con `aHorasTienda`, y la fecha
+  puede cambiar cerca de medianoche. Por eso el cotejo contra el control se hace por día de Zoho, antes de convertir.
+- **Hora 0 = sin hora:** del 2025-10 al 2026-09 no hay filas de la 1 a las 5 h, y las 2,231 de las 0 h (2,224
+  órdenes, $300,111.50) son todas de Gelato Frappé Coffee. No son ventas de medianoche: la misma orden trae sus otros
+  productos a su hora real. `aHorasTienda` les da la primera hora de su orden ese día. Si la orden no tiene otro
+  producto, se quedan en su día de Zoho a las 0 h y no se corren de zona. Sin esto, en Tijuana y Hermosillo se iban
+  al día anterior y partían 17 órdenes en dos días.
+- **Filas sin producto:** 33 filas del 2025-10 al 2026-09 ($4,347.50) no traen código ni nombre. Zoho las cuenta, así
+  que entran como «Sin nombre en Zoho» (quedan en «Sin clasificar»).
+- **Neto vacío:** 3 filas de enero de 2026 (un pedido de Ciudad Granja) no traen neto. Se extraen con
+  `IFNULL(…, 0)`: Zoho cuenta el ticket y sus productos.
 - **Lo que Zoho no trae:**
   - Lo cobrado antes de comisión: en `zoho_rappi`, `importe_cent` = `importe_neto_cent` = «Net Amount (Local)».
   - El descuento: queda en 0.
@@ -76,7 +89,56 @@ carga `zoho_rappi`.
 - Se aplica a mano en el SQL Editor, como las demás (docs/bi/02-CARGA.md).
 - **Mientras no se aplique**, el aviso sigue saliendo aunque el Rappi ya esté cargado. Las cifras ya se ven bien.
 
+### Por lotes: `scripts/bi/rappi-zoho-lote.ts`
+
+Varias tiendas a la vez. Lee un PSV con el Store ID delante de cada fila y el control diario de Zoho
+(`storeId|fecha|pedidos|neto|productos`):
+
+```
+npx.cmd tsx --conditions=react-server scripts/bi/rappi-zoho-lote.ts --filas <psv> --control <psv> \
+  --desde 2025-10-01 --hasta 2026-09-30 [--companias 545,613] [--guardar]
+```
+
+- **Cotejo primero:** cada tienda se coteja contra el control en todos sus días (pedidos y productos exactos, neto
+  ±$1). Si un día no cuadra, esa tienda no se guarda.
+- **Solo días completos:** guarda únicamente los días que el BI ya tiene del POS, sin Rappi en el POS y antes del
+  portal. Los demás se saltan, porque el Rappi solo no es un día.
+- **Extracción:** un mes de todas las tiendas cabe en una celda (hasta 29 mil filas y 1.9 MB). La consulta es la de
+  arriba sin el filtro de tienda y con `ls."Store ID"` al frente.
+
+## Carga de todas las tiendas, 2026-12-11
+
+Primero se completó el POS del 2025-11 al 2026-09 con `corte.ts` (87 sucursales, sin fallas; febrero 8–28 y junio
+8–14 se volvieron a cortar porque se había caído la red). Después se guardó el Rappi de Zoho con
+`rappi-zoho-lote.ts`, del 2025-10-01 al 2026-09-30:
+
+| | Días de tienda | Pedidos | Líneas | Neto |
+|---|---|---|---|---|
+| Guardado (`zoho_rappi`) | 29,108 (15,726 vacíos) | 129,854 | 202,605 | $21,377,572.00 |
+| Saltado: octubre de 2025 sin POS en el BI | 557 | 1,925 | | ≈ $334,715 |
+
+- **Cotejo diario antes de guardar:** 87 tiendas, ninguna rechazada.
+- **Revisión después de guardar** (cuatro revisores independientes y un crítico):
+  - Totales recalculados desde el archivo: cuadran en las 522 combinaciones de tienda y mes y en los 13,382 días con
+    venta.
+  - `bi_cargas.lineas` coincide con las líneas guardadas, y no falta ningún día pos sin Rappi anterior al portal.
+  - Sin doble conteo: ningún día con `zoho_rappi` trae Rappi en el POS.
+  - Ventura queda igual en los tres tramos del piloto.
+  - Zona horaria confirmada pedido por pedido: Tijuana y Hermosillo −1 h; Bonampak y Puerto Cancún +1 h.
+- **Hora 0 corregida** (ver «Cómo se extrae»): 17 órdenes de Tijuana y Hermosillo quedaban partidas en dos días. Se
+  volvió a guardar y ya no queda ninguna. Quedan 1,223 líneas a las 0 h, de órdenes de solo Gelato sin otra hora.
+
+**Lo que falta:**
+- Octubre de 2025: cargar primero el POS (`corte.ts --desde 2025-10-01 --hasta 2025-10-31`) y después el Rappi de
+  ese mes con el mismo lote.
+- Del 2026-10 en adelante: los días anteriores al portal de cada tienda y las 9 tiendas sin portal (ver «Tiendas
+  con Rappi y sin portal»). Sin ellos el aviso sigue saliendo.
+- Paso 2 del plan: volver a cortar 681 y 795.
+
 ## Plan para las demás sucursales
+
+> Los pasos 3 a 7 quedaron hechos con la carga del 2026-12-11 (arriba). El cruce y el anexo son del 2026-12-10, de
+> antes de completar el POS.
 
 Cruce del 2026-12-10 entre `bi_cargas` y el Rappi de Zoho por tienda y día:
 
