@@ -345,9 +345,13 @@ describe('ajustes calculados (etapa 1b)', () => {
     for (const r of [AMERICANO, '00f47aba-88e6-4ebc-a815-5833f8b29871'])
       for (const n of ['Lactose free', 'Oatmilk', 'Almond Milk', 'Coconut Milk'])
         expect(PERSONALIZACIONES_AJUSTADAS[r]?.[n], n).toMatchObject({ leche: { valor: 40 } });
-    // Leches vegetales (Carlo, 2026-10-30): exactamente donde va «Lactose free».
-    for (const a of Object.values(PERSONALIZACIONES_AJUSTADAS))
-      for (const n of ['Oatmilk', 'Almond Milk', 'Coconut Milk']) expect(n in a, n).toBe('Lactose free' in a);
+    // Leches vegetales (Carlo, 2026-10-30): exactamente donde va «Lactose free». En los Gelato Frappé el POS las nombra
+    // «(Gelato)» y Rappi manda almendra y coco con el nombre normal (2026-12-11).
+    for (const a of Object.values(PERSONALIZACIONES_AJUSTADAS)) {
+      expect('Oatmilk' in a, 'Oatmilk').toBe('Lactose free' in a);
+      for (const n of ['Almond Milk', 'Coconut Milk'])
+        expect(n in a, n).toBe('Lactose free' in a || 'Lactose free (Gelato)' in a);
+    }
     expect(Object.values(PERSONALIZACIONES_AJUSTADAS).some((a) => 'Chipotle Mayo' in a)).toBe(false);
     // Single y Double son neutros donde la receta ya trae café; solo suman café en bebidas sin café (2026-12-10).
     const SIN_CAFE = [
@@ -811,5 +815,35 @@ describe('últimos pendientes (Carlos, 2026-12-11)', () => {
       ] as const)
         expect(cambiosPersonalizaciones(r, [n], []), `${r} ${n}`).toEqual(new Map([['MIEL DE ABEJA 1 LT', ml]]));
     }
+  });
+});
+
+describe('pendientes chicos de Rappi (2026-12-11)', () => {
+  it('sándwiches de tamaño Único: el vaso que manda Rappi no cuenta', () => {
+    const l = { customs: [c('Regular - 440ml')] };
+    for (const r of [
+      'ff0a88ca-d7c0-4d73-84a3-125815f9274e',
+      'ae3742b2-0188-4fc3-88c4-533a8ecb40c9',
+      '9c5f7529-8809-464a-a61a-911d507e2d03',
+    ])
+      expect(tamanoVerificado(l, r, { unicas: new Set([r]) }), r).toBe('Único');
+  });
+
+  it('almendra y coco en los Gelato Frappé cambian la leche entera directa', () => {
+    for (const r of [
+      '0252e4e5-3d19-49c1-9f01-2b0f72c1e21b',
+      'adfc682f-380c-41a9-a83d-63f94e0d3042',
+      '22e7e73c-3f8e-471d-b86a-63a35fcfcb64',
+    ])
+      for (const [n, leche] of [
+        ['Almond Milk', 'LECHE ALMENDRA'],
+        ['Coconut Milk', 'LECHE COCO'],
+      ] as const)
+        expect(cambiosPersonalizaciones(r, [n], [{ insumo: 'LECHE ENTERA', cantidad: 140 }]), `${r} ${n}`).toEqual(
+          new Map([
+            ['LECHE ENTERA', -140],
+            [leche, 140],
+          ]),
+        );
   });
 });

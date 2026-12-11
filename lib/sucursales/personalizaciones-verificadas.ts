@@ -578,17 +578,23 @@ const AJUSTES_BASE: Record<string, Readonly<Record<string, Ajuste>>> = {
   },
   // Gelato Frappé Chai
   '0252e4e5-3d19-49c1-9f01-2b0f72c1e21b': {
+    'Almond Milk': ALMENDRA_POR_ENTERA, // Rappi; leche entera directa en los dos tamaños (2026-12-11)
+    'Coconut Milk': COCO_POR_ENTERA, // Rappi; leche entera directa en los dos tamaños (2026-12-11)
     'Lactose free (Gelato)': DESLACTOSADA_POR_ENTERA,
     'Oatmilk (Gelato)': AVENA_POR_ENTERA,
   },
   // Gelato Frappé Coffee
   'adfc682f-380c-41a9-a83d-63f94e0d3042': {
     'Extra Double shot (36ml)': { cantidad: { insumo: CAFE_WHITE, valor: 36 } },
+    'Almond Milk': ALMENDRA_POR_ENTERA, // Rappi; leche entera directa en los dos tamaños (2026-12-11)
+    'Coconut Milk': COCO_POR_ENTERA, // Rappi; leche entera directa en los dos tamaños (2026-12-11)
     'Lactose free (Gelato)': DESLACTOSADA_POR_ENTERA,
     'Oatmilk (Gelato)': AVENA_POR_ENTERA,
   },
   // Gelato Frappé Matcha
   '22e7e73c-3f8e-471d-b86a-63a35fcfcb64': {
+    'Almond Milk': ALMENDRA_POR_ENTERA, // Rappi; leche entera directa en los dos tamaños (2026-12-11)
+    'Coconut Milk': COCO_POR_ENTERA, // Rappi; leche entera directa en los dos tamaños (2026-12-11)
     'Lactose free (Gelato)': DESLACTOSADA_POR_ENTERA,
     'Oatmilk (Gelato)': AVENA_POR_ENTERA,
   },

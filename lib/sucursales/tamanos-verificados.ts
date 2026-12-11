@@ -130,4 +130,8 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
  */
 export const SIN_TAMANO: ReadonlySet<string> = new Set([
   'dfc7c79e-a484-4e61-8306-063acc0fe9c8', // Banana Cake
+  // Sándwiches de tamaño Único: Rappi a veces manda un vaso (2026-12-11, misma regla)
+  'ff0a88ca-d7c0-4d73-84a3-125815f9274e', // Grilled Ham Cheese and Tomato Sandwich (BR3)
+  'ae3742b2-0188-4fc3-88c4-533a8ecb40c9', // Grilled Ham & Cheese Sandwich (MQ1)
+  '9c5f7529-8809-464a-a61a-911d507e2d03', // Grilled Cheese Sandwich (QQ2)
 ]);
