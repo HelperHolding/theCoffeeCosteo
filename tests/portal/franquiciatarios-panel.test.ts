@@ -1,0 +1,306 @@
+import { describe, expect, it } from 'vitest';
+import {
+  armarComparativa,
+  armarHallazgos,
+  armarPanel,
+  armarRendimiento,
+  periodoDe,
+  usaPlataforma,
+  type EntradaVista,
+  type RappiDia,
+} from '@/lib/franquiciatarios/panel/calculos';
+import { sucursalesDelFranquiciatario } from '@/lib/franquiciatarios/panel/acceso';
+import type { SucursalTablero } from '@/lib/sucursales/resumen';
+import { sumarDias } from '@/lib/sucursales/tiempo';
+
+const HOY = '2026-12-11';
+const cifras = (venta: number, pedidos = 10, rappi = 0) => ({
+  mostrador: { pedidos, venta_cent: venta - rappi, descuento_cent: 0, lineas: pedidos },
+  ...(rappi ? { rappi: { pedidos: 2, venta_cent: rappi, descuento_cent: 0, lineas: 2 } } : {}),
+});
+const S = [
+  { companyId: 514, nombre: 'Essentia', ubicacion: 'Country Club' },
+  { companyId: 384, nombre: 'Ventura', ubicacion: 'Zapopan' },
+  { companyId: 459, nombre: 'Legacy', ubicacion: null },
+];
+const tablero = (id: number, venta: number | null, base?: number): SucursalTablero => ({
+  companyId: id,
+  nombre: String(id),
+  ciudad: 'Guadalajara',
+  sinCorte: venta === null,
+  completa: false,
+  corteSegundo: venta === null ? null : 49_200,
+  hoy: venta === null ? {} : cifras(venta),
+  comparable: base === undefined || venta === null ? null : { hoy: cifras(venta), base: cifras(base) },
+  comparadoA: 49_200,
+});
+const rappiDia = (id: number, fecha: string, extra: Partial<RappiDia> = {}): RappiDia => ({
+  company_id: id,
+  tienda: `t${id}`,
+  fecha,
+  pedidos: 10,
+  rech_cbpi: 0,
+  rech_cbpr: 0,
+  rech_tienda_cerrada: 0,
+  rech_sin_stock: 0,
+  rech_demora: 0,
+  finalizados: 10,
+  recl_mal_estado: 0,
+  recl_faltante: 0,
+  recl_incorrecto: 0,
+  disponibilidad: 99,
+  indisponibilidad: 1,
+  cocina_pedidos: 10,
+  cocina_demorada: 0,
+  sin_disp_minutos: 0,
+  espera_repartidor: 5,
+  ...extra,
+});
+
+/** 10 días cerrados de diciembre: Essentia vende 10,000/día (meta 9,000), Ventura 5,000 (meta 8,000), Legacy 7,000. */
+function entrada(): EntradaVista {
+  const dias: EntradaVista['dias'] = [];
+  const metasDiarias: EntradaVista['metasDiarias'] = [];
+  const rappi: RappiDia[] = [];
+  for (let i = 1; i <= 40; i++) {
+    const f = sumarDias(HOY, -i);
+    dias.push({ company_id: 514, fecha: f, origenes: cifras(1_000_000, 50, 200_000) });
+    dias.push({ company_id: 384, fecha: f, origenes: cifras(500_000, 40) });
+    dias.push({ company_id: 459, fecha: f, origenes: cifras(700_000, 35) });
+    metasDiarias.push({ company_id: 514, fecha: f, venta_cent: 900_000 });
+    metasDiarias.push({ company_id: 384, fecha: f, venta_cent: 800_000 });
+    if (i <= 7) {
+      rappi.push(rappiDia(514, f, { cocina_demorada: 1, espera_repartidor: 4 }));
+      rappi.push(rappiDia(384, f, { disponibilidad: 80, cocina_demorada: 3, recl_faltante: 1 }));
+    }
+  }
+  return {
+    hoy: HOY,
+    sucursales: S,
+    tablero: [tablero(514, 400_000, 320_000), tablero(384, 100_000, 200_000), tablero(459, null)],
+    dias,
+    metas: [
+      { company_id: 514, mes: '2026-12-01', venta_cent: 27_900_000 },
+      { company_id: 384, mes: '2026-12-01', venta_cent: 24_800_000 },
+    ],
+    metasDiarias,
+    costeo: [
+      { company_id: 514, mes: '2026-12-01', completa: false, margen: 0.68 },
+      { company_id: 384, mes: '2026-11-01', completa: true, margen: 0.55 },
+    ],
+    rappi,
+    conRappi: [514, 384],
+    // «Rosca» apagada en las 3 = de marca; Ventura además apaga 4 propios.
+    menu: [
+      { company_id: 514, productos: 80, apagados: [{ clave: 'rosca', nombre: 'Rosca de Reyes' }] },
+      {
+        company_id: 384,
+        productos: 80,
+        apagados: ['rosca', 'a', 'b', 'c', 'd'].map((clave) => ({
+          clave,
+          nombre: clave === 'rosca' ? 'Rosca de Reyes' : clave,
+        })),
+      },
+      { company_id: 459, productos: 80, apagados: [{ clave: 'rosca', nombre: 'Rosca de Reyes' }] },
+    ],
+    operacion: [
+      {
+        company_id: 514,
+        ultimoRegistro: HOY,
+        checklist: Array.from({ length: 10 }, (_, i) => ({
+          dia: sumarDias(HOY, -(i + 1)),
+          avance: i === 0 ? 0.5 : 1,
+        })),
+        conteos: Array.from({ length: 9 }, (_, i) => sumarDias(HOY, -(i + 2))),
+        hoy: { avisos: 2, avance: 0.4 },
+      },
+      { company_id: 384, ultimoRegistro: null, checklist: [], conteos: [], hoy: null },
+      { company_id: 459, ultimoRegistro: '2026-11-01', checklist: [], conteos: [], hoy: null },
+    ],
+  };
+}
+
+describe('periodos (días cerrados, hasta ayer)', () => {
+  it('mes en curso contra los mismos días del mes anterior; el día 1 cae en el mes anterior completo', () => {
+    expect(periodoDe('mes', HOY)).toMatchObject({
+      desde: '2026-12-01',
+      hasta: '2026-12-10',
+      anteriorDesde: '2026-11-01',
+      anteriorHasta: '2026-11-10',
+      etiqueta: '1–10 dic',
+    });
+    expect(periodoDe('mes', '2026-12-01')).toMatchObject({ desde: '2026-11-01', hasta: '2026-11-30' });
+    // 31 de marzo contra febrero: se recorta al fin de febrero.
+    expect(periodoDe('mes', '2027-04-01')).toMatchObject({
+      desde: '2027-03-01',
+      hasta: '2027-03-31',
+      anteriorDesde: '2027-02-01',
+      anteriorHasta: '2027-02-28',
+    });
+    expect(periodoDe('7d', HOY)).toMatchObject({
+      desde: '2026-12-04',
+      hasta: '2026-12-10',
+      anteriorDesde: '2026-11-27',
+      anteriorHasta: '2026-12-03',
+    });
+  });
+
+  it('usa la plataforma = checklist o conteo en los últimos 14 días', () => {
+    expect(usaPlataforma(HOY, HOY)).toBe(true);
+    expect(usaPlataforma('2026-11-28', HOY)).toBe(true);
+    expect(usaPlataforma('2026-11-27', HOY)).toBe(false);
+    expect(usaPlataforma(null, HOY)).toBe(false);
+  });
+});
+
+describe('panel de inicio', () => {
+  const p = armarPanel(entrada());
+  const t = (id: number) => p.tarjetas.find((x) => x.companyId === id)!;
+
+  it('venta de hoy (sin corte = null, no cero) y cambio contra la semana pasada al mismo tramo', () => {
+    expect(t(514).ventaHoyCent).toBe(400_000);
+    expect(t(514).cambioHoy).toBeCloseTo(0.25);
+    expect(t(459).ventaHoyCent).toBeNull();
+    expect(t(459).cambioHoy).toBeNull();
+    expect(p.ventaHoyCent).toBe(500_000);
+    // Solo las que tienen base: (400k+100k) contra (320k+200k).
+    expect(p.cambioHoy).toBeCloseTo(500 / 520 - 1);
+  });
+
+  it('mes = días cerrados + hoy; ritmo contra la meta acumulada a ayer', () => {
+    expect(t(514).ventaMesCent).toBe(10 * 1_000_000 + 400_000);
+    expect(t(514).ritmo).toBeCloseTo(1_000_000 / 900_000);
+    expect(t(384).ritmo).toBeCloseTo(500_000 / 800_000);
+    expect(t(459).metaMesCent).toBeNull();
+    expect(t(459).avanceMes).toBeNull();
+    expect(p.metaMesCent).toBe(27_900_000 + 24_800_000);
+  });
+
+  it('insignias: meta en riesgo y Rappi primero; «sin plataforma» neutra; máximo 3; las urgentes arriba', () => {
+    expect(t(384).insignias.map((i) => i.texto)).toEqual([
+      'Meta en riesgo · 63 %',
+      'Rappi disponible 80 %',
+      '4 productos apagados en Rappi',
+    ]);
+    expect(t(514).insignias.map((i) => i.tono)).toEqual(['warn']);
+    expect(t(514).insignias[0].texto).toBe('2 avisos del checklist');
+    expect(t(459).insignias).toEqual([{ tono: 'neutro', texto: 'Sin plataforma' }]);
+    expect(p.tarjetas[0].companyId).toBe(384);
+    expect(p.sinPlataforma).toBe(2);
+    expect(t(514).serie).toHaveLength(14);
+    expect(t(514).serie.every((v) => v === 1_000_000)).toBe(true);
+  });
+});
+
+describe('rendimiento, qué revisar y comparativa', () => {
+  const e = entrada();
+  const periodo = periodoDe('mes', HOY);
+
+  it('filas del periodo: venta, crecimiento, ticket, mezcla, meta, margen y operación solo si usa la plataforma', () => {
+    const r = armarRendimiento(e, periodo);
+    const f = (id: number) => r.filas.find((x) => x.companyId === id)!;
+    expect(f(514)).toMatchObject({ ventaCent: 10_000_000, pedidos: 520, crecimiento: 0, margen: 0.68 });
+    expect(f(514).ticketCent).toBe(Math.round(10_000_000 / 520));
+    expect(f(514).mezcla.rappi).toBeCloseTo(0.2);
+    expect(f(514).cumplimiento).toBeCloseTo(10 / 9);
+    expect(f(514).checklist).toBeCloseTo(9.5 / 10);
+    expect(f(514).conteos).toBeCloseTo(9 / 10);
+    // Ventura: margen de noviembre (último calculado a la fecha del periodo), sin operación = null, no 0.
+    expect(f(384).margen).toBe(0.55);
+    expect(f(384).checklist).toBeNull();
+    expect(f(384).rappi).toMatchObject({ apagados: 4 });
+    expect(f(384).rappi!.disponibilidad).toBeCloseTo(0.8);
+    expect(f(384).rappi!.cocina).toBeCloseTo(0.3);
+    expect(f(459).rappi).toBeNull();
+    expect(r.total.ventaCent).toBe(22_000_000);
+  });
+
+  it('hallazgos agrupados por tipo, en orden de severidad, con enlace por sucursal', () => {
+    const h = armarHallazgos(e);
+    expect(h.map((x) => x.id)).toEqual([
+      'meta',
+      'disponibilidad',
+      'checklist-ayer',
+      'checklist-hoy',
+      'conteo',
+      'bajo-meta',
+      'cocina',
+      'reclamos',
+      'apagados',
+      'margen',
+      'plataforma',
+      'apagados-marca',
+    ]);
+    expect(h.find((x) => x.id === 'apagados-marca')!.titulo).toBe(
+      '1 producto apagado en todas las tiendas de Rappi',
+    );
+    expect(h.find((x) => x.id === 'apagados')!.sucursales).toMatchObject([
+      { companyId: 384, dato: '4 productos' },
+    ]);
+    expect(h.find((x) => x.id === 'checklist-ayer')!.sucursales[0].dato).toBe('50 % hecho');
+    expect(h.find((x) => x.id === 'plataforma')!.sucursales.map((s) => s.nombre)).toEqual([
+      'Ventura',
+      'Legacy',
+    ]);
+    expect(h.find((x) => x.id === 'meta')!.sucursales[0]).toMatchObject({
+      companyId: 384,
+      href: '/franquiciatarios/384/pyl',
+    });
+    expect(h.find((x) => x.id === 'bajo-meta')!.sucursales[0].dato).toBe('31 días');
+    // Essentia: ayer sin terminar y sin conteo ayer.
+    expect(h.find((x) => x.id === 'checklist-ayer')!.sucursales.map((s) => s.companyId)).toEqual([514]);
+  });
+
+  it('comparativa: top 5 con criterio, «N de total» y aviso cuando casi nadie tiene datos', () => {
+    const c = armarComparativa(e, periodo);
+    const r = (id: string) => c.rankings.find((x) => x.id === id)!;
+    expect(r('ventas').filas.map((f) => f.companyId)).toEqual([514, 459, 384]);
+    expect(r('tiempos').filas.map((f) => f.companyId)).toEqual([514, 384]);
+    expect(r('tiempos').conDatos).toBe(2);
+    expect(r('tiempos').filas[0].detalle).toBe('Espera del repartidor 4.0 min');
+    expect(r('tiempos').aviso).toMatch(/solo de pedidos de Rappi/);
+    expect(r('checklist')).toMatchObject({ conDatos: 1, total: 3, sinDatos: ['Legacy', 'Ventura'] });
+    expect(r('checklist').aviso).toBe('Solo 1 de 3 tiene datos en el periodo.');
+    expect(r('margen').filas.map((f) => f.texto)).toEqual(['68.0 %', '55.0 %']);
+    expect(r('crecimiento').filas[0].texto).toBe('+0.0 %');
+  });
+});
+
+describe('acceso a la vista del franquiciatario', () => {
+  it('solo franquiciatario o admin con 2+ sucursales; gerente y barista no la ven', () => {
+    const r = sucursalesDelFranquiciatario(
+      new Map([
+        [514, 'franquiciatario'],
+        [384, 'franquiciatario'],
+        [459, 'gerente'],
+      ] as const),
+    );
+    expect(r?.sucursales.map((s) => s.nombre)).toEqual(['Essentia', 'Ventura']);
+    expect(sucursalesDelFranquiciatario(new Map([[514, 'franquiciatario']]))).toBeNull();
+    expect(
+      sucursalesDelFranquiciatario(
+        new Map([
+          [514, 'gerente'],
+          [384, 'gerente'],
+        ]),
+      ),
+    ).toBeNull();
+    expect(
+      sucursalesDelFranquiciatario(
+        new Map([
+          [514, 'barista'],
+          [384, 'barista'],
+        ]),
+      ),
+    ).toBeNull();
+    // Admin («Ver como» admin o franquiciatario) ve todas las configuradas; ids que no existen no cuentan.
+    expect(
+      sucursalesDelFranquiciatario(
+        new Map([
+          [514, 'admin'],
+          [999_999, 'admin'],
+        ]),
+      ),
+    ).toBeNull();
+  });
+});

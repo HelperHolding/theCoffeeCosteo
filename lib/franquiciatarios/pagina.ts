@@ -1,6 +1,7 @@
 import 'server-only';
 import { notFound } from 'next/navigation';
 import { esGestorFranq, sesionFranquiciatarios } from '../supabase/sesion';
+import { sucursalesDelFranquiciatario } from './panel/acceso';
 import { resolverFranq } from './servidor';
 
 /**
@@ -19,4 +20,12 @@ export async function contextoGestor(params: Promise<{ companyId: string }>) {
   const c = await contextoSucursal(params);
   if (!c.gestor) notFound();
   return c;
+}
+
+/** Vista del franquiciatario (panel, Mis sucursales, comparativa): franquiciatario o admin con 2+ sucursales; si no, 404. */
+export async function contextoFranquiciatario() {
+  const s = await sesionFranquiciatarios();
+  const r = sucursalesDelFranquiciatario(s.sucursales);
+  if (!r) notFound();
+  return { ...s, ...r };
 }
