@@ -348,11 +348,21 @@ describe('ajustes calculados (etapa 1b)', () => {
     // Leches vegetales (Carlo, 2026-10-30): exactamente donde va «Lactose free».
     for (const a of Object.values(PERSONALIZACIONES_AJUSTADAS))
       for (const n of ['Oatmilk', 'Almond Milk', 'Coconut Milk']) expect(n in a, n).toBe('Lactose free' in a);
-    for (const n of ['Single Shot (18ml)', 'Double shot (36ml)', 'Chipotle Mayo'])
+    expect(Object.values(PERSONALIZACIONES_AJUSTADAS).some((a) => 'Chipotle Mayo' in a)).toBe(false);
+    // Single y Double son neutros donde la receta ya trae café; solo suman café en bebidas sin café (2026-12-10).
+    const SIN_CAFE = [
+      '2cc57a88-1966-4f7d-9604-461978c7c252', // Sora Latte (Signature)
+      '7378c4b9-2dc9-460b-8f35-5d27a38be89f', // Peppermint Mocha Matcha Latte
+      '6e3ce350-c788-45ac-a482-d84ca8c7b82c', // Peppermint Mocha Iced Matcha
+    ];
+    for (const n of ['Single Shot (18ml)', 'Double shot (36ml)'])
       expect(
-        Object.values(PERSONALIZACIONES_AJUSTADAS).some((a) => n in a),
+        Object.entries(PERSONALIZACIONES_AJUSTADAS)
+          .filter(([, a]) => n in a)
+          .map(([r]) => r)
+          .sort(),
         n,
-      ).toBe(false);
+      ).toEqual([...SIN_CAFE].sort());
   });
 
   describe('recetario de Canva (2026-12-09): miel y jarabes Más/Menos', () => {
@@ -620,5 +630,131 @@ describe('respuestas del PDF de Essentia (Carlos, 2026-12-10, recetario de Canva
     const l = { customs: [c('Large - 600ml')] };
     expect(tamanoVerificado(l, BANANA, { unicas: new Set([BANANA]) })).toBe('Único');
     expect(tamanoVerificado(l, 'otro', { unicas: new Set(['otro']) })).toBeNull();
+  });
+});
+
+describe('pendientes de la medición de #285 (Carlos, 2026-12-10)', () => {
+  it('Cold Drip V60 y + Milk: Black, White y Kraft son la misma cantidad de grano (se costea con White)', () => {
+    for (const n of ['Cold Drip V60 Black', 'Cold Drip V60 White', 'Cold Drip V60 Kraft'])
+      expect(personalizacionNeutra('7799a6fe-bf6f-4247-842c-a071588cd9ac', n), n).toBe(true);
+    for (const n of [
+      'Cold Drip V60 + Milk Black',
+      'Cold Drip V60 + Milk White',
+      'Cold Drip V60 + Milk Kraft',
+    ])
+      expect(personalizacionNeutra('49ef4055-997e-4fcc-a52d-16aca66d964b', n), n).toBe(true);
+  });
+
+  it('«Milk» de Rappi en Americano = «With Milk»: 40 ml de leche entera, una sola vez', () => {
+    const AMERICANO = '500360bd-fd76-4e22-bf01-9bd3ed6e2ae7';
+    expect(cambiosPersonalizaciones(AMERICANO, ['Milk'], [])).toEqual(new Map([['LECHE ENTERA', 40]]));
+    expect(cambiosPersonalizaciones(AMERICANO, ['With Milk (Americano)', 'Milk'], [])).toEqual(
+      new Map([['LECHE ENTERA', 40]]),
+    );
+    expect(cambiosPersonalizaciones('00f47aba-88e6-4ebc-a815-5833f8b29871', ['Milk', 'Oatmilk'], [])).toEqual(
+      new Map([['LECHE AVENA', 40]]),
+    );
+  });
+
+  it('Iced Blueberry Matcha y Chai Latte + Lemon Cake: las leches cambian la entera, mismos ml', () => {
+    expect(
+      cambiosPersonalizaciones(
+        '4fb97fb3-b62f-4d7d-a9f5-db9d5cf5b5c9',
+        ['Lactose free'],
+        [{ insumo: 'LECHE ENTERA', cantidad: 290 }],
+      ),
+    ).toEqual(
+      new Map([
+        ['LECHE ENTERA', -290],
+        ['LECHE DESLACTOSADAS', 290],
+      ]),
+    );
+    expect(
+      cambiosPersonalizaciones(
+        '49ef4055-997e-4fcc-a52d-16aca66d964b',
+        ['Cold Drip V60 + Milk White', 'Lactose free'],
+        [{ insumo: 'LECHE ENTERA', cantidad: 36 }],
+      ),
+    ).toEqual(
+      new Map([
+        ['LECHE ENTERA', -36],
+        ['LECHE DESLACTOSADAS', 36],
+      ]),
+    );
+    const CHAI_LEMON = '07382fb6-ea6e-4c4e-bd98-a112daf1d62f';
+    expect(
+      cambiosPersonalizaciones(CHAI_LEMON, ['Oatmilk'], [{ insumo: 'LECHE ENTERA', cantidad: 170 }]),
+    ).toEqual(
+      new Map([
+        ['LECHE ENTERA', -170],
+        ['LECHE AVENA', 170],
+      ]),
+    );
+    expect(cambiosPersonalizaciones(CHAI_LEMON, ['With Coffee (Dirty Chai)'], [])).toEqual(
+      new Map([['CAFÉ TOSTADO EN GRANO WHITE 1.5 KG', 18]]),
+    );
+  });
+
+  it('«Without Sprinkles» es la receta en Matcha Iced Mint y Matcha Iced Latte + Lemon Cake (no llevan chispas)', () => {
+    expect(personalizacionNeutra('4b651700-0745-42fe-8e78-7b44dbdb66ee', 'Without Sprinkles')).toBe(true);
+    expect(personalizacionNeutra('a1455ee0-cb6d-4195-bd11-01660fc56cb3', 'Without Sprinkles')).toBe(true);
+  });
+});
+
+describe('decisiones de Carlos (2026-12-10): Sora caliente, chispas, Coffee bag, miel, Umbrella, shots', () => {
+  const COCO = 'JARABE DE COCO 1 LT (1 PZA)';
+  const VAINILLA = 'JARABE DE VANILLA 1 LT (3 PZAS)';
+  const SORA = '2cc57a88-1966-4f7d-9604-461978c7c252';
+  it('Sora Latte caliente: Menos = 75 % y Más = 125 % del jarabe (5 + 5 ml dentro de la mezcla)', () => {
+    expect(cambiosPersonalizaciones(SORA, ['Less Coco Vanilla Flavor (5ml)'], [])).toEqual(
+      new Map([
+        [COCO, -1.25],
+        [VAINILLA, -1.25],
+      ]),
+    );
+    expect(cambiosPersonalizaciones(SORA, ['More Coco Vanilla Flavor (15ml)'], [])).toEqual(
+      new Map([
+        [COCO, 1.25],
+        [VAINILLA, 1.25],
+      ]),
+    );
+  });
+
+  it('un solo tipo de chispas: «With White Sprinkles» = 4 g de chip en Matcha Iced Latte y Matcha Iced Mint', () => {
+    for (const r of ['9756eec9-1f09-45ee-a45b-21ac8c54bb22', '4b651700-0745-42fe-8e78-7b44dbdb66ee'])
+      for (const n of ['With White Sprinkles', 'With Sprinkles'])
+        expect(cambiosPersonalizaciones(r, [n], []), `${r} ${n}`).toEqual(
+          new Map([['CHIP DE SABOR CHOCOLATE 1 KG', 4]]),
+        );
+  });
+
+  it('Coffee bag + Tumbler: White es la receta; Kraft cambia la bolsa', () => {
+    const BAG = '95c66c8f-c54a-4387-aa43-b3feb46c8e4b';
+    expect(personalizacionNeutra(BAG, 'Coffee bag 250g - White')).toBe(true);
+    expect(
+      cambiosPersonalizaciones(
+        BAG,
+        ['Coffee bag 250g - Kraft'],
+        [{ insumo: 'CAFE TOSTADO EN GRANO WHITE MERCH 250 GRAMOS', cantidad: 1 }],
+      ),
+    ).toEqual(
+      new Map([
+        ['CAFE TOSTADO EN GRANO WHITE MERCH 250 GRAMOS', -1],
+        ['CAFÉ TOSTADO EN GRANO KRAFT MERCH 250 GRAMOS', 1],
+      ]),
+    );
+  });
+
+  it('Chai Latte + Lemon Cake «Without Honey» y la Umbrella blanca son la receta', () => {
+    expect(personalizacionNeutra('07382fb6-ea6e-4c4e-bd98-a112daf1d62f', 'Without Honey')).toBe(true);
+    expect(personalizacionNeutra('74e9cffe-f459-42a5-ac57-4e58277ad8f7', 'White Umbrella')).toBe(true);
+  });
+
+  it('Single o Double Shot en Peppermint Mocha Matcha y Sora: 18 g de White', () => {
+    for (const r of [SORA, '7378c4b9-2dc9-460b-8f35-5d27a38be89f', '6e3ce350-c788-45ac-a482-d84ca8c7b82c'])
+      for (const n of ['Single Shot (18ml)', 'Double shot (36ml)'])
+        expect(cambiosPersonalizaciones(r, [n], []), `${r} ${n}`).toEqual(
+          new Map([['CAFÉ TOSTADO EN GRANO WHITE 1.5 KG', 18]]),
+        );
   });
 });

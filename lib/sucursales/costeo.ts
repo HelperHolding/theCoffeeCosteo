@@ -163,6 +163,8 @@ export function cambiosPersonalizaciones(
       if (!q) return null;
       despues.set(a.cambia.de, 0);
       despues.set(a.cambia.a, (despues.get(a.cambia.a) ?? 0) + q);
+    } else if ('agregan' in a!) {
+      for (const c of a.agregan) despues.set(c.insumo, (despues.get(c.insumo) ?? 0) + c.valor);
     } else if ('agrega' in a!) {
       // Insumo que la receta no trae (p. ej. la miel): se suma; su costo sale de la lista cerrada de sustitutos.
       despues.set(a.agrega.insumo, (despues.get(a.agrega.insumo) ?? 0) + a.agrega.valor);

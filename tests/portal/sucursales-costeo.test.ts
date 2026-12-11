@@ -95,8 +95,8 @@ describe('tamaño verificado', () => {
     // Latte + Lemon Cake (doc 44), los 4 combos con vaso Regular y Large (doc 45), los 4 Peppermint Mocha (alta
     // 2026-11-17, docs/bi/04) y las 4 altas del recetario de Canva (Coconut Matcha, Foam Coconut Matcha y los 2
     // Gingerbread, 2026-12-09) y el Iced Mocha (2026-12-10). Cold Drip V60 ya no: desde el 2026-12-09 es Único, sin
-    // vaso.
-    expect(Object.keys(TAMANOS_VERIFICADOS)).toHaveLength(51);
+    // vaso. Desde el 2026-12-10 suman Gelato Frappé Chai, True White + Pain au Chocolat e Iced Latte + Cookie.
+    expect(Object.keys(TAMANOS_VERIFICADOS)).toHaveLength(54);
     expect(TAMANOS_VERIFICADOS[CHAI_FRAP]).toEqual({ Regular: 'Chica', Large: 'Grande' });
     // Cold Drip V60: Único desde el 2026-12-09 (sin vaso), ya no está en la lista.
     expect(TAMANOS_VERIFICADOS['7799a6fe-bf6f-4247-842c-a071588cd9ac']).toBeUndefined();

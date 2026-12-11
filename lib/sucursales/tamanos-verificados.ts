@@ -21,6 +21,11 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   // Combos que el POS vende con Regular y Large (+$10): pasan a Chica y Grande con tamanos-combos-lote-1 (doc 45)
   // Iced Latte + Ham & Cheese Sandwich (MISICEDAPP)
   'e95e45e9-b5fc-4d10-ab5c-170e13cedf15': { Regular: 'Chica', Large: 'Grande' }, // doc 45
+  // Chica y Grande desde 2026-12-10 (Carlos: el Grande con las cantidades de la bebida grande; Gelato Chai, recetario de
+  // Canva p.47). Van con el SQL de tamaños: Único → Chica, Grande nuevo.
+  '0252e4e5-3d19-49c1-9f01-2b0f72c1e21b': { Regular: 'Chica', Large: 'Grande' }, // Gelato Frappé Chai (SHCI)
+  '370a151c-2cc8-4d54-bea6-0b81310637e7': { Regular: 'Chica', Large: 'Grande' }, // True White + Pain au Chocolat
+  '480a3080-d543-4540-adfc-d4e64ba06248': { Regular: 'Chica', Large: 'Grande' }, // Iced Latte + Cookie Tradicional
   // True White + Croissant filled with cheese and ham (TRWCROAPP)
   'fd4c5628-6681-47dd-ab01-2d0de8ae6d28': { Regular: 'Chica', Large: 'Grande' }, // doc 45
   // True White + Croissant Serrano & Gouda (TRUGOUAPP)

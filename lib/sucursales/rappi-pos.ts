@@ -454,6 +454,13 @@ const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string 
   sabor: (d) =>
     ({ 'mayonesa chipotle': 'Chipotle Mayo', 'sin mayonesa chipotle': 'Without Chipotle Mayo' })[d],
   // Agua de la Fresh Soda (personalización del POS de la Fresh Soda) o tónica de la receta (Black Ginger).
+  'elige el agua de tu fresh soda': (d, codigo) =>
+    codigo === 'FSOD2' || codigo === 'FSOD4'
+      ? {
+          'con agua con gas': 'With Sparkling Water (Fresh Soda)',
+          'con agua tónica tradicional': 'With Tonic (Fresh Soda)',
+        }[d]
+      : undefined,
   agua: (d, codigo) =>
     codigo === 'FSOD2' || codigo === 'FSOD4'
       ? {
@@ -461,6 +468,18 @@ const CATEGORIAS: Readonly<Record<string, (d: string, codigo: string) => string 
           'con tónica tradicional': 'With Tonic (Fresh Soda)',
         }[d]
       : { 'con tónica tradicional': 'Traditional Tonic' }[d],
+  // Grano del café filtrado (V60): el nombre del POS de cada bebida (Hot Drip cambia el grano; los Cold Drip son neutros).
+  'elige tu café filtrado': (d, codigo) => {
+    const grano = ({ black: 'Black', white: 'White', kraft: 'Kraft' } as Record<string, string>)[d];
+    if (!grano) return undefined;
+    return (
+      {
+        '1HDV60': `Hot Drip ${grano}`,
+        '1CDV60': `Cold Drip V60 ${grano}`,
+        '1CDV60M': `Cold Drip V60 + Milk ${grano}`,
+      } as Record<string, string>
+    )[codigo];
+  },
   // Grano o molido y color: misma bolsa y mismo costo (como «Ground (V60)» e «In Grains», y los colores de la tote bag).
   'en grano / molido': soloEn(BOLSAS_CAFE),
   'tipo de molido': soloEn(BOLSAS_CAFE),
