@@ -784,3 +784,32 @@ describe('pendientes de la medición de #288 (Carlos, 2026-12-11)', () => {
       expect(personalizacionNeutra('95c66c8f-c54a-4387-aa43-b3feb46c8e4b', n), n).toBe(true);
   });
 });
+
+describe('últimos pendientes (Carlos, 2026-12-11)', () => {
+  it('«With tonic Zero Sugar» se costea con la tónica normal', () => {
+    for (const r of ['af7eeb7f-d1e2-4ea8-a8ab-d3c0f96b2e95', '4af99017-fa21-4a12-8aa1-213a145b8d4b'])
+      expect(personalizacionNeutra(r, 'With tonic Zero Sugar'), r).toBe(true);
+    for (const r of ['e5b9dc6b-e750-4a91-8120-065cd719582c', '6465a09a-6612-4542-8298-67108c507e12'])
+      expect(
+        cambiosPersonalizaciones(r, ['With tonic Zero Sugar'], [{ insumo: 'AGUA MINERAL TOPO CHICO 355 ML', cantidad: 170 }]),
+        r,
+      ).toEqual(
+        new Map([
+          ['AGUA MINERAL TOPO CHICO 355 ML', -170],
+          ['SCHWEPPES AGUA TÓNICA 296 ML', 170],
+        ]),
+      );
+  });
+
+  it('Isopure: Less / Average / More Honey agregan 5 / 10 / 15 ml de miel; sin miel no cambia', () => {
+    for (const r of ['1a316b88-1212-4403-9dfd-4de2652653ab', 'be97f8cd-e66b-4dca-a38a-c971bdecd3d3']) {
+      expect(personalizacionNeutra(r, 'Without Honey'), r).toBe(true);
+      for (const [n, ml] of [
+        ['Less Honey', 5],
+        ['Average Honey', 10],
+        ['More Honey', 15],
+      ] as const)
+        expect(cambiosPersonalizaciones(r, [n], []), `${r} ${n}`).toEqual(new Map([['MIEL DE ABEJA 1 LT', ml]]));
+    }
+  });
+});
