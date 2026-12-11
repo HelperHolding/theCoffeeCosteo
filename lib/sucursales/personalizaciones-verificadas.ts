@@ -54,6 +54,14 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
     'Milk', // leche entera, la de la receta
     'Without Honey', // la receta no lleva miel
   ],
+  // Chai Latte + Lemon Cake: el endulzante solo va si lo pide el cliente (recetario de Canva; Carlos, 2026-12-10)
+  '07382fb6-ea6e-4c4e-bd98-a112daf1d62f': [
+    'Without Honey', // la receta no lleva miel
+  ],
+  // Coffee bag 250g + Tumbler 240ml: la receta trae la bolsa White (Carlos, 2026-12-10)
+  '95c66c8f-c54a-4387-aa43-b3feb46c8e4b': [
+    'Coffee bag 250g - White', // bolsa White, la de la receta
+  ],
   // Coffee Frap
   'ad75d625-2fef-4ce3-8a3f-1e3c049ebbcf': [
     'Double shot (36ml)', // la receta lleva 18 g de café: Single y Double usan 18 g (Carlo, 2026-10-30)
@@ -425,6 +433,7 @@ export const PERSONALIZACIONES_NEUTRAS: Record<string, readonly string[]> = {
   // Umbrella
   '74e9cffe-f459-42a5-ac57-4e58277ad8f7': [
     'Transparent Umbrella', // color; un solo insumo
+    'White Umbrella', // color; mismo costo, solo variantes (Carlos, 2026-12-10)
   ],
   // Urban Chocolate
   '2c8b49a6-7b2f-489e-8932-1d1ff8c7754c': [
@@ -469,6 +478,8 @@ export type Ajuste =
   | { cantidad: { insumo: string; valor: number } }
   | { cantidades: readonly { insumo: string; valor: number }[] }
   | { agrega: { insumo: string; valor: number } }
+  /** Varios insumos que la receta no trae directos (p. ej. el jarabe dentro de la mezcla del Sora): se suman o restan. */
+  | { agregan: readonly { insumo: string; valor: number }[] }
   /** Leche que la receta no trae (Americano, Cold brew): una sola por bebida; la deslactosada o vegetal gana. */
   | { leche: { insumo: string; valor: number } };
 
@@ -1033,6 +1044,20 @@ const COCO_VAINILLA = (total: number): Ajuste => ({
     { insumo: VAINILLA, valor: total / 2 },
   ],
 });
+/**
+ * Sora Latte caliente: lleva 46 ml de mezcla (por litro: 108.7 ml de jarabe de coco, 108.7 de vainilla, terneatea y agua),
+ * o sea 5 + 5 ml de jarabe. Menos = 75 % y Más = 125 % del jarabe (Carlos, 2026-12-10): ∓ 1.25 ml de cada uno.
+ */
+const SORA_JARABE = (delta: number): Ajuste => ({
+  agregan: [
+    { insumo: 'JARABE DE COCO 1 LT (1 PZA)', valor: delta },
+    { insumo: VAINILLA, valor: delta },
+  ],
+});
+/** Un solo tipo de chispas: las «blancas» del POS son el mismo chip de chocolate, 4 g (Carlos, 2026-12-10). */
+const CON_CHISPAS: Ajuste = { agrega: { insumo: CHIPS, valor: 4 } };
+/** Shot en bebidas sin café (Peppermint Mocha Matcha, Sora): 18 g de White, Single o Double (Carlos, 2026-12-10). */
+const SHOT_WHITE: Ajuste = { agrega: { insumo: CAFE_WHITE, valor: 18 } };
 const TOPO_CHICO = 'AGUA MINERAL TOPO CHICO 355 ML';
 const TONICA = 'SCHWEPPES AGUA TÓNICA 296 ML';
 const ESSENTIA_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
@@ -1052,7 +1077,40 @@ const ESSENTIA_CANVA: Record<string, Readonly<Record<string, Ajuste>>> = {
     'With Sparkling Water (Fresh Soda)': { cambia: { de: TONICA, a: TOPO_CHICO } },
   },
   // Matcha Iced Latte: la receta no lleva chispas; «With Sprinkles» = 4 g de chip de chocolate (Carlos, 2026-12-10)
-  '9756eec9-1f09-45ee-a45b-21ac8c54bb22': { 'With Sprinkles': { agrega: { insumo: CHIPS, valor: 4 } } },
+  '9756eec9-1f09-45ee-a45b-21ac8c54bb22': {
+    'With Sprinkles': CON_CHISPAS,
+    'With White Sprinkles': CON_CHISPAS,
+  },
+  // Matcha Iced Mint: la receta no lleva chispas; «With White Sprinkles» (POS) y «With Sprinkles» (Rappi) = 4 g de chip
+  '4b651700-0745-42fe-8e78-7b44dbdb66ee': {
+    'With Sprinkles': CON_CHISPAS,
+    'With White Sprinkles': CON_CHISPAS,
+  },
+  // Sora Latte caliente (SOLAAUAPP): Más / Menos jarabe; shot de café
+  '2cc57a88-1966-4f7d-9604-461978c7c252': {
+    'Less Coco Vanilla Flavor (5ml)': SORA_JARABE(-1.25),
+    'More Coco Vanilla Flavor (15ml)': SORA_JARABE(1.25),
+    'Single Shot (18ml)': SHOT_WHITE,
+    'Double shot (36ml)': SHOT_WHITE,
+  },
+  // Peppermint Mocha Matcha Latte e Iced: shot de café
+  '7378c4b9-2dc9-460b-8f35-5d27a38be89f': {
+    'Single Shot (18ml)': SHOT_WHITE,
+    'Double shot (36ml)': SHOT_WHITE,
+  },
+  '6e3ce350-c788-45ac-a482-d84ca8c7b82c': {
+    'Single Shot (18ml)': SHOT_WHITE,
+    'Double shot (36ml)': SHOT_WHITE,
+  },
+  // Coffee bag 250g + Tumbler 240ml: «Kraft» cambia la bolsa White por la Kraft (Carlos, 2026-12-10)
+  '95c66c8f-c54a-4387-aa43-b3feb46c8e4b': {
+    'Coffee bag 250g - Kraft': {
+      cambia: {
+        de: 'CAFE TOSTADO EN GRANO WHITE MERCH 250 GRAMOS',
+        a: 'CAFÉ TOSTADO EN GRANO KRAFT MERCH 250 GRAMOS',
+      },
+    },
+  },
   // Chai Latte (6CM), Chai Iced Latte (1ICHAI) y Chai Latte + Lemon Cake (CHALEMAPP)
   '5153b158-4329-4ffd-9e79-9cc9d4f06a2a': { 'With Coffee (Dirty Chai)': CON_CAFE },
   '130033f6-dd70-4178-8366-945ea9674199': { 'With Coffee (Dirty Chai)': CON_CAFE },
