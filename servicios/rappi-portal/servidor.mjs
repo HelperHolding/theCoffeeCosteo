@@ -46,6 +46,7 @@ import {
 } from './servicio.mjs';
 import { menuCompacto, tocaMenu } from './menu.mjs';
 import { MAX_DIAS_ADS, campanasDe, desempenoDia, inversionesDe, planAds } from './ads.mjs';
+import { faltantesDe, sinDatos, textoFaltantes } from './aviso.mjs';
 
 const PORTAL = 'https://partners.rappi.com';
 const API = 'https://services.rappi.com/rests-partners-gateway/cauth';
@@ -401,7 +402,8 @@ async function leerServicio(pagina, plan, { tiendas, inicio, tiendaDePedido, tie
       await esperar(2000 * (intento + 1));
     }
     if (r.status === 200 && r.json !== null) return r.json;
-    fallas.push(`${ruta.split('?')[0].split('/').slice(-2).join('/')} ${r.status}`);
+    if (!sinDatos(ruta, r.status))
+      fallas.push(`${ruta.split('?')[0].split('/').slice(-2).join('/')} ${r.status}`);
     return null;
   };
   const cuerpo = (desde, hasta, ids) => ({ country_code: 'MX', from: desde, to: hasta, store_ids: ids });
@@ -841,11 +843,8 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
     escribir(ESTADO, await contexto.storageState());
 
     base.pedidos = pedidos;
-    const faltan = base.tiendas.flatMap((t) =>
-      Object.entries(t.por_dia)
-        .filter(([, c]) => c.total_rows > c.devueltos)
-        .map(([d, c]) => `${t.rappi_tienda_id} ${d}: ${c.total_rows - c.devueltos}`),
-    );
+    // Lo que Rappi cuenta y no muestra: resumido; n8n avisa solo si pasa del umbral (aviso.mjs).
+    const faltantes = faltantesDe(base.tiendas, base.pedidos.length);
     if (omitidos.length) {
       base.estado = 'error';
       base.mensaje = `Pedidos ilegibles: ${omitidos.join(' | ')}`;
@@ -854,6 +853,7 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
       base.tiendas = [];
     } else {
       base.estado = base.pedidos.length ? 'ok' : 'sin_ordenes';
+      base.faltantes = faltantes;
       const resto = sinDetalle.length - detalles;
       base.mensaje = [
         relogin ? 'Sesión renovada con login automático.' : '',
@@ -864,9 +864,7 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
           : '',
         // Visto el 2026-11-02: la descarga «ORDERS_HISTORY_REPORT» del portal trae los mismos pedidos que el listado,
         // así que la diferencia la cuenta Rappi pero no la muestra en ningún lado (docs/rappi-portal/01).
-        faltan.length
-          ? `El listado devolvió menos de lo que contó (Rappi tampoco los muestra en su historial ni en su descarga): ${faltan.join(', ')}.`
-          : '',
+        textoFaltantes(faltantes),
         resumenServicio,
         resumenMenu,
         resumenAds,
