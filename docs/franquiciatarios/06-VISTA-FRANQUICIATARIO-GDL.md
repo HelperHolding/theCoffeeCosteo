@@ -38,3 +38,45 @@ Gerente con varias sucursales conserva la lista anterior. El admin ve las sucurs
 - Revisión adversarial (4 enfoques, 2 verificadores por hallazgo): corregidos avance del total con sucursales sin
   meta, «ayer» por día de operación, espera en 0, margen nulo, trabajo repetido en el checklist, errores silenciosos,
   menú del admin y dos detalles visuales.
+
+## Versión 2 (2026-12-11): carga rápida y tableros visuales
+
+Pedido de Carlos: tardaba en abrir; más visual (Comparativa «extremadamente visual»); tarjetas más grandes, en
+bloques de 2, con más del checklist y una tendencia que diga algo.
+
+### Carga
+
+- Antes ~3.6 s en frío. Lo lento: `sucursales_menu_nacional_base` (~3 s, arma todo el menú nacional) y Rappi en
+  serie detrás de `rappi_tiendas`.
+- Ahora ~1.0–1.5 s en frío y ~0 ms al pasar entre Panel, Rendimiento y Comparativa o cambiar de periodo:
+  - el menú sale directo de `rappi_menu_productos` (solo los apagados, más una consulta de 1 renglón por sucursal
+    para saber qué menús se leyeron: el denominador del 80 % «de marca»);
+  - Rappi en una sola consulta con `rappi_tiendas!inner`, solo las columnas que usa `sumar()` y solo el periodo
+    actual;
+  - el costeo trae solo `resumen->todos->completo`;
+  - caché en memoria (`CacheTtl`) por sucursales + día: ventas 2 min (10 s si el menú falló), operación 1 min (clave
+    con el día de operación, que cambia a las 4:00). Una ventana fija de lectura cubre los tres periodos, así todas las
+    páginas comparten la entrada.
+- Sin migración.
+
+### Pantallas
+
+- Panel: tarjetas en 2 columnas. Cada una: venta de hoy, mes contra meta con ritmo, venta diaria de 14 días en
+  columnas con eje, fechas, meta del día marcada, cifra del último y del mejor día, promedio y días en meta; canales del
+  mes con %, pedidos y ticket; checklist de hoy por fase (apertura, durante, medio turno, cierre: hechos/total, «No»,
+  rondas atrasadas, incidencias), últimos 7 días y conteo de ayer; Rappi de 7 días con medidores contra su umbral.
+- Rendimiento: venta diaria del grupo contra la meta (solo si todas la tienen ese día), de dónde viene la venta,
+  venta por sucursal apilada por canal con la meta, mapa de calor de meta día por día, checklist, conteo, cocina
+  demorada y reclamos (barras con umbral; las que no tienen el dato, listadas abajo), qué revisar y la tabla completa.
+- Comparativa: podio con puntaje general (0–100, promedio del lugar en cada ranking con 2+ sucursales; empates = mismo
+  lugar), puntaje de todas, venta contra crecimiento en cuadrantes (con lista), matriz de lugar en cada ranking y los
+  rankings completos (top 5 y «Ver las 11»).
+- Gráficas en HTML/CSS (`components/franquiciatarios/panel-graficas.tsx`), tokens del tema claro y noche, detalle en el
+  `title` de cada marca.
+
+### Verificación
+
+- 18 pruebas del panel (nuevas: datos de la tarjeta, semana del checklist, diario, puntaje general, empates, menú de
+  marca); `tests/portal` completo; tsc; build.
+- Arnés con datos reales de GDL en claro/noche a 375 y 1366 px, sin desbordes.
+- Revisión adversarial (3 enfoques, cada hallazgo con un verificador): 12 confirmados y corregidos.
