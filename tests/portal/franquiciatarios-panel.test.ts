@@ -375,10 +375,38 @@ describe('datos de la tarjeta y de las gráficas', () => {
   it('rendimiento diario y comparativa: todas en orden y puntaje general', () => {
     const r = armarRendimiento(e, periodoDe('mes', HOY));
     expect(r.filas[0].diario).toHaveLength(10);
-    expect(r.total.diario[0]).toEqual({ fecha: '2026-12-01', ventaCent: 2_200_000, metaCent: 1_700_000 });
+    // Gran Plaza (459) no tiene meta: la del grupo no se compara contra una meta parcial.
+    expect(r.total.diario[0]).toEqual({ fecha: '2026-12-01', ventaCent: 2_200_000, metaCent: null });
+    const conMeta = armarRendimiento(
+      { ...e, sucursales: e.sucursales.filter((x) => x.companyId !== 459) },
+      periodoDe('mes', HOY),
+    );
+    expect(conMeta.total.diario[0].metaCent).toBe(1_700_000);
     const c = armarComparativa(e, periodoDe('mes', HOY));
     expect(c.rankings.find((x) => x.id === 'ventas')!.todas.map((x) => x.companyId)).toEqual([514, 459, 384]);
     expect(c.general[0].companyId).toBe(514);
     expect(c.general.every((g) => g.puntaje >= 0 && g.puntaje <= 1)).toBe(true);
+  });
+});
+
+describe('revisión: empates y menú de la marca', () => {
+  it('empate en un ranking: mismo puntaje y las dos cuentan como primer lugar', () => {
+    const e = entrada();
+    // Mismo margen para 514 y 384.
+    const c = armarComparativa(
+      { ...e, costeo: e.costeo.map((x) => ({ ...x, margen: 0.6 })) },
+      periodoDe('mes', HOY),
+    );
+    const margen = c.rankings.find((r) => r.id === 'margen')!;
+    expect(margen.todas.map((x) => x.valor)).toEqual([0.6, 0.6]);
+    const g = (id: number) => c.general.find((x) => x.companyId === id)!;
+    expect(g(514).primeros).toBeGreaterThanOrEqual(1);
+    expect(g(384).primeros).toBeGreaterThanOrEqual(1);
+  });
+  it('sucursal con menú leído y sin apagados cuenta en el denominador de «marca»', () => {
+    const e = entrada();
+    // 4 menús leídos, «rosca» apagada solo en 3: 3 < ceil(4 × 0.8) = 4, ya no es de marca.
+    const h = armarHallazgos({ ...e, menu: [...e.menu, { company_id: 515, apagados: [] }] });
+    expect(h.some((x) => x.id === 'apagados-marca')).toBe(false);
   });
 });

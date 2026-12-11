@@ -185,7 +185,8 @@ function indices(e: EntradaVista): Indices {
     metaMes: new Map(e.metas.map((m) => [`${m.company_id}|${m.mes}`, Number(m.venta_cent)])),
     rappi,
     oper: new Map(e.operacion.map((o) => [o.company_id, o])),
-    ...menuSeparado(e.menu, Math.max(e.conRappi.length, e.menu.length)),
+    // Denominador: sucursales con menú leído (el servidor manda también las que no tienen apagados).
+    ...menuSeparado(e.menu, e.menu.length),
   };
 }
 
@@ -568,17 +569,20 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
       cumplimiento: t.metaCent ? ventaConMeta / t.metaCent : null,
       margen:
         ventaMargen > 0 ? conMargen.reduce((s, f) => s + f.margen! * f.ventaCent, 0) / ventaMargen : null,
-      // Día a día del grupo: Σ venta y Σ meta (solo de las que tienen meta ese día).
+      // Día a día del grupo: Σ venta y Σ meta. La meta solo si todas la tienen ese día: la venta de todas contra
+      // la meta de unas cuantas no se compara.
       diario: Array.from({ length: dias }, (_, i) => {
         const fecha = sumarDias(periodo.desde, i);
         let venta = 0;
-        let meta: number | null = null;
+        let meta = 0;
+        let todas = filas.length > 0;
         for (const f of filas) {
           const d = f.diario[i];
           venta += d.ventaCent;
-          if (d.metaCent !== null) meta = (meta ?? 0) + d.metaCent;
+          if (d.metaCent === null) todas = false;
+          else meta += d.metaCent;
         }
-        return { fecha, ventaCent: venta, metaCent: meta };
+        return { fecha, ventaCent: venta, metaCent: todas ? meta : null };
       }),
     },
     hallazgos: armarHallazgos(e),
@@ -961,11 +965,20 @@ export function armarComparativa(e: EntradaVista, periodo: Periodo): Comparativa
   const acumulado = new Map<number, { suma: number; n: number; primeros: number }>();
   for (const r of rankings) {
     if (r.todas.length < 2) continue;
+    // Empates: el mismo valor ocupa el mismo lugar (el promedio de las posiciones que comparten).
+    const n = r.todas.length;
+    const lugar: number[] = [];
+    for (let k = 0; k < n;) {
+      let j = k;
+      while (j + 1 < n && r.todas[j + 1].valor === r.todas[k].valor) j++;
+      for (let m = k; m <= j; m++) lugar[m] = (k + j) / 2;
+      k = j + 1;
+    }
     r.todas.forEach((x, k) => {
       const a = acumulado.get(x.companyId) ?? { suma: 0, n: 0, primeros: 0 };
-      a.suma += 1 - k / (r.todas.length - 1);
+      a.suma += 1 - lugar[k] / (n - 1);
       a.n++;
-      if (k === 0) a.primeros++;
+      if (lugar[k] === lugar[0]) a.primeros++;
       acumulado.set(x.companyId, a);
     });
   }

@@ -105,7 +105,8 @@ export function ColumnasDia({
           <ol className="absolute inset-0 flex items-end gap-[2px]">
             {dias.map((d, i) => {
               const h = (d.ventaCent / tope) * 100;
-              const etiqueta = (i === ultimo || i === mejor) && d.ventaCent > 0;
+              // El mejor día solo lleva cifra si no queda pegado al último (se encimarían).
+              const etiqueta = (i === ultimo || (i === mejor && ultimo - mejor > 2)) && d.ventaCent > 0;
               return (
                 <li
                   key={d.fecha}
@@ -233,7 +234,7 @@ export const ORDEN_ORIGEN: Origen[] = ['mostrador', 'app', 'rappi', 'desconocido
 // ─── Medidor con umbral ──────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Valor 0–1 contra un umbral. El estado (bien / revisar) va con punto de color y palabra; la barra usa el color
+ * Valor 0–1 contra un umbral. El estado va con punto de color y, si hay que revisar, la palabra «revisar»; la barra usa el color
  * del tipo de dato (`clase`) y una marca en el umbral.
  */
 export function Medidor({
@@ -260,11 +261,13 @@ export function Medidor({
       <div className="flex items-baseline justify-between gap-2 text-xs">
         <span className="truncate text-ink-2">{etiqueta}</span>
         <span className="inline-flex shrink-0 items-center gap-1 font-semibold tabular">
+          {valor !== null && malo && (
+            <span className="rounded-full bg-bad-soft px-1.5 text-[10px] font-semibold text-bad">
+              revisar
+            </span>
+          )}
           {valor !== null && (
-            <span
-              className={cn('size-1.5 rounded-full', malo ? 'bg-bad' : 'bg-ok')}
-              aria-label={malo ? 'revisar' : 'bien'}
-            />
+            <span className={cn('size-1.5 rounded-full', malo ? 'bg-bad' : 'bg-ok')} aria-hidden="true" />
           )}
           {valor === null ? (
             <span className="font-normal text-muted-foreground">sin datos</span>

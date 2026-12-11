@@ -47,9 +47,10 @@ async function leerOperacion(
   ids: number[],
   desde: string,
   hoy: string,
+  /** Día de operación (corte 4:00) con el que se arma «hoy»: el mismo de la clave de la caché. */
+  diaHoy: string,
 ): Promise<OperacionSucursal[]> {
   const desdeOp = [desde, sumarDias(hoy, -(UMBRALES.diasPlataforma - 1))].sort()[0];
-  const diaHoy = diaOperacion();
   const [plantillas, checklists, conteos, incidencias] = await Promise.all([
     db.from('franq_plantillas').select('id,company_id,version,vigente'),
     todas<{ id: number; company_id: number; dia: string; seccion: string; seccion_id: number }>(
@@ -212,7 +213,10 @@ export function ventanaLectura(hoy: string) {
 }
 
 type Servicio = NonNullable<ReturnType<typeof clienteServicio>>;
-type Lectura = Omit<EntradaVista, 'operacion' | 'sucursales'>;
+type Lectura = Omit<EntradaVista, 'operacion' | 'sucursales' | 'diaOperacion'>;
+/** Lecturas a las que les faltó el menú de Rappi: duran poco en la caché para reintentar pronto. */
+const parciales = new WeakSet<Lectura>();
+const TTL_PARCIAL = 10_000;
 
 /**
  * Caché en memoria por sucursales + día: las tablas cerradas cambian con el corte (cada ~10 min); 2 minutos de vida
@@ -232,7 +236,8 @@ async function leerVentas(
 ): Promise<Lectura> {
   const { desde, desdeOp } = ventanaLectura(hoy);
   const mesDesde = `${sumarDias(`${desde.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
-  const [hoyRpc, dias, metas, metasDiarias, costeo, rappi, apagados, conTienda] = await Promise.all([
+  let menuFallo = false;
+  const [hoyRpc, dias, metas, metasDiarias, costeo, rappi, apagados, conTienda, conMenu] = await Promise.all([
     servicio.rpc('sucursales_tablero_hoy_base', { p_companias: ids, p_hoys: ids.map(() => hoy) }),
     todas<EntradaVista['dias'][number]>('las ventas', (a, b) =>
       servicio
@@ -302,23 +307,49 @@ async function leerVentas(
     ).catch((e) => {
       // Sin menú el panel sigue (solo faltan los apagados).
       console.error('[franquiciatarios/panel] menú de Rappi:', e instanceof Error ? e.message : e);
+      menuFallo = true;
       return [];
     }),
     servicio.from('rappi_tiendas').select('company_id').in('company_id', ids).eq('activa', true),
+    // Sucursales con menú leído (al menos un producto activo), una consulta de 1 renglón por sucursal.
+    Promise.all(
+      ids.map((id) =>
+        servicio
+          .from('rappi_menu_productos')
+          .select('rappi_tienda_id,rappi_tiendas!inner(company_id)')
+          .eq('rappi_tiendas.company_id', id)
+          .eq('rappi_tiendas.activa', true)
+          .eq('activo', true)
+          .is('eliminado_en', null)
+          .limit(1)
+          .then((r) => {
+            if (r.error) throw new Error(r.error.message);
+            return r.data.length ? id : null;
+          }),
+      ),
+    ).catch((e) => {
+      console.error(
+        '[franquiciatarios/panel] menú de Rappi (cobertura):',
+        e instanceof Error ? e.message : e,
+      );
+      menuFallo = true;
+      return [] as (number | null)[];
+    }),
   ]);
   if (hoyRpc.error || metas.error || costeo.error || conTienda.error)
     throw new Error('No se pudieron leer las ventas o las metas. Intenta de nuevo.');
 
   const menuDe = new Map<number, EntradaVista['menu'][number]>();
+  // Toda sucursal con menú leído entra, aunque no tenga apagados: es el denominador del 80 % «de la marca».
+  for (const id of conMenu) if (id !== null) menuDe.set(id, { company_id: id, apagados: [] });
   for (const x of apagados) {
     const id = x.rappi_tiendas.company_id;
     const m = menuDe.get(id) ?? { company_id: id, apagados: [] };
     m.apagados.push({ clave: x.nombre_norm, nombre: x.nombre });
     menuDe.set(id, m);
   }
-  return {
+  const lectura: Lectura = {
     hoy,
-    diaOperacion: diaOperacion(),
     tablero: armarHoy(hoyRpc.data as RpcHoy, cfgs).sucursales,
     dias,
     metas: (metas.data ?? []) as EntradaVista['metas'],
@@ -347,8 +378,10 @@ async function leerVentas(
     conRappi: [
       ...new Set(((conTienda.data ?? []) as { company_id: number }[]).map((t) => Number(t.company_id))),
     ],
-    menu: [...menuDe.values()],
+    menu: menuFallo ? [] : [...menuDe.values()],
   };
+  if (menuFallo) parciales.add(lectura);
+  return lectura;
 }
 
 /**
@@ -365,17 +398,19 @@ export async function leerEntradaVista(
   const ids = sucursales.map((s) => s.companyId).sort((a, b) => a - b);
   const hoy = enZona(new Date(), cfgs[0].zona).fecha;
   const clave = `${ids.join(',')}|${hoy}`;
+  // Una sola lectura del día de operación (cambia a las 4:00) para la clave, la operación y los cálculos.
+  const diaOp = diaOperacion();
   const [ventas, operacion] = await Promise.all([
     cacheVentas.obtener(
       clave,
       () => leerVentas(servicio, ids, cfgs, hoy),
-      () => TTL_VENTAS,
+      (v) => (parciales.has(v) ? TTL_PARCIAL : TTL_VENTAS),
     ),
     cacheOperacion.obtener(
-      `${clave}|${diaOperacion()}`,
-      () => leerOperacion(db, ids, ventanaLectura(hoy).desdeOp, hoy),
+      `${clave}|${diaOp}`,
+      () => leerOperacion(db, ids, ventanaLectura(hoy).desdeOp, hoy, diaOp),
       () => TTL_OPERACION,
     ),
   ]);
-  return { ...ventas, sucursales, operacion };
+  return { ...ventas, diaOperacion: diaOp, sucursales, operacion };
 }

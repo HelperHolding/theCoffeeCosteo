@@ -1245,7 +1245,12 @@ const RANKING: Record<string, { corto: string; color: string; icono: LucideIcon 
 const temaDe = (id: string) => RANKING[id] ?? { corto: id, color: 'bg-ink-2', icono: Trophy };
 
 /** Medallas: oro, plata y bronce como marcas (el texto queda en tinta). */
-const MEDALLA = ['bg-apertura', 'bg-line-strong', 'bg-incidencia'];
+// Plata va con tinta: sobre line-strong el texto claro no se lee.
+const MEDALLA = [
+  'bg-apertura text-primary-foreground',
+  'bg-line-strong text-ink',
+  'bg-incidencia text-primary-foreground',
+];
 
 function Podio({ general }: { general: DatosComparativa['general'] }) {
   const top = general.slice(0, 3);
@@ -1271,7 +1276,7 @@ function Podio({ general }: { general: DatosComparativa['general'] }) {
               />
               <span
                 className={cn(
-                  'grid place-items-center rounded-full font-display font-black text-primary-foreground',
+                  'grid place-items-center rounded-full font-display font-black',
                   MEDALLA[k],
                   k === 0 ? 'size-14 text-2xl' : 'size-11 text-lg',
                 )}
@@ -1315,7 +1320,7 @@ function PuntajeGeneral({ general }: { general: DatosComparativa['general'] }) {
           <span
             className={cn(
               'grid size-5 place-items-center rounded-full text-[10px] font-bold tabular',
-              i < 3 ? cn(MEDALLA[i], 'text-primary-foreground') : 'bg-surface-2 text-ink-2',
+              i < 3 ? MEDALLA[i] : 'bg-surface-2 text-ink-2',
             )}
           >
             {i + 1}
@@ -1459,7 +1464,11 @@ function Dispersion({ filas }: { filas: FilaRendimiento[] }) {
   const cs = puntos.map((f) => f.crecimiento!);
   const lim = Math.max(0.05, ...cs.map(Math.abs)) * 1.15;
   const ordenV = [...puntos].sort((a, b) => a.ventaCent - b.ventaCent);
-  const mediana = ordenV[Math.floor(ordenV.length / 2)].ventaCent;
+  const medio = ordenV.length / 2;
+  // Mediana real: con número par, el promedio de los dos del centro.
+  const mediana = Number.isInteger(medio)
+    ? (ordenV[medio - 1].ventaCent + ordenV[medio].ventaCent) / 2
+    : ordenV[Math.floor(medio)].ventaCent;
   const x = (v: number) => (v / maxV) * 100;
   const y = (c: number) => 50 - (c / lim) * 50;
   const signo = (c: number) => `${c >= 0 ? '+' : '−'}${pct(Math.abs(c), 1)}`;
@@ -1483,12 +1492,15 @@ function Dispersion({ filas }: { filas: FilaRendimiento[] }) {
           <span className="absolute right-0 bottom-0">{signo(-lim)}</span>
         </div>
         <div
-          className="relative h-72 overflow-hidden rounded-xl border border-line"
+          className="relative h-72 rounded-xl border border-line"
           role="img"
           aria-label={`Venta contra crecimiento: ${puntos.map((f) => `${f.nombre} ${compacto(f.ventaCent)} ${signo(f.crecimiento!)}`).join('; ')}`}
         >
-          <span className="absolute inset-x-0 top-0 h-1/2 bg-ok-soft/60" aria-hidden="true" />
-          <span className="absolute inset-x-0 bottom-0 h-1/2 bg-bad-soft/50" aria-hidden="true" />
+          <span className="absolute inset-x-0 top-0 h-1/2 rounded-t-xl bg-ok-soft/60" aria-hidden="true" />
+          <span
+            className="absolute inset-x-0 bottom-0 h-1/2 rounded-b-xl bg-bad-soft/50"
+            aria-hidden="true"
+          />
           <span className="absolute inset-x-0 top-1/2 border-t border-line-strong" aria-hidden="true" />
           <span
             className="absolute inset-y-0 border-l border-line-strong"
@@ -1510,7 +1522,8 @@ function Dispersion({ filas }: { filas: FilaRendimiento[] }) {
           {puntos.map((f) => {
             const px = x(f.ventaCent);
             const py = y(f.crecimiento!);
-            const derecha = px > 70;
+            // El nombre va hacia adentro de la gráfica para no salirse del recuadro.
+            const derecha = px > 55;
             return (
               <Link
                 key={f.companyId}
@@ -1582,15 +1595,14 @@ function Dispersion({ filas }: { filas: FilaRendimiento[] }) {
 
 function TarjetaRanking({ r }: { r: Ranking }) {
   const tema = temaDe(r.id);
-  const valores = r.todas.map((f) => Math.abs(f.valor));
-  const max = Math.max(...valores, 1e-9);
+  const valores = r.todas.map((f) => f.valor);
+  const max = Math.max(...valores, 0);
   const min = Math.min(...valores, 0);
+  const rango = max - min || 1;
+  // Escala con el 0 (o el mínimo, si hay negativos, como en crecimiento) a la izquierda: un valor más bajo nunca
+  // tiene la barra más larga. En «menor» gana el valor más bajo: la barra más larga es la del primero.
   const ancho = (v: number) =>
-    // En «menor» gana el valor más bajo: la barra más larga es la del primero.
-    Math.max(
-      4,
-      (r.orden === 'menor' ? 1 - (Math.abs(v) - min) / ((max - min) * 1.15 || 1) : Math.abs(v) / max) * 100,
-    );
+    Math.max(4, (r.orden === 'menor' ? 1 - (v - min) / (rango * 1.15) : (v - min) / rango) * 100);
   const fila = (f: Ranking['todas'][number], i: number) => (
     <li key={f.companyId}>
       <Link
@@ -1601,7 +1613,7 @@ function TarjetaRanking({ r }: { r: Ranking }) {
           <span
             className={cn(
               'grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold tabular',
-              i < 3 ? cn(MEDALLA[i], 'text-primary-foreground') : 'bg-surface-2 text-ink-2',
+              i < 3 ? MEDALLA[i] : 'bg-surface-2 text-ink-2',
             )}
           >
             {i + 1}
