@@ -80,8 +80,8 @@ if (servicioFalla) mensaje += ' ' + servicioFalla;
 //   también falla, avisa. Las sueltas van en el correo diario.
 // - Cierre, repaso o reposición que falla: avisa al momento (corren una vez).
 // - Si el problema sigue, otro correo cada 6 h (o si cambia de tipo).
-// - En el cierre diario, también si el portal se saltó pedidos, hubo pedidos que ya no aparecen, o hubo corridas que se
-//   recuperaron solas o fallaron sueltas.
+// - En el cierre diario, también si hubo pedidos que ya no aparecen, si lo que Rappi cuenta y no muestra pasa de 12 %
+//   de lo leído (normal: 7–10 %, docs/rappi-portal/01), o si hubo corridas que se recuperaron solas o fallaron sueltas.
 const st = $getWorkflowStaticData('global');
 const tipo = lote?.tipo ?? pedido.tipo;
 const hora = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
@@ -99,14 +99,26 @@ if (estado === 'error' || estado === 'sesion_expirada') {
     st.ultimoAviso = null;
     if (st.pendiente) { st.sueltas = [...(st.sueltas ?? []), st.pendiente].slice(-50); st.pendiente = null; }
   }
-  if (tipo === 'cierre' && (/menos de lo que contó/.test(mensaje) || (r?.body?.desaparecidos ?? 0) > 0)) avisar = true;
+  // Lectores de antes del 2026-12-11 no traen \`faltantes\` y listaban tienda por tienda: ahí no se avisa por eso.
+  const faltantesPct = Number(lote?.faltantes?.pct ?? 0);
+  if (tipo === 'cierre' && (faltantesPct > 12 || (r?.body?.desaparecidos ?? 0) > 0)) avisar = true;
 }
 // Corridas que se recuperaron solas (la sesión se cayó a media lectura y el lector volvió a entrar, #142): no son
 // falla, pero conviene saber si se vuelven frecuentes. Se juntan y van en UN correo al día, con el cierre de las 5:07.
 const recuperada = estado === 'ok' || estado === 'sin_ordenes' ? /A media lectura: (.*?) Se volvió a entrar/.exec(mensaje) : null;
 if (recuperada) st.recuperadas = [...(st.recuperadas ?? []), hora + ' (' + tipo + '): ' + recuperada[1]].slice(-50);
 let asunto = estado === 'sesion_expirada' ? 'el lector no pudo entrar' : estado === 'error' ? 'revisar lectura' : 'revisar pedidos';
-if (servicioFalla) st.servicio = [...(st.servicio ?? []), hora + ' (' + tipo + '): ' + servicioFalla.slice(0, 220)].slice(-50);
+// La conectividad (store-status-detail) da 500 a ratos, 1 o 2 veces al día, y la corrida siguiente (10 min) la vuelve a
+// leer: si solo falló eso y la siguiente sale bien, no va al correo. Dos seguidas, sí (las dos).
+const soloConectividad = tipo === 'vivo' && servicioFalla === lote?.servicio_error && /^Nivel de servicio con fallas: store-status-detail\\/retrieve \\d+\\.$/.test(servicioFalla ?? '');
+if (servicioFalla) {
+  const entrada = hora + ' (' + tipo + '): ' + servicioFalla.slice(0, 220);
+  if (soloConectividad && !st.conectividadPendiente) st.conectividadPendiente = entrada;
+  else {
+    st.servicio = [...(st.servicio ?? []), ...(st.conectividadPendiente ? [st.conectividadPendiente] : []), entrada].slice(-50);
+    st.conectividadPendiente = null;
+  }
+} else if (tipo === 'vivo' && lote?.servicio) st.conectividadPendiente = null;
 const rec = st.recuperadas ?? [];
 const sue = st.sueltas ?? [];
 const ser = st.servicio ?? [];
