@@ -33,7 +33,8 @@ async function todas<T>(
     filas.push(...((r.data ?? []) as T[]));
     if ((r.data ?? []).length < POR_PAGINA) return filas;
   }
-  return filas;
+  // Más de 50 páginas: mejor fallar que mostrar cifras cortadas sin decirlo.
+  throw new Error(`Demasiadas filas al leer ${que}.`);
 }
 
 const trozos = <T>(xs: T[], n: number) =>
@@ -115,6 +116,18 @@ async function leerOperacion(
       )
     : [];
 
+  // Respuestas y firmas por checklist, una vez (armarDia corre por sucursal y día).
+  const porChecklist = <T extends Record<string, unknown>>(xs: T[]) => {
+    const m = new Map<number, T[]>();
+    for (const x of xs) {
+      const k = Number(x.checklist_id);
+      m.set(k, [...(m.get(k) ?? []), x]);
+    }
+    return m;
+  };
+  const respuestasDe = porChecklist(respuestas);
+  const firmasDe = porChecklist(firmas);
+
   return ids.map((id): OperacionSucursal => {
     const propios = checklists.filter((c) => c.company_id === id);
     const dias = [...new Set(propios.map((c) => c.dia))].sort();
@@ -127,8 +140,8 @@ async function leerOperacion(
         secciones: (secciones.data ?? []) as never,
         puntos: puntos as never,
         checklists: ch as never,
-        respuestas: respuestas.filter((r) => cids.has(r.checklist_id as number)) as never,
-        firmas: firmas.filter((f) => cids.has(f.checklist_id as number)) as never,
+        respuestas: [...cids].flatMap((c) => respuestasDe.get(c) ?? []) as never,
+        firmas: [...cids].flatMap((c) => firmasDe.get(c) ?? []) as never,
         incidencias:
           dia === diaHoy ? ((incidencias.data ?? []).filter((i) => i.company_id === id) as never) : [],
         vigente: vigentes.get(id) ?? null,
@@ -261,7 +274,8 @@ export async function leerEntradaVista(
     menuDe.set(id, x);
     return x;
   };
-  if (!menu.error) {
+  if (menu.error) console.error('[franquiciatarios/panel] menú de Rappi:', menu.error.message);
+  else {
     const m = menu.data as Menu;
     for (const t of m?.por_tienda ?? []) {
       const id = tiendaDe.get(t.tienda);
@@ -276,6 +290,7 @@ export async function leerEntradaVista(
 
   return {
     hoy,
+    diaOperacion: diaOperacion(),
     sucursales,
     tablero: armarHoy(hoyRpc.data as RpcHoy, cfgs).sucursales,
     dias,

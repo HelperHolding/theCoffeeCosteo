@@ -47,6 +47,7 @@ export async function vistaFranquiciatario(s: Awaited<ReturnType<typeof sesionFr
           .eq('rol', 'franquiciatario')
           .eq('activo', true)
       : null;
+    if (r?.error) console.error('[franquiciatarios] franquiciatarios activos:', r.error.message);
     const con = new Set((r?.data ?? []).map((x) => Number(x.company_id)));
     roles = new Map([...s.sucursales].filter(([id]) => con.has(id)));
   }

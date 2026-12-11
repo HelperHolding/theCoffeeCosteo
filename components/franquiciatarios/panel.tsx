@@ -156,7 +156,7 @@ export function SelectorPeriodo({ actual, ruta }: { actual: ClavePeriodo; ruta: 
   return (
     <nav
       aria-label="Periodo"
-      className="inline-flex rounded-xl border border-line bg-surface p-1 shadow-card"
+      className="inline-flex max-w-full overflow-x-auto rounded-xl border border-line bg-surface p-1 shadow-card"
     >
       {(Object.keys(PERIODOS) as ClavePeriodo[]).map((k) => (
         <Link
@@ -545,8 +545,11 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
             </thead>
             <tbody className="divide-y divide-line">
               {datos.filas.map((f) => (
-                <tr key={f.companyId} className="hover:bg-surface-2/60">
-                  <th scope="row" className="sticky left-0 bg-surface px-3 py-2.5 text-left font-normal">
+                <tr key={f.companyId} className="group hover:bg-surface-2">
+                  <th
+                    scope="row"
+                    className="sticky left-0 bg-surface px-3 py-2.5 text-left font-normal group-hover:bg-surface-2"
+                  >
                     <Link
                       href={`/franquiciatarios/${f.companyId}`}
                       className="rounded font-semibold hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45"

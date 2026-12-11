@@ -71,6 +71,8 @@ export interface OperacionSucursal {
 export interface EntradaVista {
   /** Fecha local de hoy (la del corte de venta). */
   hoy: string;
+  /** Día de operación en curso (cambia a las 4:00): checklist y conteos se cuentan por él. Sin él, = hoy. */
+  diaOperacion?: string;
   sucursales: SucursalBase[];
   tablero: SucursalTablero[];
   dias: DiaVenta[];
@@ -248,6 +250,14 @@ function rappiDe(ix: Indices, id: number, desde: string, hasta: string, conRappi
   if (!conRappi) return null;
   const filas = (ix.rappi.get(id) ?? []).filter((f) => f.fecha >= desde && f.fecha <= hasta);
   const t = sumarServicio(filas);
+  // Rappi reporta 0.00 cuando no midió la espera: esos días no cuentan (ni bajan el promedio).
+  let esperaSuma = 0;
+  let esperaPeso = 0;
+  for (const f of filas)
+    if (Number(f.espera_repartidor) > 0 && Number(f.finalizados) > 0) {
+      esperaSuma += Number(f.espera_repartidor) * Number(f.finalizados);
+      esperaPeso += Number(f.finalizados);
+    }
   return {
     pedidos: t.pedidos,
     // Rappi da la disponibilidad en % (0–100); aquí todo va de 0 a 1.
@@ -255,8 +265,7 @@ function rappiDe(ix: Indices, id: number, desde: string, hasta: string, conRappi
     cocina: t.tasaCocina,
     reclamos: t.tasaReclamos,
     rechazos: t.tasaRechazos,
-    // Rappi reporta 0.00 cuando no midió la espera: 0 = sin dato.
-    espera: t.espera ? t.espera : null,
+    espera: esperaPeso ? esperaSuma / esperaPeso : null,
     apagados: ix.menu.get(id)?.apagados.length ?? null,
   };
 }
@@ -288,6 +297,7 @@ export function armarPanel(e: EntradaVista): Panel {
   let hoyComp = 0;
   let baseComp = 0;
   let mesTotal = 0;
+  let mesConMeta = 0;
   let metaTotal = 0;
   let ritmoVenta = 0;
   let ritmoMeta = 0;
@@ -319,9 +329,11 @@ export function armarPanel(e: EntradaVista): Panel {
     const ritmo = metaAyer ? ventaAyer / metaAyer : null;
     if (metaMes !== null) {
       metaTotal += metaMes;
+      mesConMeta += ventaMes;
       conMeta++;
     }
-    if (metaAyer) {
+    // Mismo conjunto que metaTotal (las que tienen meta del mes y metas diarias), para que la marca no mezcle.
+    if (metaAyer && metaMes !== null) {
       ritmoVenta += ventaAyer;
       ritmoMeta += metaAyer;
     }
@@ -330,7 +342,7 @@ export function armarPanel(e: EntradaVista): Panel {
       (_, i) => ix.venta.get(s.companyId)?.get(sumarDias(e.hoy, i - 14))?.venta ?? 0,
     );
     const op = ix.oper.get(s.companyId);
-    const usa = usaPlataforma(op?.ultimoRegistro ?? null, e.hoy);
+    const usa = usaPlataforma(op?.ultimoRegistro ?? null, e.diaOperacion ?? e.hoy);
     const r = rappiDe(ix, s.companyId, desde7, ayer, conRappi.has(s.companyId));
 
     const insignias: Insignia[] = [];
@@ -384,7 +396,7 @@ export function armarPanel(e: EntradaVista): Panel {
     cambioHoy: div(hoyComp - baseComp, baseComp),
     ventaMesCent: mesTotal,
     metaMesCent: conMeta ? metaTotal : null,
-    avanceMes: conMeta && metaTotal > 0 ? mesTotal / metaTotal : null,
+    avanceMes: conMeta && metaTotal > 0 ? mesConMeta / metaTotal : null,
     ritmo: div(ritmoVenta, ritmoMeta),
     esperadoMes: conMeta && metaTotal > 0 && ritmoMeta > 0 ? ritmoMeta / metaTotal : null,
     alertas: tarjetas.reduce((s, t) => s + (t.urgencia > 0 ? 1 : 0), 0),
@@ -404,7 +416,7 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
   const costeo = new Map<number, CosteoMes>();
   // Margen: el mes del periodo; si aún no se calcula, el último mes que haya (se dice en la fuente).
   for (const c of [...e.costeo].sort((a, b) => a.mes.localeCompare(b.mes)))
-    if (c.mes <= primeroDe(periodo.hasta)) costeo.set(c.company_id, c);
+    if (c.mes <= primeroDe(periodo.hasta) && c.margen !== null) costeo.set(c.company_id, c);
 
   const filas = e.sucursales.map((s): FilaRendimiento => {
     const v = sumaVenta(ix, s.companyId, periodo.desde, periodo.hasta);
@@ -512,8 +524,12 @@ export function armarHallazgos(e: EntradaVista): Hallazgo[] {
   const mes = primeroDe(e.hoy);
   const desde7 = sumarDias(e.hoy, -7);
   const conRappi = new Set(e.conRappi);
+  // Checklist y conteos van por día de operación (de 4:00 a 4:00): entre 00:00 y 4:00 «ayer» sigue siendo antier.
+  const diaOp = e.diaOperacion ?? e.hoy;
+  const ayerOp = sumarDias(diaOp, -1);
   const margenUltimo = new Map<number, CosteoMes>();
-  for (const c of [...e.costeo].sort((a, b) => a.mes.localeCompare(b.mes))) margenUltimo.set(c.company_id, c);
+  for (const c of [...e.costeo].sort((a, b) => a.mes.localeCompare(b.mes)))
+    if (c.margen !== null) margenUltimo.set(c.company_id, c);
   const lista: Hallazgo[] = [];
   const agregar = (
     h: Omit<Hallazgo, 'sucursales'>,
@@ -566,8 +582,8 @@ export function armarHallazgos(e: EntradaVista): Hallazgo[] {
     },
     (s) => {
       const op = ix.oper.get(s.companyId);
-      if (!op || !usaPlataforma(op.ultimoRegistro, e.hoy)) return null;
-      const d = op.checklist.find((c) => c.dia === ayer);
+      if (!op || !usaPlataforma(op.ultimoRegistro, diaOp)) return null;
+      const d = op.checklist.find((c) => c.dia === ayerOp);
       if (d && d.avance >= 1) return null;
       return { dato: d ? `${pct(d.avance)} hecho` : 'sin registrar', seccion: 'checklist' };
     },
@@ -582,7 +598,7 @@ export function armarHallazgos(e: EntradaVista): Hallazgo[] {
     },
     (s) => {
       const op = ix.oper.get(s.companyId);
-      return op?.hoy && op.hoy.avisos > 0 && usaPlataforma(op.ultimoRegistro, e.hoy)
+      return op?.hoy && op.hoy.avisos > 0 && usaPlataforma(op.ultimoRegistro, diaOp)
         ? { dato: `${op.hoy.avisos} ${op.hoy.avisos === 1 ? 'aviso' : 'avisos'}`, seccion: 'avisos' }
         : null;
     },
@@ -597,8 +613,8 @@ export function armarHallazgos(e: EntradaVista): Hallazgo[] {
     },
     (s) => {
       const op = ix.oper.get(s.companyId);
-      if (!op || !usaPlataforma(op.ultimoRegistro, e.hoy)) return null;
-      return op.conteos.includes(ayer) ? null : { dato: 'sin conteo', seccion: 'conteo' };
+      if (!op || !usaPlataforma(op.ultimoRegistro, diaOp)) return null;
+      return op.conteos.includes(ayerOp) ? null : { dato: 'sin conteo', seccion: 'conteo' };
     },
   );
   agregar(
@@ -696,7 +712,7 @@ export function armarHallazgos(e: EntradaVista): Hallazgo[] {
       detalle: `Sin checklist ni conteos en los últimos ${UMBRALES.diasPlataforma} días: su operación no se puede medir.`,
       fuente: 'Checklist y conteos',
     },
-    (s) => (usaPlataforma(ix.oper.get(s.companyId)?.ultimoRegistro ?? null, e.hoy) ? null : {}),
+    (s) => (usaPlataforma(ix.oper.get(s.companyId)?.ultimoRegistro ?? null, diaOp) ? null : {}),
   );
   const orden = { alta: 0, media: 1, info: 2 };
   return lista.sort(

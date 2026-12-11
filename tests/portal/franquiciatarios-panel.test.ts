@@ -322,3 +322,29 @@ describe('menú «Mis sucursales»', () => {
     expect(titulos(gruposFranquicia({ ...base, gestor: false, varias: false }))).toEqual(['Essentia']);
   });
 });
+
+describe('correcciones de la revisión', () => {
+  it('avance del mes del total: solo la venta de las que tienen meta (Legacy no tiene)', () => {
+    const p = armarPanel(entrada());
+    const conMeta = p.tarjetas.filter((t) => t.metaMesCent !== null).reduce((s, t) => s + t.ventaMesCent, 0);
+    expect(p.avanceMes).toBeCloseTo(conMeta / (27_900_000 + 24_800_000));
+    expect(p.ventaMesCent).toBeGreaterThan(conMeta);
+  });
+
+  it('entre 00:00 y 4:00 el «ayer» del checklist y el conteo es el del día de operación', () => {
+    const e = { ...entrada(), diaOperacion: sumarDias(HOY, -1) };
+    // Día de operación 10-dic: «ayer» = 9-dic, completo (avance 1) y con conteo.
+    const h = armarHallazgos(e);
+    expect(h.find((x) => x.id === 'checklist-ayer')).toBeUndefined();
+    expect(h.find((x) => x.id === 'conteo')).toBeUndefined();
+  });
+
+  it('espera del repartidor en 0.00 (sin dato) no baja el promedio', () => {
+    const e = entrada();
+    e.rappi = e.rappi.map((r, i) =>
+      r.company_id === 514 && i % 4 === 0 ? { ...r, espera_repartidor: 0 } : r,
+    );
+    const f = armarRendimiento(e, periodoDe('7d', HOY)).filas.find((x) => x.companyId === 514)!;
+    expect(f.rappi!.espera).toBe(4);
+  });
+});
