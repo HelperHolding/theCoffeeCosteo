@@ -1153,3 +1153,59 @@ describe('pendientes chicos de Rappi (2026-12-11)', () => {
     expect(opcionPos('Leche', 'Leche de coco', 'SHMA')).toBe('Coconut Milk');
   });
 });
+
+describe('«Añade una bebida» como combo (Carlos, 2026-12-11)', () => {
+  it('sándwich + Iced latte: la bebida con sus opciones, el sándwich con su mayonesa', () => {
+    const [l] = lineasDe(
+      producto('Sandwich Jamón, Queso, Cherry y Orégano', 243, [
+        ['SABOR', 'mayonesa chipotle'],
+        ['Añade una bebida', 'Iced latte', 92],
+        ['TAMAÑO FRIO', 'Tradicional - 440 ml'],
+        ['MIEL', 'Poco'],
+        ['CAFÉ', 'Double Shot ( 36ml )'],
+        ['ELIGE TU LECHE', 'Sin Lactosa', 15],
+      ]),
+    );
+    expect(l.codigo).toBe('RAPPI-COMBO:sandwich jamón, queso, cherry y orégano + bebida');
+    expect(l.partes?.map((p) => [p.codigo, nombres(p.customs)])).toEqual([
+      ['5IL', ['Regular - 440ml', 'Less Honey', 'Double shot (36ml)', 'Lactose free']],
+      ['BR3', ['Chipotle Mayo']],
+    ]);
+    // La venta no cambia: precio del renglón = base + acompañamientos con precio.
+    expect(l.importeCent + l.customs.reduce((s, c) => s + c.importeCent, 0)).toBe(24300);
+  });
+
+  it('Banana Cake + Americano sin leche y Cinnamon Roll + True White', () => {
+    const [banana] = lineasDe(
+      producto('Banana Cake', 136, [
+        ['Añade una bebida', 'Americano', 68],
+        ['CAFÉ', 'Single Shot ( 18ml )'],
+        ['TAMAÑO CALIENTE', 'Tradicional - 240 ml'],
+        ['AÑADE LECHE', 'Sin Leche'],
+      ]),
+    );
+    // Nombre propio: no comparte nombre con el alimento solo (las líneas sin código de la App se ligan por nombre).
+    expect(banana.nombre).toBe('Banana Cake + bebida');
+    expect(banana.partes?.map((p) => [p.codigo, nombres(p.customs)])).toEqual([
+      ['2AM', ['Single Shot (18ml)', 'Regular - 240ml', 'No Milk (Americano)']],
+      ['CAKBANAPP', []],
+    ]);
+    const [roll] = lineasDe(
+      producto('Cinnamon Roll', 165, [
+        ['Añade una bebida', 'True White', 90],
+        ['TAMAÑO CALIENTE', 'Grande 355 ml', 15],
+      ]),
+    );
+    expect(roll.partes?.map((p) => [p.codigo, nombres(p.customs)])).toEqual([
+      ['4TW', ['Large - 355ml']],
+      ['5CR', []],
+    ]);
+  });
+
+  it('sin bebida añadida, el alimento sigue solo', () => {
+    const [l] = lineasDe(producto('Banana Cake', 63));
+    expect(l.codigo).toBe('CAKBANAPP');
+    expect(l.nombre).toBe('Banana Cake');
+    expect(l.partes).toBeUndefined();
+  });
+});

@@ -228,6 +228,16 @@ export const COMBOS_RAPPI: Readonly<Record<string, readonly ParteCombo[]>> = {
     },
   ],
 };
+/**
+ * Menú de diciembre: a un pan, cake o sándwich se le puede añadir una bebida («Añade una bebida»: Iced latte, True White,
+ * Americano). Se costea como combo: la bebida con su vaso, leche, café, miel y temperatura, y el alimento con su
+ * mayonesa (Carlos, 2026-12-11). La línea queda aparte del alimento solo («<alimento> + bebida»).
+ */
+const CATEGORIA_ANADE_BEBIDA = 'añade una bebida';
+const comboConBebida = (alimento: string): readonly ParteCombo[] => [
+  { eleccion: [CATEGORIA_ANADE_BEBIDA], personaliza: [...BEBIDA, ...JARABES_BEBIDA] },
+  { fijo: alimento, personaliza: MAYONESA_COMBO },
+];
 
 /**
  * Acompañamiento de Rappi → personalización del POS, por categoría normalizada (Rappi la escribe con variantes:
@@ -618,7 +628,9 @@ export function lineasDe(x: ProductoRappi): (LineaNormal & { partes?: ParteLinea
   const sabor = x.opciones.find((o) => normalizarRappi(o.categoria) === CATEGORIA_SABOR);
   nombre = (sabor && SABORES_RAPPI[normalizarRappi(nombre)]?.[normalizarRappi(sabor.descripcion)]) ?? nombre;
   const clave = normalizarRappi(nombre);
-  const combo = COMBOS_RAPPI[clave];
+  const conBebida =
+    !COMBOS_RAPPI[clave] && x.opciones.some((o) => normalizarRappi(o.categoria) === CATEGORIA_ANADE_BEBIDA);
+  const combo = COMBOS_RAPPI[clave] ?? (conBebida ? comboConBebida(nombre) : undefined);
   let codigo = PRODUCTOS_RAPPI[clave] ?? SIN_ENLACE(nombre);
   let lineaCustoms: CustomNormal[];
   let partes: ParteLinea[] | undefined;
@@ -642,7 +654,11 @@ export function lineasDe(x: ProductoRappi): (LineaNormal & { partes?: ParteLinea
     };
   }
   if (combo) {
-    codigo = `RAPPI-COMBO:${clave}`;
+    codigo = conBebida ? `RAPPI-COMBO:${clave} + bebida` : `RAPPI-COMBO:${clave}`;
+    // Con bebida añadida, la línea no se llama como el alimento solo: si compartiera el nombre con otro código, las
+    // líneas sin código de la App con ese nombre dejarían de ligarse (identidad por nombre único en el periodo).
+    const alimento = nombre;
+    if (conBebida) nombre = `${alimento} + bebida`;
     // Todos los acompañamientos con precio quedan en la línea (importe); las partes llevan sus personalizaciones.
     lineaCustoms = x.opciones
       .filter((o) => o.precio)
