@@ -69,7 +69,9 @@ const textos: Record<Seccion, { marca: [string, string]; buscar: string; registr
     marca: ['Operación', 'sucursal'],
     buscar: 'Buscar pantalla…',
     registros: 'Sucursales',
-  },  soporte: { marca: ['Ayuda', 'Help Desk'], buscar: 'Buscar pantalla…', registros: 'Registros' },
+  },
+  rh: { marca: ['RH', 'personal'], buscar: 'Buscar sucursal o pantalla…', registros: 'Sucursales' },
+  soporte: { marca: ['Ayuda', 'Help Desk'], buscar: 'Buscar pantalla…', registros: 'Registros' },
 };
 
 export function Marco({

@@ -91,6 +91,20 @@ export async function sesionComercializadora(redirigir = true) {
   return { ...s, accesos: a, nivel: a.comercializadora };
 }
 
+/**
+ * RH: solo con la fila 'rh' en perfil_modulos (al arrancar, los 4 desarrolladores; migración 124). Lo exige el layout
+ * y cada página, así que entrar directo a /rh sin acceso manda a Inicio aunque el menú no lo muestre.
+ */
+export async function sesionRh(redirigir = true) {
+  const s = await sesion(undefined, redirigir, { sinCosteo: true });
+  const a = await accesos(s.db, s.perfil.user_id);
+  if (!a.rh) {
+    if (redirigir) redirect('/');
+    throw new Error('No tienes acceso a RH');
+  }
+  return { ...s, accesos: a, nivel: a.rh };
+}
+
 /** company_id asignadas al usuario en perfil_sucursales. Falla cerrado: cualquier error al leer = ninguna. */
 const companiasAsignadas = async (db: Db, userId: string): Promise<number[]> => {
   const r = await db.from('perfil_sucursales').select('company_id').eq('user_id', userId);

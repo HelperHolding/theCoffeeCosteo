@@ -216,6 +216,13 @@ const gruposBi: Grupo[] = [
   },
 ];
 
+const gruposRh: Grupo[] = [
+  {
+    titulo: 'RH',
+    enlaces: [{ href: '/rh', nombre: 'Tablero de personal', icono: LayoutGrid, exacto: true }],
+  },
+];
+
 const gruposComercializadora: Grupo[] = [
   {
     titulo: 'Operación',
@@ -265,6 +272,7 @@ const gruposPorSeccion: Record<Seccion, Grupo[]> = {
   bi: gruposBi,
   comercializadora: gruposComercializadora,
   franquiciatarios: [],
+  rh: gruposRh,
   soporte: [],
 };
 
