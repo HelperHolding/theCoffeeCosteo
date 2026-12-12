@@ -12,6 +12,7 @@ import { VISTAS_CRM, VistaExpedienteUnificado, VistaPipeline } from './crm-unifi
 import { VistaSucursales } from './sucursales';
 import { VistaTableroGuadalajara, VistaTableroMexico } from './tablero-mexico';
 import { VistaBi } from './bi';
+import { VistaRh } from './rh';
 import { VistaFranquiciatarios } from './franquiciatarios';
 import { VistaPanelFranq } from './franq-panel';
 import { VistaSoporte_ } from './soporte';
@@ -54,6 +55,8 @@ const vistaCrm = VISTAS_CRM[new URLSearchParams(window.location.search).get('vis
 createRoot(document.getElementById('root')!).render(
   vistaCrm ? (
     vistaCrm()
+  ) : new URLSearchParams(window.location.search).has('vista-rh') ? (
+    <VistaRh />
   ) : new URLSearchParams(window.location.search).has('listas-costeo') ? (
     <VistaListasSucursal />
   ) : new URLSearchParams(window.location.search).has('inventario-com') ? (

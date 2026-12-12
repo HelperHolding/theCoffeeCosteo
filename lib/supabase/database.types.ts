@@ -29,7 +29,14 @@ export type NivelModulo = 'desarrollador' | 'edicion' | 'lectura';
 export interface PerfilModulo {
   user_id: string;
   modulo:
-    'crm' | 'sucursales' | 'sucursales_costeo' | 'bi' | 'comercializadora' | 'franquiciatarios' | 'soporte';
+    | 'crm'
+    | 'sucursales'
+    | 'sucursales_costeo'
+    | 'bi'
+    | 'comercializadora'
+    | 'franquiciatarios'
+    | 'soporte'
+    | 'rh';
   nivel: NivelModulo;
   creado_en: string;
 }

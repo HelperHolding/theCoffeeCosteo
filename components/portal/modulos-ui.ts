@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   ShoppingCart,
   Store,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { IdModulo } from '@/lib/portal/modulos';
@@ -76,6 +77,14 @@ export const ESTILO_MODULO: Record<IdModulo, EstiloModulo> = {
     suave: 'bg-tira-soft',
     borde: 'border-tira/35',
     tono: 'var(--color-tira)',
+  },
+  rh: {
+    icono: Users,
+    texto: 'text-durante',
+    marca: 'bg-durante',
+    suave: 'bg-durante-soft',
+    borde: 'border-durante/35',
+    tono: 'var(--color-durante)',
   },
 };
 
