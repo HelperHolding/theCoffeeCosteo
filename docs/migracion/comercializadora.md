@@ -199,3 +199,19 @@ El cron sigue inactivo: `select jobname, active from cron.job;` debe mostrar los
 - Cuando una OC pasa a emitida en Zoho, n8n manda su PDF por WhatsApp al número del campo "WhatsApp OCs" del proveedor, una sola vez por OC. Registro en `com_oc_whatsapp` (migración 78), columna "WhatsApp" en Órdenes e interruptor en Configuración (`config.whatsapp`, apagado por omisión).
 - La Edge Function `com-oc-whatsapp` solo acepta su propio secreto (`OC_WHATSAPP_SECRETO`, header `x-oc-whatsapp-secreto`); `COM_SECRETO` no la abre. Sus correos a compras@ pasan por `COM_EFECTOS_EXTERNOS` como los demás.
 - Puesta en marcha (Meta, n8n, Zoho y la prueba): `docs/migracion/whatsapp-oc.md`.
+
+## 18. Recepción de la sucursal → paquete y envío entregados en Zoho (spec 2026-12-11)
+
+- **Qué hace:** cuando una sucursal registra en el portal la recepción de un pedido a la Comercializadora, el trigger de `franq_recepciones` deja un pendiente en `com_zoho_entregas` (migración 124). La Edge Function `zoho-entregas` lo toma, busca la OV por su referencia (`#CMS3395` del pedido = `CMS3395` en Zoho; una sola OV no anulada de un cliente `SUCURSALES THE COFFEE-…`) y deja hecho solo lo que falte: paquete con lo no empacado, envío `PICK UP` con los paquetes sin envío, y entregado. Fecha = día de la recepción (CDMX). Si ya estaba todo entregado, queda `sin_cambios`.
+- **Recepción parcial:** Zoho queda con la OV completa entregada (lo que salió del CEDIS); las diferencias se quedan en el portal y van en la nota del paquete y del envío.
+- **Disparo:** la acción de recibir llama la función al momento (`after`, no hace esperar a la sucursal) y el job `zoho-entregas` (`17,47 * * * *`, creado **inactivo**) reintenta: 15 min, 30, 1 h… hasta 6 intentos; después `error` y correo único a `config.auto.correos` (o compras@) y aviso en **Envíos**.
+- **Modo:** `com_plan_config.config.zoho_entregas.modo`. Sin valor = **simulación**: solo lee Zoho y guarda en `acciones` lo que haría (la fila sigue pendiente y se revisa cada 6 h). `"real"` escribe. También hace falta `COM_EFECTOS_EXTERNOS=si` (ya está desde el cutover).
+- **Token:** secreto `ZOHO_ENTREGAS_REFRESH_TOKEN` (propio; no toca el de OCs ni el de reportes), generado por el usuario con permisos de órdenes de venta, paquetes y envíos de Zoho Books. Sin él, cada corrida falla con "Falta el secreto…" y la fila se reintenta.
+- **Puesta en marcha (con OK del usuario):**
+  1. `supabase functions deploy zoho-entregas --project-ref jpqkmnfjwzniptszjuli`;
+  2. poner `ZOHO_ENTREGAS_REFRESH_TOKEN` en los secretos de las funciones;
+  3. dejar correr en simulación y revisar `select folio, salesorder_number, acciones, error from com_zoho_entregas order by id desc;`
+  4. prender: `update com_plan_config set config = jsonb_set(config, '{zoho_entregas}', '{"modo":"real"}'::jsonb), version = version + 1 where id = 1;`
+  5. activar el job: `select cron.alter_job(jobid, active := true) from cron.job where jobname = 'zoho-entregas';`
+- **Apagar:** quitar `modo` (vuelve a simulación) o desactivar el job.
+- **Bitácora:** `select inicio, ok, error, resumen from com_sync_log where proceso = 'zoho-entregas' order by inicio desc limit 5;`

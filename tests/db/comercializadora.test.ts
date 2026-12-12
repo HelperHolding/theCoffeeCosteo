@@ -10,6 +10,7 @@ const TABLAS = [
   'com_sync_cambios', 'com_sync_log', 'com_zoho_oc_lineas', 'com_zoho_proveedor',
   'com_reporte_config', 'com_reporte_saldos', 'com_reporte_semanal_cache',
   'com_compras_factura', 'com_compras_oc', 'com_compras_recepcion', 'com_compras_sync_estado', 'com_compras_venta_semana',
+  'com_zoho_entregas',
 ];
 
 async function sembrar(db: PGlite) {
