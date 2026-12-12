@@ -7,14 +7,14 @@ Corte: 2026-12-11. La base es [01-ANALISIS-SHEETS.md](01-ANALISIS-SHEETS.md), qu
 | Fase | Qué entrega | Depende de | Estado |
 |---|---|---|---|
 | F0 | Cuenta de servicio de Google con acceso de **lectura** a los 2 Sheets (y a “P.E. Sucursales”); variables en Vercel | acción de Carlos | **pendiente (humano)**; corre en paralelo a F1 |
-| F1 | Módulo RH visible solo para 4 desarrolladores; cálculos puros con pruebas; tablero con KPIs y paneles 1–5 sobre datos de prueba (*fixture*) | nada | **PR abierto** (rama `feat/rh-modulo`, migración 124 sin aplicar) |
+| F1 | Módulo RH visible solo para 4 desarrolladores; cálculos puros con pruebas; tablero con KPIs y paneles 1–5 sobre datos de prueba (*fixture*) | nada | **PR abierto** (rama `feat/rh-modulo`, migración 124 aplicada 2026-12-11) |
 | F2 | Conexión en vivo: lectura de Sheets por API, caché de 60 s, botón Actualizar, aviso al editar (Apps Script → webhook) | F0 y F1 mergeada | borrador |
 | F3 | Paneles 6–10 (puesto/turno, nómina contra presupuesto, costo de rotación, calidad de captura, tabla de plantilla) y Dodo afinado | F2 | borrador |
 | F4 | Foto diaria en Supabase (cron) para historia y tendencias de plantilla | F2 | borrador |
 
 ## Resultado de la F1 (2026-12-11)
 
-- Rama `feat/rh-modulo`; migración `20261211000124_rh_modulo.sql` (**sin aplicar**): agrega `'rh'` al check y da `desarrollador` por `user_id` a Carlos Valencia, Halim Simon, Ernesto Marín y Sebastian Cervera Maltos. Son sus perfiles admin; no las cuentas de franquiciado «Halim» ni «Cacho Marin» (finanzas@).
+- Rama `feat/rh-modulo`; migración `20261211000124_rh_modulo.sql` (**aplicada 2026-12-11** con `scripts/rh/aplicar-124.ts`): agrega `'rh'` al check y da `desarrollador` por `user_id` a Carlos Valencia, Halim Simon, Ernesto Marín y Sebastian Cervera Maltos. Son sus perfiles admin; no las cuentas de franquiciado «Halim» ni «Cacho Marin» (finanzas@).
 - Código: `lib/rh/` (tipos, normalizar, calculos, fuente, fixtures) · `components/rh/` · `app/(rh)/rh/` · arnés `?vista-rh=thecoffee|dodo|formato`.
 - Los fixtures quedaron en `lib/rh/fixtures.ts` (no en `tests/rh/fixtures/`), porque `fuente.ts` y el arnés también los usan. Los nombres son ficticios.
 - Capturas en `docs/rh/capturas/`.
