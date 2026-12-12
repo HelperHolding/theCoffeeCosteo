@@ -85,8 +85,8 @@ export function TableroRh({
         <p className="flex items-start gap-2 rounded-xl border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-ink-2">
           <FlaskConical size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn" />
           <span>
-            <b>Datos de prueba.</b> Nombres y cifras inventados con la forma de los Sheets de RH. La conexión
-            en vivo con Google Sheets llega en la siguiente fase.
+            <b>Datos de prueba.</b> Nombres y cifras inventados con la forma de los Sheets de RH. Se cambian
+            por los del Sheet en cuanto se configure la cuenta de Google (docs/rh/03-CONEXION-SHEETS.md).
           </span>
         </p>
       )}
