@@ -14,6 +14,7 @@ import { armarPedidos } from '@/lib/franquiciatarios/pedidos';
 import { leerPedidosSucursal } from '@/lib/franquiciatarios/pedidos-servidor';
 import { equivalenciasLista } from '@/lib/franquiciatarios/existencias-servidor';
 import { entradasDePedido } from '@/lib/franquiciatarios/existencias';
+import { archivosFactura, SIN_FACTURA, type ArchivoFactura } from '@/lib/franquiciatarios/facturas';
 import type {
   MomentoArqueo,
   MomentoConteo,
@@ -23,7 +24,8 @@ import type {
   TipoFirma,
 } from '@/lib/franquiciatarios/tipos';
 
-export type Resultado = { ok: true } | { error: string };
+/** `aviso`: se guardó lo principal pero algo secundario no (p. ej. la recepción sí y su factura no). */
+export type Resultado = { ok: true; aviso?: string } | { error: string };
 
 const SECCIONES: SeccionClave[] = ['apertura', 'durante', 'cambio', 'medio', 'cierre'];
 const FIRMAS: TipoFirma[] = ['responsable', 'entrega', 'recibe', 'visto_bueno'];
@@ -68,6 +70,92 @@ async function ejecutar(fn: () => PromiseLike<{ error: { message: string } | nul
   } catch (e) {
     return fallo(e);
   }
+}
+
+type Contexto = NonNullable<Awaited<ReturnType<typeof contexto>>>;
+
+/**
+ * Registra una recepción y le liga su factura (migración 125). Primero la recepción (es lo que mueve el inventario);
+ * si la factura no se pudo ligar, la recepción queda y el aviso dice que se suba desde «Recibido».
+ */
+async function recibirConFactura(
+  c: Contexto,
+  datos: {
+    companyId: number;
+    barista: number | null;
+    dispositivo: string | null;
+    archivos: ArchivoFactura[];
+  },
+  registrar: () => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  destino: (dato: unknown) => { tipo: 'pedido' | 'compra'; id: number },
+): Promise<Resultado> {
+  let d: { tipo: 'pedido' | 'compra'; id: number };
+  try {
+    const r = await registrar();
+    if (r.error) return fallo(r.error);
+    d = destino(r.data);
+  } catch (e) {
+    return fallo(e);
+  }
+  refresh();
+  // Un reintento: el registro de la recepción ya quedó y un corte momentáneo no debe dejarla sin factura.
+  let ligada = await ligarFactura(c, { ...datos, ...d });
+  if ('error' in ligada) ligada = await ligarFactura(c, { ...datos, ...d });
+  return 'error' in ligada
+    ? {
+        ok: true,
+        aviso: `La recepción quedó registrada, pero la factura no: ${ligada.error} Súbela desde «Recibido».`,
+      }
+    : { ok: true };
+}
+
+async function ligarFactura(
+  c: Contexto,
+  d: {
+    companyId: number;
+    tipo: 'pedido' | 'compra';
+    id: number;
+    barista: number | null;
+    dispositivo: string | null;
+    archivos: ArchivoFactura[];
+  },
+): Promise<Resultado> {
+  if (!Number.isSafeInteger(d.id) || d.id <= 0) return { error: 'No se encontró la recepción.' };
+  return ejecutar(() =>
+    c.db.rpc('franq_factura_registrar', {
+      p_company: d.companyId,
+      p_tipo: d.tipo,
+      p_id: d.id,
+      p_archivos: d.archivos,
+      p_barista: d.barista,
+      p_dispositivo: d.dispositivo,
+    }),
+  );
+}
+
+/** Factura de una recepción que ya se registró (las anteriores a la 125 o cuando falló al recibir). Cualquier rol. */
+export async function agregarFactura(datos: {
+  companyId: number;
+  tipo: 'pedido' | 'compra';
+  /** pedido: id de la recepción (franq_recepciones); compra: id de la compra. */
+  id: number;
+  facturas: ArchivoFactura[];
+}): Promise<Resultado> {
+  if (datos.tipo !== 'pedido' && datos.tipo !== 'compra') return { error: 'Datos inválidos.' };
+  const archivos = archivosFactura(datos.facturas, datos.companyId);
+  if (!archivos) return { error: SIN_FACTURA };
+  const c = await contexto(datos.companyId);
+  if (!c) return { error: SIN_ACCESO };
+  const b = await barista(datos.companyId, c.rol);
+  if (c.rol === 'barista' && !b) return { error: 'Elige tu nombre antes de registrar.' };
+  return ligarFactura(c, {
+    companyId: datos.companyId,
+    tipo: datos.tipo,
+    id: Number(datos.id),
+    barista: b,
+    dispositivo: await dispositivo(),
+    archivos,
+  });
 }
 
 /** Solo el admin del módulo: elige con qué rol ver las pantallas (vista previa). Sus permisos no cambian. */
@@ -238,7 +326,11 @@ export async function recibirPedido(datos: {
   /** Lo que pesó cada renglón en báscula (null = no se pesó), en la unidad del insumo de la lista. */
   pesados?: (number | null)[];
   observacion?: string | null;
+  /** Factura subida al bucket (obligatoria desde la migración 125). */
+  facturas: ArchivoFactura[];
 }): Promise<Resultado> {
+  const archivos = archivosFactura(datos.facturas, datos.companyId);
+  if (!archivos) return { error: SIN_FACTURA };
   const c = await contexto(datos.companyId);
   // Cualquier rol recibe (migración 109); la cuenta de baristas con su nombre declarado.
   if (!c) return { error: SIN_ACCESO };
@@ -300,17 +392,21 @@ export async function recibirPedido(datos: {
     presentaciones: eq.presentaciones,
   });
   const disp = await dispositivo();
-  return ejecutar(() =>
-    c.db.rpc('franq_recibir', {
-      p_company: datos.companyId,
-      p_pedido: pedido.id,
-      p_folio: pedido.folio,
-      p_diferencias: diferencias,
-      p_observacion: datos.observacion ?? null,
-      p_barista: b,
-      p_dispositivo: disp,
-      p_entradas: entradas,
-    }),
+  return recibirConFactura(
+    c,
+    { companyId: datos.companyId, barista: b, dispositivo: disp, archivos },
+    () =>
+      c.db.rpc('franq_recibir', {
+        p_company: datos.companyId,
+        p_pedido: pedido.id,
+        p_folio: pedido.folio,
+        p_diferencias: diferencias,
+        p_observacion: datos.observacion ?? null,
+        p_barista: b,
+        p_dispositivo: disp,
+        p_entradas: entradas,
+      }),
+    (id) => ({ tipo: 'pedido', id: Number(id) }),
   );
 }
 
@@ -793,7 +889,10 @@ export async function recibirCompra(datos: {
   /** pesado: lo que pesó en báscula (opcional); entra al inventario en lugar de lo recibido. */
   recibido: { linea: number; recibido: number; pesado?: number | null }[];
   observacion?: string | null;
+  facturas: ArchivoFactura[];
 }): Promise<Resultado> {
+  const archivos = archivosFactura(datos.facturas, datos.companyId);
+  if (!archivos) return { error: SIN_FACTURA };
   const c = await contexto(datos.companyId);
   if (!c) return { error: SIN_ACCESO };
   const b = await barista(datos.companyId, c.rol);
@@ -814,19 +913,23 @@ export async function recibirCompra(datos: {
   )
     return { error: 'Revisa las cantidades recibidas.' };
   const disp = await dispositivo();
-  return ejecutar(() =>
-    c.db.rpc('franq_recibir_compra', {
-      p_company: datos.companyId,
-      p_compra: Number(datos.compra),
-      p_recibido: rec.map((x) => ({
-        linea: Number(x.linea),
-        recibido: Number(x.recibido),
-        pesado: pesoDe(x),
-      })),
-      p_observacion: texto(datos.observacion, 1000),
-      p_barista: b,
-      p_dispositivo: disp,
-    }),
+  return recibirConFactura(
+    c,
+    { companyId: datos.companyId, barista: b, dispositivo: disp, archivos },
+    () =>
+      c.db.rpc('franq_recibir_compra', {
+        p_company: datos.companyId,
+        p_compra: Number(datos.compra),
+        p_recibido: rec.map((x) => ({
+          linea: Number(x.linea),
+          recibido: Number(x.recibido),
+          pesado: pesoDe(x),
+        })),
+        p_observacion: texto(datos.observacion, 1000),
+        p_barista: b,
+        p_dispositivo: disp,
+      }),
+    () => ({ tipo: 'compra', id: Number(datos.compra) }),
   );
 }
 
@@ -836,7 +939,10 @@ export async function entradaDirecta(datos: {
   proveedor: number;
   lineas: RenglonCompra[];
   nota?: string | null;
+  facturas: ArchivoFactura[];
 }): Promise<Resultado> {
+  const archivos = archivosFactura(datos.facturas, datos.companyId);
+  if (!archivos) return { error: SIN_FACTURA };
   const c = await contexto(datos.companyId);
   if (!c) return { error: SIN_ACCESO };
   const b = await barista(datos.companyId, c.rol);
@@ -844,14 +950,18 @@ export async function entradaDirecta(datos: {
   const lineas = renglones(datos.lineas);
   if (!lineas) return { error: 'Revisa los renglones: qué llegó y cuánto.' };
   const disp = await dispositivo();
-  return ejecutar(() =>
-    c.db.rpc('franq_entrada_directa', {
-      p_company: datos.companyId,
-      p_proveedor: Number(datos.proveedor),
-      p_lineas: c.rol === 'barista' ? lineas.map((l) => ({ ...l, precio: null })) : lineas,
-      p_nota: texto(datos.nota, 500),
-      p_barista: b,
-      p_dispositivo: disp,
-    }),
+  return recibirConFactura(
+    c,
+    { companyId: datos.companyId, barista: b, dispositivo: disp, archivos },
+    () =>
+      c.db.rpc('franq_entrada_directa', {
+        p_company: datos.companyId,
+        p_proveedor: Number(datos.proveedor),
+        p_lineas: c.rol === 'barista' ? lineas.map((l) => ({ ...l, precio: null })) : lineas,
+        p_nota: texto(datos.nota, 500),
+        p_barista: b,
+        p_dispositivo: disp,
+      }),
+    (id) => ({ tipo: 'compra', id: Number(id) }),
   );
 }

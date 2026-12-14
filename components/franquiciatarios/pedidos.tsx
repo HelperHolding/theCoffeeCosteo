@@ -5,6 +5,8 @@ import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { recibirPedido, type Resultado } from '@/app/(franquiciatarios)/franquiciatarios/acciones';
 import type { PedidoFranq } from '@/lib/franquiciatarios/pedidos';
+import type { FacturaVista } from '@/lib/franquiciatarios/facturas';
+import { CampoFactura, conFactura, FacturasRecepcion } from './factura';
 import { previaEntradas, type DestinoSku, type Pesable } from '@/lib/franquiciatarios/existencias';
 import { CampoPeso, leerPeso } from './peso';
 import { Franja } from './colores';
@@ -41,9 +43,12 @@ export function PedidosFranq({
   vacio = 'No hay pedidos en los últimos 120 días.',
   pesables = {},
   conversiones = null,
+  facturas,
 }: {
   companyId: number;
   pedidos: PedidoFranq[];
+  /** Facturas por id de recepción; si llega, cada pedido recibido muestra la suya (o «Sin factura» y subirla). */
+  facturas?: Record<number, FacturaVista[]>;
   conMontos: boolean;
   /** SKUs que se pesan o se miden al recibir (van a un solo insumo en kg, gramos, litros o ml). */
   pesables?: Record<string, Pesable>;
@@ -81,6 +86,7 @@ export function PedidosFranq({
               recibir={recibir}
               pesables={pesables}
               conversiones={conversiones}
+              facturas={facturas}
             />
           ))}
         </ul>
@@ -105,6 +111,7 @@ function Pedido({
   recibir,
   pesables,
   conversiones,
+  facturas,
 }: {
   companyId: number;
   pedido: PedidoFranq;
@@ -112,6 +119,7 @@ function Pedido({
   recibir: boolean;
   pesables: Record<string, Pesable>;
   conversiones: Record<string, DestinoSku[]> | null;
+  facturas?: Record<number, FacturaVista[]>;
 }) {
   const [abierto, setAbierto] = useState(pedido.recibible && recibir);
   const [recibiendo, setRecibiendo] = useState(false);
@@ -178,6 +186,9 @@ function Pedido({
           Recibió {r.nombre} el {fecha(r.registrado_en)} a las {hora(r.registrado_en)}
           {r.observacion && <span className="text-ink-2"> · «{r.observacion}»</span>}
         </p>
+      )}
+      {r && facturas && (
+        <FacturasRecepcion companyId={companyId} tipo="pedido" id={r.id} facturas={facturas[r.id] ?? []} />
       )}
 
       <details className="mt-3" open={abierto} onToggle={(e) => setAbierto(e.currentTarget.open)}>
@@ -262,6 +273,7 @@ function Recepcion({
   const [recibidos, setRecibidos] = useState(pedido.lineas.map((l) => String(l.cantidad)));
   const [pesos, setPesos] = useState(pedido.lineas.map(() => ''));
   const [obs, setObs] = useState('');
+  const [archivos, setArchivos] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
   const numeros = recibidos.map((x) => (x.trim() === '' ? NaN : Number(x)));
@@ -293,13 +305,16 @@ function Recepcion({
         res =
           typeof navigator !== 'undefined' && navigator.onLine === false
             ? { error: SIN_RED }
-            : await recibirPedido({
-                companyId,
-                pedido: pedido.id,
-                recibidos: numeros,
-                pesados,
-                observacion: obs,
-              });
+            : await conFactura(companyId, archivos, (facturas) =>
+                recibirPedido({
+                  companyId,
+                  pedido: pedido.id,
+                  recibidos: numeros,
+                  pesados,
+                  observacion: obs,
+                  facturas,
+                }),
+              );
       } catch {
         res = { error: SIN_RED };
       }
@@ -412,12 +427,15 @@ function Recepcion({
           )}
         </div>
       )}
+      <CampoFactura archivos={archivos} alCambiar={setArchivos} deshabilitado={pendiente} />
       <div className="flex flex-wrap gap-2">
         {previa && !revisando ? (
           <Button
             size="lg"
             variant={diferencias ? 'destructive' : 'default'}
-            disabled={pendiente || invalidos || (diferencias > 0 && obs.trim().length < 3)}
+            disabled={
+              pendiente || invalidos || !archivos.length || (diferencias > 0 && obs.trim().length < 3)
+            }
             onClick={() => setRevisando(true)}
           >
             {diferencias ? 'Revisar recepción con diferencias' : 'Revisar: llegó completo'}
@@ -426,7 +444,9 @@ function Recepcion({
           <Button
             size="lg"
             variant={diferencias ? 'destructive' : 'default'}
-            disabled={pendiente || invalidos || (diferencias > 0 && obs.trim().length < 3)}
+            disabled={
+              pendiente || invalidos || !archivos.length || (diferencias > 0 && obs.trim().length < 3)
+            }
             onClick={guardar}
           >
             {pendiente && <LoaderCircle className="animate-spin" aria-hidden="true" />}

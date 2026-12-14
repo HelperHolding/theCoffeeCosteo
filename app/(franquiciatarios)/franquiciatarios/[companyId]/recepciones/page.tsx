@@ -13,9 +13,11 @@ import {
 } from '@/lib/franquiciatarios/existencias';
 import type { FranqInsumo } from '@/lib/franquiciatarios/tipos';
 import { diaOperacion, sumarDias } from '@/lib/franquiciatarios/dia';
+import { leerFacturas } from '@/lib/franquiciatarios/facturas-servidor';
 import { Encabezado } from '@/components/portal/piezas';
 import { PedidosFranq } from '@/components/franquiciatarios/pedidos';
 import { CompraPorRecibir, CompraRecibida, SinSolicitud } from '@/components/franquiciatarios/recepciones';
+import { AvisoFactura } from '@/components/franquiciatarios/factura';
 import { ListaEntradas } from '@/components/franquiciatarios/existencias';
 import { Pestanas } from '@/components/franquiciatarios/pestanas';
 import { NombreDeclarado, QuienEres } from '@/components/franquiciatarios/quien-eres';
@@ -89,6 +91,19 @@ export default async function PaginaRecepciones({
   }
   const comprasPorRecibir = (compras ?? []).filter((x) => !x.recepcion);
   const comprasRecibidas = (compras ?? []).filter((x) => x.recepcion);
+  // Factura de cada recepción (migración 125): enlaces para abrirla solo a la gerencia (lleva precios).
+  const facturas =
+    vista === 'recibido'
+      ? await leerFacturas(
+          c.db,
+          c.companyId,
+          {
+            recepciones: pedidosRecibidos.map((p) => p.recepcion!.id),
+            compras: comprasRecibidas.map((x) => x.id),
+          },
+          c.gestor,
+        )
+      : null;
   const base = `/franquiciatarios/${c.companyId}/recepciones`;
 
   return (
@@ -109,7 +124,11 @@ export default async function PaginaRecepciones({
           { clave: 'recibido', nombre: 'Recibido', icono: History },
         ]}
       />
+      <AvisoFactura />
       {!lectura.ok && <p className="aviso">Comercializadora: {lectura.error}</p>}
+      {vista === 'recibido' && !facturas && (
+        <p className="aviso">No se pudieron leer las facturas. Intenta de nuevo.</p>
+      )}
       {(recepciones.error || compras === null) && (
         <p className="aviso">No se pudo leer todo lo recibido. Intenta de nuevo.</p>
       )}
@@ -133,6 +152,7 @@ export default async function PaginaRecepciones({
               conMontos={false}
               recibir={false}
               cifras={false}
+              facturas={facturas?.pedidos}
               vacio={`Sin pedidos recibidos en los últimos ${DIAS_RECEPCION} días.`}
             />
           </section>
@@ -143,7 +163,12 @@ export default async function PaginaRecepciones({
             {comprasRecibidas.length ? (
               <ul className="grid gap-3 md:grid-cols-2">
                 {comprasRecibidas.map((x) => (
-                  <CompraRecibida key={x.id} compra={x} />
+                  <CompraRecibida
+                    key={x.id}
+                    compra={x}
+                    companyId={c.companyId}
+                    facturas={facturas ? (facturas.compras[x.id] ?? []) : undefined}
+                  />
                 ))}
               </ul>
             ) : (

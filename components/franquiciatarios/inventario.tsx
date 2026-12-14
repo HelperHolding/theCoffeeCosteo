@@ -1,6 +1,17 @@
 'use client';
 import { useState, useTransition } from 'react';
-import { Check, ChevronDown, CircleAlert, LoaderCircle, Pencil, Plus, Search, Sparkles } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  ClipboardCheck,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+import Link from 'next/link';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import {
@@ -9,7 +20,7 @@ import {
   type Resultado,
 } from '@/app/(franquiciatarios)/franquiciatarios/acciones';
 import type { FranqInsumo } from '@/lib/franquiciatarios/tipos';
-import type { ColumnaConteo, FilaHistorial } from '@/lib/franquiciatarios/conteos';
+import type { ColumnaConteo, FilaHistorial, InventarioCompleto } from '@/lib/franquiciatarios/conteos';
 import { TONO, type Tono } from './colores';
 import { diaCorto, hora } from './formato';
 
@@ -27,7 +38,16 @@ const campo =
 const cantidad = (n: number) => n.toLocaleString('es-MX', { maximumFractionDigits: 2 });
 
 /** Un color por categoría (cíclico, igual que «Valor y costeo») para distinguir grupos sin saturar. */
-const TONOS: Tono[] = ['ventas', 'apertura', 'durante', 'cambio', 'cierre', 'tira', 'pedidos', 'incidencia'];
+export const TONOS: Tono[] = [
+  'ventas',
+  'apertura',
+  'durante',
+  'cambio',
+  'cierre',
+  'tira',
+  'pedidos',
+  'incidencia',
+];
 const SIN_CATEGORIA = 'Sin categoría';
 const normal = (t: string) =>
   t
@@ -55,11 +75,14 @@ export function InventarioFranq({
   insumos,
   columnas,
   filas,
+  ultimo = null,
 }: {
   companyId: number;
   insumos: FranqInsumo[];
   columnas: ColumnaConteo[];
   filas: FilaHistorial[];
+  /** Último inventario completo (el del domingo), para el botón de arriba. */
+  ultimo?: InventarioCompleto | null;
 }) {
   const [busca, setBusca] = useState('');
   const activos = insumos.filter((i) => i.activo);
@@ -69,6 +92,23 @@ export function InventarioFranq({
   const grupos = busca ? gruposInsumos(activos, busca) : todos;
   return (
     <div className="space-y-6">
+      {activos.length > 0 && (
+        <div className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-apertura/40 bg-linear-to-t from-apertura/15 to-surface p-4 pl-5 shadow-card sm:pl-6">
+          <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-apertura" />
+          <div className="min-w-0">
+            <p className="font-semibold text-ink">Inventario del domingo</p>
+            <p className="text-sm text-ink-2">
+              Cuenta los {activos.length} insumos en una sola pantalla, sin entrar a cada uno.
+              {ultimo ? ` Último: ${diaCorto(ultimo.dia)} (${ultimo.insumos} insumos).` : ''}
+            </p>
+          </div>
+          <Button asChild size="lg">
+            <Link href={`/franquiciatarios/${companyId}/inventario?vista=semanal`}>
+              <ClipboardCheck aria-hidden="true" /> Hacer inventario
+            </Link>
+          </Button>
+        </div>
+      )}
       <section aria-labelledby="lista" className="space-y-3">
         <div>
           <h2 id="lista" className="text-lg">

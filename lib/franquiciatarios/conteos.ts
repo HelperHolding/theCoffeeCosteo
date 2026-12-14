@@ -55,3 +55,48 @@ export function armarHistorial(
     }));
   return { columnas, filas };
 }
+
+/** Días hacia atrás que se revisan para encontrar el último inventario completo. */
+export const DIAS_INVENTARIO = 35;
+
+export interface InventarioCompleto {
+  dia: string;
+  /** Insumos contados ese día en la apertura. */
+  insumos: number;
+  nombre: string;
+  registrado_en: string;
+}
+
+/**
+ * Último inventario completo (el del domingo): un día cuya apertura contó, además del conteo diario, al menos el 80 %
+ * de los insumos activos. Un conteo de apertura normal (solo vasos, leche y café) no cuenta como inventario.
+ */
+export function ultimoInventario(
+  insumos: Pick<FranqInsumo, 'id' | 'activo' | 'conteo_diario'>[],
+  conteos: Pick<FranqConteo, 'dia' | 'momento' | 'insumo_id' | 'nombre' | 'registrado_en'>[],
+): InventarioCompleto | null {
+  const activos = new Set(insumos.filter((i) => i.activo).map((i) => i.id));
+  const diarios = insumos.filter((i) => i.activo && i.conteo_diario !== false).length;
+  if (!activos.size) return null;
+  const porDia = new Map<string, { ids: Set<number>; nombre: string; registrado_en: string }>();
+  for (const c of conteos) {
+    if (c.momento !== 'apertura' || !activos.has(c.insumo_id)) continue;
+    const d = porDia.get(c.dia) ?? {
+      ids: new Set<number>(),
+      nombre: c.nombre,
+      registrado_en: c.registrado_en,
+    };
+    d.ids.add(c.insumo_id);
+    if (c.registrado_en > d.registrado_en) {
+      d.registrado_en = c.registrado_en;
+      d.nombre = c.nombre;
+    }
+    porDia.set(c.dia, d);
+  }
+  const completos = [...porDia.entries()]
+    .filter(([, d]) => d.ids.size > diarios && d.ids.size >= activos.size * 0.8)
+    .sort(([a], [b]) => b.localeCompare(a));
+  if (!completos.length) return null;
+  const [dia, d] = completos[0];
+  return { dia, insumos: d.ids.size, nombre: d.nombre, registrado_en: d.registrado_en };
+}

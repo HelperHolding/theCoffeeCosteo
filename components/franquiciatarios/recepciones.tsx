@@ -9,6 +9,8 @@ import {
   type Resultado,
 } from '@/app/(franquiciatarios)/franquiciatarios/acciones';
 import type { CompraVista } from '@/lib/franquiciatarios/compras';
+import type { FacturaVista } from '@/lib/franquiciatarios/facturas';
+import { CampoFactura, conFactura, FacturasRecepcion } from './factura';
 import type { FranqInsumo } from '@/lib/franquiciatarios/tipos';
 import { medidaDe } from '@/lib/franquiciatarios/unidades';
 import { Franja } from './colores';
@@ -42,6 +44,7 @@ function useAccion() {
         r = { error: SIN_RED };
       }
       if ('error' in r) setError(r.error);
+      // El aviso (recepción sin factura ligada) lo muestra <AvisoFactura /> arriba: esta tarjeta se va al recibir.
       else ok?.();
     });
   return { error, pendiente, correr };
@@ -63,6 +66,7 @@ export function CompraPorRecibir({ companyId, compra }: { companyId: number; com
   const [rec, setRec] = useState(compra.lineas.map((l) => String(l.cantidad)));
   const [obs, setObs] = useState('');
   const [pesos, setPesos] = useState(compra.lineas.map(() => ''));
+  const [archivos, setArchivos] = useState<File[]>([]);
   const nums = rec.map((x) => Number(x.replace(',', '.')));
   // Lo que se pesa: renglones de la lista en kg, gramos, litros o ml. Vacío = no se pesó (entra lo recibido).
   const medidas = compra.lineas.map((l) => (l.insumoId !== null ? medidaDe(l.unidad) : null));
@@ -102,18 +106,21 @@ export function CompraPorRecibir({ companyId, compra }: { companyId: number; com
           className="mt-3 space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!validos || (dif && obs.trim().length < 3)) return;
+            if (!validos || !archivos.length || (dif && obs.trim().length < 3)) return;
             a.correr(() =>
-              recibirCompra({
-                companyId,
-                compra: compra.id,
-                recibido: compra.lineas.map((l, i) => ({
-                  linea: l.id,
-                  recibido: nums[i],
-                  pesado: pesados[i],
-                })),
-                observacion: dif ? obs : null,
-              }),
+              conFactura(companyId, archivos, (facturas) =>
+                recibirCompra({
+                  companyId,
+                  compra: compra.id,
+                  recibido: compra.lineas.map((l, i) => ({
+                    linea: l.id,
+                    recibido: nums[i],
+                    pesado: pesados[i],
+                  })),
+                  observacion: dif ? obs : null,
+                  facturas,
+                }),
+              ),
             );
           }}
         >
@@ -167,11 +174,12 @@ export function CompraPorRecibir({ companyId, compra }: { companyId: number; com
               />
             </label>
           )}
+          <CampoFactura archivos={archivos} alCambiar={setArchivos} deshabilitado={a.pendiente} />
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="submit"
               size="lg"
-              disabled={a.pendiente || !validos || (dif && obs.trim().length < 3)}
+              disabled={a.pendiente || !validos || !archivos.length || (dif && obs.trim().length < 3)}
             >
               {a.pendiente ? (
                 <LoaderCircle className="animate-spin" aria-hidden="true" />
@@ -192,7 +200,16 @@ export function CompraPorRecibir({ companyId, compra }: { companyId: number; com
 }
 
 /** Compra ya recibida (sin precios): quién recibió, cuándo y qué llegó distinto. */
-export function CompraRecibida({ compra }: { compra: CompraVista }) {
+export function CompraRecibida({
+  compra,
+  companyId,
+  facturas,
+}: {
+  compra: CompraVista;
+  companyId?: number;
+  /** Facturas de esta compra; si llega (con companyId), se muestran o se ofrece subirla. */
+  facturas?: FacturaVista[];
+}) {
   const r = compra.recepcion!;
   return (
     <li className="relative overflow-hidden rounded-2xl border border-line bg-surface p-4 pl-5 shadow-card">
@@ -204,6 +221,9 @@ export function CompraRecibida({ compra }: { compra: CompraVista }) {
             Recibió {r.nombre} el {fecha(r.registradoEn)} a las {hora(r.registradoEn)}
             {r.observacion && !compra.sinSolicitud ? ` · «${r.observacion}»` : ''}
           </p>
+          {companyId !== undefined && facturas && (
+            <FacturasRecepcion companyId={companyId} tipo="compra" id={compra.id} facturas={facturas} />
+          )}
         </div>
         <span
           className={cn(
@@ -272,6 +292,7 @@ export function SinSolicitud({
   const [proveedor, setProveedor] = useState('');
   const [nota, setNota] = useState('');
   const [filas, setFilas] = useState<Renglon[]>([vacio()]);
+  const [archivos, setArchivos] = useState<File[]>([]);
   const [hecho, setHecho] = useState(false);
   const activos = insumos.filter((i) => i.activo).sort((x, y) => x.orden - y.orden);
   const lista = new Map(activos.map((i) => [String(i.id), i]));
@@ -283,6 +304,7 @@ export function SinSolicitud({
     medidaFila(f) ? leerPeso(f.pesado, Number(f.cantidad.replace(',', '.')) || null) : null;
   const listo =
     !!proveedor &&
+    archivos.length > 0 &&
     filas.every(
       (f) =>
         Number(f.cantidad.replace(',', '.')) > 0 &&
@@ -304,22 +326,26 @@ export function SinSolicitud({
         if (!listo) return;
         a.correr(
           () =>
-            entradaDirecta({
-              companyId,
-              proveedor: Number(proveedor),
-              nota,
-              lineas: filas.map((f) => ({
-                insumo: f.insumo ? Number(f.insumo) : null,
-                descripcion: f.insumo ? null : f.descripcion,
-                unidad: f.insumo ? null : f.unidad,
-                cantidad: Number(f.cantidad.replace(',', '.')),
-                precio: gestor && f.precio.trim() ? Number(f.precio.replace(',', '.')) : null,
-                pesado: pesoFila(f),
-              })),
-            }),
+            conFactura(companyId, archivos, (facturas) =>
+              entradaDirecta({
+                companyId,
+                proveedor: Number(proveedor),
+                nota,
+                lineas: filas.map((f) => ({
+                  insumo: f.insumo ? Number(f.insumo) : null,
+                  descripcion: f.insumo ? null : f.descripcion,
+                  unidad: f.insumo ? null : f.unidad,
+                  cantidad: Number(f.cantidad.replace(',', '.')),
+                  precio: gestor && f.precio.trim() ? Number(f.precio.replace(',', '.')) : null,
+                  pesado: pesoFila(f),
+                })),
+                facturas,
+              }),
+            ),
           () => {
             setFilas([vacio()]);
             setNota('');
+            setArchivos([]);
             setHecho(true);
           },
         );
@@ -449,6 +475,7 @@ export function SinSolicitud({
         <span className="mb-1 block font-medium">Nota (opcional)</span>
         <input className={campo} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={500} />
       </label>
+      <CampoFactura archivos={archivos} alCambiar={setArchivos} deshabilitado={a.pendiente} />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" size="lg" disabled={!listo || a.pendiente}>
           {a.pendiente ? (

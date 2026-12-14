@@ -145,6 +145,25 @@ export interface FranqRecepcion {
   dispositivo: string | null;
 }
 
+/** Archivo de factura ligado a una recepción (migración 125): foto o PDF en el bucket privado franq-facturas. */
+export interface FranqFactura {
+  id: number;
+  company_id: number;
+  recepcion_id: number | null;
+  compra_recepcion_id: number | null;
+  compra_id: number | null;
+  archivo: string;
+  nombre_archivo: string | null;
+  tipo: string;
+  tamano: number | null;
+  barista_id: number | null;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+  sesion: string | null;
+  dispositivo: string | null;
+}
+
 /** Insumo a contar en la sucursal (migración 83). Sin valores: el costo nunca sale de la base. */
 export interface FranqInsumo {
   id: number;
@@ -621,6 +640,17 @@ export interface FuncionesFranq {
     Returns: number;
   };
   franq_conteo_estado: { Args: { p_company: number; p_dia: string }; Returns: EstadoConteo[] };
+  franq_factura_registrar: {
+    Args: {
+      p_company: number;
+      p_tipo: 'pedido' | 'compra';
+      p_id: number;
+      p_archivos: { ruta: string; nombre: string | null; tipo: string; tamano: number | null }[];
+      p_barista: number | null;
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
   franq_recibir: {
     Args: {
       p_company: number;
