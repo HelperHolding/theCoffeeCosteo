@@ -14,6 +14,8 @@ const config: NextConfig = {
   outputFileTracingIncludes: {
     '/comercializadora/reporte-semanal/descargar': ['./node_modules/@sparticuz/chromium/bin/**/*'],
     '/comercializadora/compras/descargar': ['./node_modules/@sparticuz/chromium/bin/**/*'],
+    // «Descargar PDF» de Sucursales (Tablero México, de ciudad y cada sucursal).
+    '/api/sucursales/reporte-pdf': ['./node_modules/@sparticuz/chromium/bin/**/*'],
   },
   experimental: {
     // Detrás de la puerta el Origin es helperholding.com y el Host el de Vercel: sin esto Next rechaza los Server Actions.

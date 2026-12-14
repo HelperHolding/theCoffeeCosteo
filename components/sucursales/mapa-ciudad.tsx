@@ -190,6 +190,8 @@ export function MapaCiudad({
           pitchWithRotate: false,
           touchPitch: false,
           locale: TEXTOS,
+          // Conserva el último cuadro para que «Descargar PDF» pueda copiar el mapa como imagen.
+          canvasContextAttributes: { preserveDrawingBuffer: true },
         });
         m.touchZoomRotate.disableRotation();
         m.addControl(new ml.NavigationControl({ showCompass: false }), 'top-right');
