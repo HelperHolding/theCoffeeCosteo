@@ -181,7 +181,8 @@ pantalla contra Zoho. Tolerancia como en el doc 02.
 
 ## Diferencias conocidas
 
-- **Rappi de Zoho** pendiente (F3): el Rappi de la historia aún no está.
+- **Rappi de Zoho** (F3) en curso: Ventura cargada el 2026-12-10; las demás tiendas siguen el plan de
+  docs/bi/06-RAPPI-ZOHO.md.
 - **Margen del ranking** en F4.1.
 - **Metas y P.E.** en F5: ver `docs/bi/04-METAS-PE.md`.
 - **Hora 0 inflada en Zoho:** el BI no la replica.
