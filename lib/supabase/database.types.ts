@@ -233,6 +233,7 @@ export interface Database {
       franq_firmas: Tabla<Franq.FranqFirma>;
       franq_incidencias: Tabla<Franq.FranqIncidencia>;
       franq_recepciones: Tabla<Franq.FranqRecepcion>;
+      franq_facturas: Tabla<Franq.FranqFactura>;
       franq_insumos: Tabla<Franq.FranqInsumo>;
       franq_insumo_costos: Tabla<Franq.FranqInsumoCosto>;
       franq_conteos: Tabla<Franq.FranqConteo>;
@@ -330,6 +331,7 @@ export interface Database {
       franq_barista_guardar: Franq.FuncionesFranq['franq_barista_guardar'];
       franq_avisos: Franq.FuncionesFranq['franq_avisos'];
       franq_recibir: Franq.FuncionesFranq['franq_recibir'];
+      franq_factura_registrar: Franq.FuncionesFranq['franq_factura_registrar'];
       franq_registrar_entrada: Franq.FuncionesFranq['franq_registrar_entrada'];
       franq_proveedor_guardar: Franq.FuncionesFranq['franq_proveedor_guardar'];
       franq_proveedores_nombres: Franq.FuncionesFranq['franq_proveedores_nombres'];

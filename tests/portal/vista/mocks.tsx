@@ -81,7 +81,12 @@ export default function Link(props: ComponentProps<'a'>) {
 }
 /** Cliente de Supabase en el navegador: en la vista de prueba la subida a Storage siempre funciona. */
 export function cliente() {
-  return { storage: { from: () => ({ upload: async () => ({ error: null }) }) } };
+  return {
+    auth: {
+      getSession: async () => ({ data: { session: { user: { id: '63e994a6-5cbc-4605-b0d0-78bde4264890' } } } }),
+    },
+    storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }) }) },
+  };
 }
 export async function guardarReceta(_: unknown) {
   return { error: 'Vista de prueba: los datos se conservan en pantalla y no se escriben en una base.' };

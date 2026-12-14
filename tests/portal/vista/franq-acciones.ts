@@ -302,7 +302,26 @@ export async function verComo(rol: string): Promise<Resultado> {
 }
 
 /** Recepción con las reglas de franq_recibir y de recibirPedido (diferencias contra lo pedido, observación). */
+/** Facturas ligadas en la vista de prueba (migración 125): por recepción de pedido o por compra. */
+type ArchivoArnes = { ruta: string; nombre: string | null; tipo: string };
+export const facturasArnes: { tipo: 'pedido' | 'compra'; id: number; archivo: ArchivoArnes }[] = [];
+function ligar(tipo: 'pedido' | 'compra', id: number, archivos?: ArchivoArnes[]) {
+  for (const archivo of archivos ?? []) facturasArnes.push({ tipo, id, archivo });
+}
+export async function agregarFactura(d: {
+  tipo: 'pedido' | 'compra';
+  id: number;
+  facturas: ArchivoArnes[];
+}): Promise<Resultado> {
+  await espera();
+  if (!d.facturas?.length) return { error: 'Sube la factura que entregó el proveedor: una foto o el PDF.' };
+  ligar(d.tipo, d.id, d.facturas);
+  avisar();
+  return { ok: true };
+}
+
 export async function recibirPedido(d: {
+  facturas?: ArchivoArnes[];
   pedido: string;
   recibidos: number[];
   pesados?: (number | null)[];
@@ -362,6 +381,7 @@ export async function recibirPedido(d: {
       corrige_id: null,
       motivo_correccion: null,
     });
+  ligar('pedido', recepcion, d.facturas);
   avisar();
   return { ok: true };
 }
@@ -1016,6 +1036,7 @@ export async function precioCompra(_c: number, linea: number, precio: number): P
 }
 
 export async function recibirCompra(d: {
+  facturas?: ArchivoArnes[];
   compra: number;
   recibido: { linea: number; recibido: number; pesado?: number | null }[];
   observacion?: string | null;
@@ -1044,6 +1065,7 @@ export async function recibirCompra(d: {
     registrado_en: ahora(),
   };
   tienda.compraRecepciones.push(r);
+  ligar('compra', d.compra, d.facturas);
   lineas.forEach((l, i) =>
     tienda.compraRecibido.push({
       recepcion_id: r.id,
@@ -1059,6 +1081,7 @@ export async function recibirCompra(d: {
 }
 
 export async function entradaDirecta(d: {
+  facturas?: ArchivoArnes[];
   proveedor: number;
   lineas: Renglon109[];
   nota?: string | null;
@@ -1083,6 +1106,7 @@ export async function entradaDirecta(d: {
     registrado_en: ahora(),
   };
   tienda.compras.push(c);
+  ligar('compra', c.id, d.facturas);
   for (const l of r)
     tienda.compraLineas.push({
       ...l,

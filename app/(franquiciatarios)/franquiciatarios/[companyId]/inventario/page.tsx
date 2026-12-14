@@ -1,10 +1,17 @@
-import { ClipboardList, Coins } from 'lucide-react';
+import { ClipboardCheck, ClipboardList, Coins } from 'lucide-react';
 import { contextoGestor } from '@/lib/franquiciatarios/pagina';
 import { diaOperacion, sumarDias } from '@/lib/franquiciatarios/dia';
-import { armarHistorial, DIAS_HISTORIAL } from '@/lib/franquiciatarios/conteos';
+import {
+  armarHistorial,
+  DIAS_HISTORIAL,
+  DIAS_INVENTARIO,
+  ultimoInventario,
+} from '@/lib/franquiciatarios/conteos';
+import type { FranqConteo } from '@/lib/franquiciatarios/tipos';
 import { leerValorInventario } from '@/lib/franquiciatarios/valor-servidor';
 import { Encabezado } from '@/components/portal/piezas';
 import { InventarioFranq } from '@/components/franquiciatarios/inventario';
+import { InventarioSemanal } from '@/components/franquiciatarios/inventario-semanal';
 import { ValorInventarioFranq } from '@/components/franquiciatarios/valor';
 import { Pestanas } from '@/components/franquiciatarios/pestanas';
 
@@ -22,7 +29,8 @@ export default async function PaginaInventario({
   searchParams: Promise<{ vista?: string }>;
 }) {
   const c = await contextoGestor(params);
-  const vista = (await searchParams).vista === 'valor' ? 'valor' : 'lista';
+  const pedida = (await searchParams).vista;
+  const vista = pedida === 'valor' || pedida === 'semanal' ? pedida : 'lista';
   const base = `/franquiciatarios/${c.companyId}/inventario`;
   const encabezado = (
     <>
@@ -36,6 +44,7 @@ export default async function PaginaInventario({
         actual={vista}
         items={[
           { clave: 'lista', nombre: 'Lista y conteos', icono: ClipboardList },
+          { clave: 'semanal', nombre: 'Inventario del domingo', icono: ClipboardCheck },
           { clave: 'valor', nombre: 'Valor y costeo', icono: Coins },
         ]}
       />
@@ -54,11 +63,51 @@ export default async function PaginaInventario({
       </>
     );
   }
-  const desde = sumarDias(diaOperacion(), -(DIAS_HISTORIAL - 1));
-  const [insumos, conteos] = await Promise.all([
+  const hoy = diaOperacion();
+  const desde = sumarDias(hoy, -(DIAS_HISTORIAL - 1));
+  // Aperturas de las últimas semanas: el último inventario completo y lo último contado de cada insumo.
+  const [insumos, conteos, aperturas] = await Promise.all([
     c.db.from('franq_insumos').select('*').eq('company_id', c.companyId),
-    c.db.from('franq_conteos').select('*').eq('company_id', c.companyId).gte('dia', desde),
+    vista === 'lista'
+      ? c.db.from('franq_conteos').select('*').eq('company_id', c.companyId).gte('dia', desde)
+      : Promise.resolve({ data: [] as FranqConteo[], error: null }),
+    c.db
+      .from('franq_conteos')
+      .select('id,dia,momento,insumo_id,cantidad,nombre,registrado_en,corrige_id')
+      .eq('company_id', c.companyId)
+      .eq('momento', 'apertura')
+      .gte('dia', sumarDias(hoy, -DIAS_INVENTARIO))
+      // Lo más reciente primero: si el tope de renglones de la API corta, se pierde lo más viejo, no el último
+      // inventario. Luego se voltea para armar en orden.
+      .order('registrado_en', { ascending: false })
+      .order('id', { ascending: false }),
   ]);
+  const vigentes = (() => {
+    const filas = [...(aperturas.data ?? [])].reverse();
+    const corregidos = new Set(filas.map((x) => x.corrige_id).filter((x) => x !== null));
+    return filas.filter((x) => !corregidos.has(x.id));
+  })();
+  const ultimo = insumos.error || aperturas.error ? null : ultimoInventario(insumos.data ?? [], vigentes);
+  if (vista === 'semanal') {
+    const anteriores: Record<number, { cantidad: number; dia: string }> = {};
+    for (const x of vigentes) anteriores[x.insumo_id] = { cantidad: Number(x.cantidad), dia: x.dia };
+    return (
+      <>
+        {encabezado}
+        {insumos.error || aperturas.error ? (
+          <p className="aviso">No se pudo leer el inventario. Intenta de nuevo.</p>
+        ) : (
+          <InventarioSemanal
+            companyId={c.companyId}
+            hoy={hoy}
+            insumos={insumos.data ?? []}
+            anteriores={anteriores}
+            ultimo={ultimo}
+          />
+        )}
+      </>
+    );
+  }
   const ok = !insumos.error && !conteos.error;
   const h = ok ? armarHistorial(insumos.data ?? [], conteos.data ?? []) : null;
   return (
@@ -72,6 +121,7 @@ export default async function PaginaInventario({
           insumos={insumos.data ?? []}
           columnas={h.columnas}
           filas={h.filas}
+          ultimo={ultimo}
         />
       )}
     </>
