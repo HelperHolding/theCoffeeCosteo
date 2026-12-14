@@ -1,14 +1,16 @@
 import 'server-only';
 import { unstable_cache } from 'next/cache';
+import { headers } from 'next/headers';
 import { FIXTURES, HOY_PRUEBA } from './fixtures';
-import { credencialesDe, leerSheets, type Credenciales } from './sheets';
+import { conexionDe, leerSheets, tokenVercel, type Credenciales } from './sheets';
 import type { IdLibro, LibroCrudo } from './tipos';
 
 /**
  * Fuente de datos de RH: las hojas crudas de un libro (Contador base, Plantilla Autorizada, Inputs y, si existe, P.E.).
- * - Con RH_GOOGLE_CREDENCIALES: lee el Sheet por la API (F2), con caché de 60 s por libro (etiqueta `rh:<libro>`) que
- *   vacían el botón «Actualizar ahora» y el aviso del Apps Script (/api/rh/refrescar).
- * - Sin ella (desarrollo, arnés o antes de conectar): los datos de prueba de lib/rh/fixtures.ts.
+ * - Con RH_GOOGLE_CUENTA + RH_GOOGLE_PROVEEDOR (sin llave, token OIDC de Vercel) o RH_GOOGLE_CREDENCIALES (llave
+ *   JSON): lee el Sheet por la API (F2), con caché de 60 s por libro (etiqueta `rh:<libro>`) que vacían el botón
+ *   «Actualizar ahora» y el aviso del Apps Script (/api/rh/refrescar).
+ * - Sin ellas (desarrollo, arnés o antes de conectar): los datos de prueba de lib/rh/fixtures.ts.
  * El P.E. se lee de la hoja «P.E.» del propio libro (ya importada con IMPORTRANGE), así que basta compartir los 2 libros.
  */
 export interface Lectura {
@@ -40,10 +42,23 @@ const leerGuardado = (libro: IdLibro, c: Credenciales) =>
     { revalidate: VIDA_CACHE, tags: [etiquetaRh(libro)] },
   )();
 
+/** El token OIDC que Vercel manda con esta petición; se toma aquí, fuera de la caché, y se le pasa a la lectura. */
+async function tokenDeLaPeticion(): Promise<string | undefined> {
+  try {
+    return (await headers()).get('x-vercel-oidc-token') || tokenVercel();
+  } catch {
+    return tokenVercel();
+  }
+}
+
 export async function leerLibro(libro: IdLibro): Promise<Lectura> {
-  const c = credencialesDe(process.env.RH_GOOGLE_CREDENCIALES);
+  const c = conexionDe(process.env);
   if (!c)
     return { crudo: FIXTURES[libro](), fuente: 'prueba', leidoEn: new Date().toISOString(), hoy: HOY_PRUEBA };
+  if (!('private_key' in c)) {
+    const oidc = await tokenDeLaPeticion();
+    c.tokenVercel = () => oidc;
+  }
   const { crudo, leidoEn } = await leerGuardado(libro, c);
   return { crudo, fuente: 'sheets', leidoEn, hoy: hoyMexico() };
 }

@@ -3,15 +3,31 @@ import { clave } from './normalizar';
 import type { Hoja, LibroCrudo } from './tipos';
 
 /**
- * Cliente mínimo de la API de Google Sheets v4 con cuenta de servicio (OAuth 2.0 «JWT bearer», RFC 7523), sin
- * dependencias: firma RS256 con node:crypto, token en memoria hasta 1 min antes de vencer y solo el permiso
- * spreadsheets.readonly. La plataforma NUNCA escribe en los Sheets.
+ * Cliente mínimo de la API de Google Sheets v4 con la cuenta de servicio rh-lector, sin dependencias y solo con el
+ * permiso spreadsheets.readonly (la plataforma NUNCA escribe en los Sheets). Dos formas de identificarse:
+ * - **Sin llave (la que se usa):** Vercel entrega en cada función un token OIDC firmado por el equipo; Google lo
+ *   cambia por un token propio (STS, Workload Identity Federation) y con él se pide uno de rh-lector
+ *   (IAM Credentials). No hay ningún secreto guardado. La organización bloquea las llaves JSON.
+ * - **Con llave JSON** (si algún día se permite): OAuth 2.0 «JWT bearer» (RFC 7523) firmado RS256 con node:crypto.
+ * El token de Google se guarda en memoria hasta 1 min antes de vencer.
  */
 
-export interface Credenciales {
+/** Llave JSON de la cuenta de servicio. */
+export interface Llave {
   client_email: string;
   private_key: string;
 }
+
+/** Federación sin llave: la cuenta a usar y el proveedor de identidad de Google que confía en Vercel. */
+export interface Federada {
+  client_email: string;
+  /** projects/<número>/locations/global/workloadIdentityPools/<pool>/providers/<proveedor> */
+  proveedor: string;
+  /** De dónde sale el token OIDC de Vercel; por omisión, el de la petición en curso. */
+  tokenVercel?: () => string | undefined;
+}
+
+export type Credenciales = Llave | Federada;
 
 export type TipoFalla = 'credenciales' | 'sin-acceso' | 'hoja-faltante' | 'cuota' | 'red';
 
@@ -28,6 +44,10 @@ export class ErrorConexion extends Error {
 
 const ALCANCE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 const TOKEN = 'https://oauth2.googleapis.com/token';
+const STS = 'https://sts.googleapis.com/v1/token';
+const IAM = 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts';
+const PROVEEDOR =
+  /^projects\/\d+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/;
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 /** Hojas que se leen; P.E. es opcional (Dodo no la tiene). Dashboard y Rotación nunca (tienen errores, §3). */
@@ -39,9 +59,9 @@ export const HOJAS = {
 } as const;
 
 /** Lee RH_GOOGLE_CREDENCIALES: el JSON completo de la llave de la cuenta de servicio, tal como lo baja Google. */
-export function credencialesDe(valor: string | undefined): Credenciales | null {
+export function credencialesDe(valor: string | undefined): Llave | null {
   if (!valor?.trim()) return null;
-  let j: Partial<Credenciales>;
+  let j: Partial<Llave>;
   try {
     j = JSON.parse(valor);
   } catch {
@@ -56,9 +76,57 @@ export function credencialesDe(valor: string | undefined): Credenciales | null {
   return { client_email: j.client_email, private_key: j.private_key.replace(/\\n/g, '\n') };
 }
 
+/**
+ * Decide cómo conectarse a partir de las variables de entorno:
+ * - RH_GOOGLE_CREDENCIALES (llave JSON), si existe;
+ * - si no, RH_GOOGLE_CUENTA + RH_GOOGLE_PROVEEDOR (sin llave, con el token OIDC de Vercel);
+ * - si no hay ninguna, null: el tablero usa los datos de prueba.
+ */
+export function conexionDe(env: Record<string, string | undefined>): Credenciales | null {
+  const llave = credencialesDe(env.RH_GOOGLE_CREDENCIALES);
+  if (llave) return llave;
+  const cuenta = env.RH_GOOGLE_CUENTA?.trim();
+  const proveedor = env.RH_GOOGLE_PROVEEDOR?.trim()
+    .replace(/^(https:)?\/\/iam\.googleapis\.com\//, '')
+    .replace(/\/+$/, '');
+  if (!cuenta && !proveedor) return null;
+  if (!cuenta || !proveedor)
+    throw new ErrorConexion(
+      'credenciales',
+      'Para conectar sin llave hacen falta las dos variables: RH_GOOGLE_CUENTA y RH_GOOGLE_PROVEEDOR.',
+    );
+  if (!cuenta.endsWith('.iam.gserviceaccount.com'))
+    throw new ErrorConexion('credenciales', 'RH_GOOGLE_CUENTA debe ser el correo de la cuenta de servicio.');
+  if (!PROVEEDOR.test(proveedor))
+    throw new ErrorConexion(
+      'credenciales',
+      'RH_GOOGLE_PROVEEDOR debe verse así: projects/<número>/locations/global/workloadIdentityPools/<pool>/providers/<proveedor>.',
+    );
+  return { client_email: cuenta, proveedor };
+}
+
+/**
+ * Token OIDC de Vercel de la petición en curso: Vercel lo manda en la cabecera x-vercel-oidc-token (mismo lugar
+ * donde lo busca @vercel/oidc) y, en compilación o con `vercel env pull`, en VERCEL_OIDC_TOKEN.
+ */
+export function tokenVercel(): string | undefined {
+  const contexto = (
+    globalThis as {
+      [k: symbol]: { get?: () => { headers?: Record<string, string | undefined> } } | undefined;
+    }
+  )[Symbol.for('@vercel/request-context')]?.get?.();
+  const deEncabezado = contexto?.headers?.['x-vercel-oidc-token'];
+  // VERCEL_OIDC_TOKEN es el de compilación (dura 1 h): en producción solo sirve el de la petición.
+  return (
+    deEncabezado ||
+    (process.env.VERCEL_ENV === 'production' ? undefined : process.env.VERCEL_OIDC_TOKEN) ||
+    undefined
+  );
+}
+
 const b64url = (s: string | Buffer) => Buffer.from(s).toString('base64url');
 
-export function firmarJwt(c: Credenciales, ahora = Math.floor(Date.now() / 1000)): string {
+export function firmarJwt(c: Llave, ahora = Math.floor(Date.now() / 1000)): string {
   const cabecera = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const cuerpo = b64url(
     JSON.stringify({ iss: c.client_email, scope: ALCANCE, aud: TOKEN, iat: ahora, exp: ahora + 3600 }),
@@ -69,9 +137,7 @@ export function firmarJwt(c: Credenciales, ahora = Math.floor(Date.now() / 1000)
 
 let enMemoria: { correo: string; token: string; vence: number } | null = null;
 
-async function token(c: Credenciales, f: typeof fetch): Promise<string> {
-  if (enMemoria && enMemoria.correo === c.client_email && enMemoria.vence > Date.now() + 60_000)
-    return enMemoria.token;
+async function tokenConLlave(c: Llave, f: typeof fetch): Promise<string> {
   let jwt: string;
   try {
     jwt = firmarJwt(c);
@@ -91,12 +157,84 @@ async function token(c: Credenciales, f: typeof fetch): Promise<string> {
       'credenciales',
       'Google rechazó la llave de la cuenta de servicio (¿fue borrada?).',
     );
-  enMemoria = {
-    correo: c.client_email,
-    token: j.access_token,
-    vence: Date.now() + (j.expires_in ?? 3600) * 1000,
-  };
+  guardar(c.client_email, j.access_token, Date.now() + (j.expires_in ?? 3600) * 1000);
   return j.access_token;
+}
+
+async function tokenFederado(c: Federada, f: typeof fetch): Promise<string> {
+  const oidc = (c.tokenVercel ?? tokenVercel)();
+  if (!oidc)
+    throw new ErrorConexion(
+      'credenciales',
+      'Vercel no entregó su token OIDC. Activa «OIDC Federation» en Settings → Security del proyecto y vuelve a desplegar.',
+    );
+  const sts = await f(STS, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      grantType: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      audience: `//iam.googleapis.com/${c.proveedor}`,
+      scope: 'https://www.googleapis.com/auth/cloud-platform',
+      requestedTokenType: 'urn:ietf:params:oauth:token-type:access_token',
+      subjectTokenType: 'urn:ietf:params:oauth:token-type:jwt',
+      subjectToken: oidc,
+    }),
+    cache: 'no-store',
+  }).catch(() => null);
+  if (!sts) throw new ErrorConexion('red', 'No hubo respuesta de Google. Intenta de nuevo en un momento.');
+  const federado = (await sts.json().catch(() => ({}))) as {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+  };
+  if (!sts.ok || !federado.access_token) {
+    console.error('[rh] sts', sts.status, federado.error, federado.error_description);
+    fallaTemporal(sts.status);
+    throw new ErrorConexion(
+      'credenciales',
+      'Google no aceptó el token de Vercel. Revisa el proveedor de identidad «vercel» en Google Cloud.',
+    );
+  }
+  const r = await f(`${IAM}/${encodeURIComponent(c.client_email)}:generateAccessToken`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${federado.access_token}` },
+    body: JSON.stringify({ scope: [ALCANCE], lifetime: '3600s' }),
+    cache: 'no-store',
+  }).catch(() => null);
+  if (!r) throw new ErrorConexion('red', 'No hubo respuesta de Google. Intenta de nuevo en un momento.');
+  const j = (await r.json().catch(() => ({}))) as {
+    accessToken?: string;
+    expireTime?: string;
+    error?: { status?: string; message?: string };
+  };
+  if (!r.ok || !j.accessToken) {
+    console.error('[rh] iamcredentials', r.status, j.error?.status, j.error?.message);
+    fallaTemporal(r.status);
+    throw new ErrorConexion(
+      'credenciales',
+      `Vercel no tiene permiso para usar la cuenta ${c.client_email} (falta el rol «Workload Identity User»).`,
+    );
+  }
+  const vence = Date.parse(j.expireTime ?? '') || Date.now() + 3_600_000;
+  guardar(c.client_email, j.accessToken, vence);
+  return j.accessToken;
+}
+
+/** 429 y 5xx de Google son pasajeros: no hay que mandar a revisar la configuración. */
+function fallaTemporal(status: number) {
+  if (status === 429) throw new ErrorConexion('cuota', 'Google pidió esperar (cuota). Intenta en un minuto.');
+  if (status >= 500)
+    throw new ErrorConexion('red', `Google respondió ${status}. Intenta de nuevo en un momento.`);
+}
+
+function guardar(correo: string, tk: string, vence: number) {
+  enMemoria = { correo, token: tk, vence };
+}
+
+async function token(c: Credenciales, f: typeof fetch): Promise<string> {
+  if (enMemoria && enMemoria.correo === c.client_email && enMemoria.vence > Date.now() + 60_000)
+    return enMemoria.token;
+  return 'private_key' in c ? tokenConLlave(c, f) : tokenFederado(c, f);
 }
 
 /** Solo para pruebas: olvida el token en memoria. */
