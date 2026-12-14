@@ -387,7 +387,8 @@ function CampoFecha({
         min={min}
         max={max}
         onChange={(e) => alCambiar(e.target.value)}
-        className="bg-transparent font-semibold tabular text-ink outline-none"
+        // Sin la caja de los campos del portal (borde, relleno, margen y ancho completo): la caja es la etiqueta.
+        className="m-0 h-auto w-auto rounded-none border-0 bg-transparent p-0 font-semibold tabular text-ink shadow-none outline-none hover:border-0 focus:shadow-none"
       />
     </label>
   );
