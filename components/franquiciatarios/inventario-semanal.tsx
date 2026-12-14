@@ -14,6 +14,11 @@ import { diaCorto, hora } from './formato';
 
 const SIN_RED = 'No se guardó: no hay conexión. Lo capturado sigue aquí; reintenta cuando vuelva la red.';
 const cantidad = (n: number) => n.toLocaleString('es-MX', { maximumFractionDigits: 3 });
+/** Solo llaves de insumo (número) con texto: un borrador viejo o alterado no rompe la pantalla. */
+const deTexto = (x: unknown): Record<number, string> =>
+  x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).filter(([k, v]) => /^\d+$/.test(k) && typeof v === 'string'))
+    : {};
 const leer = (v: string | undefined) => {
   const t = (v ?? '').trim().replace(',', '.');
   return t === '' ? null : Number(t);
@@ -40,6 +45,8 @@ export function InventarioSemanal({
 }) {
   const clave = `franq-inventario-${companyId}-${hoy}`;
   const [valores, setValores] = useState<Record<number, string>>({});
+  // Hora en que se capturó cada cantidad: Existencias descuenta solo lo vendido después (migración 126).
+  const [horas, setHoras] = useState<Record<number, string>>({});
   const [busca, setBusca] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [listo, setListo] = useState<number | null>(null);
@@ -51,11 +58,11 @@ export function InventarioSemanal({
   // que el guardado corra hasta el render que ya trae lo recuperado y no lo borre antes.
   useEffect(() => {
     try {
-      const v: unknown = JSON.parse(localStorage.getItem(clave) ?? '{}');
-      if (v && typeof v === 'object' && !Array.isArray(v))
-        setValores(
-          Object.fromEntries(Object.entries(v).filter(([k, x]) => /^\d+$/.test(k) && typeof x === 'string')),
-        );
+      const b: unknown = JSON.parse(localStorage.getItem(clave) ?? '{}');
+      // Formato { v: cantidades, h: horas }; el primero guardaba solo las cantidades.
+      const nuevo = !!b && typeof b === 'object' && 'v' in b;
+      setValores(deTexto(nuevo ? (b as { v: unknown }).v : b));
+      setHoras(nuevo ? deTexto((b as { h?: unknown }).h) : {});
     } catch {
       /* sin borrador */
     }
@@ -64,12 +71,12 @@ export function InventarioSemanal({
   useEffect(() => {
     if (!cargado) return;
     try {
-      if (Object.keys(valores).length) localStorage.setItem(clave, JSON.stringify(valores));
+      if (Object.keys(valores).length) localStorage.setItem(clave, JSON.stringify({ v: valores, h: horas }));
       else localStorage.removeItem(clave);
     } catch {
       /* almacenamiento lleno o bloqueado: se sigue sin borrador */
     }
-  }, [cargado, clave, valores]);
+  }, [cargado, clave, valores, horas]);
 
   const activos = useMemo(() => insumos.filter((i) => i.activo), [insumos]);
   const todos = useMemo(() => gruposInsumos(activos), [activos]);
@@ -99,7 +106,12 @@ export function InventarioSemanal({
             : await contar({
                 companyId,
                 momento: 'apertura',
-                conteos: activos.map((i, k) => ({ insumo: i.id, cantidad: numeros[k] as number })),
+                enviado_en: new Date().toISOString(),
+                conteos: activos.map((i, k) => ({
+                  insumo: i.id,
+                  cantidad: numeros[k] as number,
+                  contado_en: horas[i.id] ?? null,
+                })),
               });
       } catch {
         r = { error: SIN_RED };
@@ -108,6 +120,7 @@ export function InventarioSemanal({
       else {
         setListo(activos.length);
         setValores({});
+        setHoras({});
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     });
@@ -143,8 +156,9 @@ export function InventarioSemanal({
               <ClipboardCheck size={18} className="text-apertura" aria-hidden="true" /> Inventario del domingo
             </h2>
             <p className="mt-1 max-w-prose text-sm text-ink-2">
-              Cuenta todo antes de abrir. Queda como el conteo de apertura de hoy y es la nueva base de
-              Existencias. Si de algo no hay, escribe 0.
+              Hazlo a la hora que quieras: cada cantidad guarda la hora en que la escribiste y lo vendido
+              antes ya no se descuenta. Escribe cada cantidad al momento de contarla. Queda como el conteo de
+              hoy y es la nueva base de Existencias. Si de algo no hay, escribe 0.
               {!esDomingo && ' Hoy no es domingo: guárdalo solo si de verdad se hizo el inventario hoy.'}
             </p>
           </div>
@@ -248,7 +262,19 @@ export function InventarioSemanal({
                       autoComplete="off"
                       aria-invalid={malo || undefined}
                       value={valores[i.id] ?? ''}
-                      onChange={(e) => setValores((v) => ({ ...v, [i.id]: e.target.value }))}
+                      onChange={(e) => {
+                        const t = e.target.value;
+                        setValores((v) => ({ ...v, [i.id]: t }));
+                        // La hora es la de la PRIMERA captura: corregir un dedazo no la mueve; vaciar el renglón
+                        // y volver a escribirlo sí (se volvió a contar).
+                        setHoras((h) => {
+                          if (t.trim() === '') {
+                            const { [i.id]: _, ...resto } = h;
+                            return resto;
+                          }
+                          return h[i.id] ? h : { ...h, [i.id]: new Date().toISOString() };
+                        });
+                      }}
                       placeholder="—"
                       className={cn(
                         'h-12 w-24 shrink-0 rounded-xl border bg-surface px-3 text-right text-base tabular text-ink outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-crema/35',

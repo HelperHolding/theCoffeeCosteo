@@ -240,6 +240,74 @@ describe('migración 83 · conteos', () => {
     expect(await falla(null, 'update franq_conteos set cantidad = 0')).toMatch(/no se editan/);
   });
 
+  it('migración 126: guarda la hora de captura de cada renglón solo si es de hoy y no del futuro', async () => {
+    const ids = (
+      await filas(gerente, 'select id from franq_insumos where company_id = 514 and activo order by orden')
+    ).map((r) => Number(r.id));
+    const antes = (
+      await db.query<F>(`select to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') t`)
+    ).rows[0].t as string;
+    const horas = [
+      antes, // válida: se guarda
+      '2026-01-01T10:00:00Z', // otro día: la hora de guardado
+      '2999-01-01T10:00:00Z', // futuro: la hora de guardado
+      'no-es-hora', // basura: la hora de guardado
+      42, // no es texto: se ignora
+    ];
+    await contar(
+      gerente,
+      'apertura',
+      ids.map((insumo, k) => ({
+        insumo,
+        cantidad: 3,
+        ...(k < horas.length ? { contado_en: horas[k] } : {}),
+      })) as {
+        insumo: number;
+        cantidad: number;
+      }[],
+      null,
+    );
+    const r = await filas(
+      gerente,
+      `select insumo_id, contado_en, registrado_en, contado_en = registrado_en igual from franq_conteos c
+       where c.momento = 'apertura' and not exists (select 1 from franq_conteos x where x.corrige_id = c.id)
+       order by insumo_id`,
+    );
+    const de = (id: number) => r.find((x) => Number(x.insumo_id) === id)!;
+    expect(new Date(de(ids[0]).contado_en).toISOString()).toBe(new Date(antes).toISOString());
+    for (const id of ids.slice(1)) expect(de(id).igual).toBe(true);
+    // Un recuento con la misma cantidad conserva la hora (se volvió a guardar por otro renglón); el que cambió, no.
+    // El reloj del dispositivo va 3 h atrasado: enviado_en lo corrige.
+    const ahora = (await db.query<F>('select now() t')).rows[0].t as Date;
+    const atrasado = (ms: number) => new Date(ahora.getTime() - 3 * 3_600_000 - ms).toISOString();
+    await uno(gerente, 'select public.franq_contar($1,$2,$3::jsonb,null,$4) n', [
+      E,
+      'apertura',
+      JSON.stringify(
+        ids.map((insumo, k) => ({
+          insumo,
+          cantidad: k === 1 ? 7 : 3,
+          contado_en: atrasado(60_000),
+          enviado_en: atrasado(0),
+        })),
+      ),
+      'x',
+    ]);
+    const r2 = await filas(
+      gerente,
+      `select insumo_id, contado_en from franq_conteos c
+       where c.momento = 'apertura' and not exists (select 1 from franq_conteos x where x.corrige_id = c.id)`,
+    );
+    const de2 = (id: number) => new Date(r2.find((x) => Number(x.insumo_id) === id)!.contado_en).getTime();
+    expect(de2(ids[0])).toBe(new Date(antes).getTime()); // misma cantidad: hereda
+    // Cambió: hora corregida = un minuto antes de enviar (con el reloj del servidor), no 3 h antes.
+    expect(Math.abs(de2(ids[1]) - (ahora.getTime() - 60_000))).toBeLessThan(5_000);
+    // franq_contar siempre la llena (los renglones de antes de la 126 quedan nulos: vale registrado_en).
+    expect(
+      Number((await filas(gerente, 'select count(*) n from franq_conteos where contado_en is null'))[0].n),
+    ).toBe(0);
+  });
+
   it('un token OAuth (MCP) no lee la lista ni los conteos', async () => {
     const n = await como(gerente, async () => {
       await db.query(`select set_config('request.jwt.claims', $1, false)`, [

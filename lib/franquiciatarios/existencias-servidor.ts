@@ -9,9 +9,12 @@ import { diaOperacion, sumarDias } from './dia';
 import type { Db } from './servidor';
 import {
   armarExistencias,
+  consumoAntes,
+  cortesConteo,
   DIAS_EXISTENCIAS,
   desdeConsumo,
   vigentesEntrada,
+  type ConsumoAntes,
   type ConsumoPorDia,
   type EquivalenciaSku,
   type FilaExistencia,
@@ -35,7 +38,9 @@ export async function consumoPorDia(
   cfg: ConfigSucursal,
   desde: string,
   hasta: string,
-): Promise<{ consumo: ConsumoPorDia | null; aviso: string | null }> {
+  /** Horas de captura de los conteos (contado_en): `antes` trae lo vendido en su fecha antes de cada una. */
+  momentos: string[] = [],
+): Promise<{ consumo: ConsumoPorDia | null; antes?: ConsumoAntes; aviso: string | null }> {
   const servicio = clienteServicio();
   if (!servicio)
     return { consumo: null, aviso: 'No se pudo calcular el consumo teórico (falta la llave de servicio).' };
@@ -63,8 +68,17 @@ export async function consumoPorDia(
       );
       consumo.set(d, new Map(r.insumos.map((i) => [i.insumoId, i.cantidad])));
     }
+    const antes = consumoAntes(
+      momentos,
+      cfg.zona,
+      desde,
+      hasta,
+      l.pedidos,
+      (ps, fecha) => consumir(ps, datos, l.pedidos, catalogo, [fecha], !!cfg.rappiPortal).insumos,
+    );
     return {
       consumo,
+      antes,
       aviso:
         l.estado === 'completa'
           ? null
@@ -109,7 +123,7 @@ export async function leerExistencias(db: Db, cfg: ConfigSucursal): Promise<Exis
   const lista = insumos.data ?? [];
   const [presentaciones, c] = await Promise.all([
     presentacionesDe(lista),
-    consumoPorDia(cfg, desdeConsumo(conteos.data ?? [], hoy), hoy),
+    consumoPorDia(cfg, desdeConsumo(conteos.data ?? [], hoy), hoy, cortesConteo(conteos.data ?? [])),
   ]);
   return {
     hoy,
@@ -120,6 +134,7 @@ export async function leerExistencias(db: Db, cfg: ConfigSucursal): Promise<Exis
       entradas: entradas.data ?? [],
       mermas: mermas.data ?? [],
       consumo: c.consumo,
+      antes: c.antes,
       presentaciones,
       hoy,
     }),

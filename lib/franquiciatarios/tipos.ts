@@ -210,6 +210,8 @@ export interface FranqConteo {
   sesion: string | null;
   dispositivo: string | null;
   corrige_id: number | null;
+  /** Hora en que se capturó la cantidad (migración 126); null en los anteriores: vale registrado_en. */
+  contado_en?: string | null;
 }
 /** Estado de un momento del día sin cantidades (lo ve también la cuenta de baristas). */
 export interface EstadoConteo {

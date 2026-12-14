@@ -30,6 +30,8 @@ export function ConteoFranq({
   gestor: boolean;
 }) {
   const [valores, setValores] = useState<string[]>(() => insumos.map(() => ''));
+  // Hora en que se capturó cada cantidad: Existencias descuenta solo lo vendido después (migración 126).
+  const [horas, setHoras] = useState<(string | null)[]>(() => insumos.map(() => null));
   const [error, setError] = useState<string | null>(null);
   const [listo, setListo] = useState(false);
   const [pendiente, iniciar] = useTransition();
@@ -49,7 +51,12 @@ export function ConteoFranq({
             : await contar({
                 companyId,
                 momento,
-                conteos: insumos.map((i, k) => ({ insumo: i.id, cantidad: numeros[k] })),
+                enviado_en: new Date().toISOString(),
+                conteos: insumos.map((i, k) => ({
+                  insumo: i.id,
+                  cantidad: numeros[k],
+                  contado_en: horas[k],
+                })),
               });
       } catch {
         r = { error: SIN_RED };
@@ -58,6 +65,7 @@ export function ConteoFranq({
       else {
         setListo(true);
         setValores(insumos.map(() => ''));
+        setHoras(insumos.map(() => null));
       }
     });
 
@@ -85,7 +93,7 @@ export function ConteoFranq({
               />
               <span className="text-sm font-bold">{m.nombre}</span>
               <span className="text-xs text-ink-2">
-                {e ? `Contado a las ${hora(e.registrado_en)}` : 'Sin contar'}
+                {e ? `Guardado a las ${hora(e.registrado_en)}` : 'Sin contar'}
               </span>
             </Link>
           );
@@ -96,8 +104,8 @@ export function ConteoFranq({
         <p className="flex items-start gap-2 rounded-xl border border-ok/30 bg-ok-soft px-4 py-3 text-sm text-ink">
           <CircleCheck size={16} className="mt-0.5 shrink-0 text-ok" aria-hidden="true" />
           <span>
-            {estado.nombre} contó {estado.insumos} insumos a las {hora(estado.registrado_en)}. Si hace falta,
-            vuelve a contar: el nuevo conteo reemplaza al anterior.
+            {estado.nombre} guardó el conteo de {estado.insumos} insumos a las {hora(estado.registrado_en)}.
+            Si hace falta, vuelve a contar: el nuevo conteo reemplaza al anterior.
           </span>
         </p>
       )}
@@ -140,7 +148,16 @@ export function ConteoFranq({
                   id={`conteo-${i.id}`}
                   inputMode="decimal"
                   value={valores[k]}
-                  onChange={(e) => setValores((v) => v.map((x, j) => (j === k ? e.target.value : x)))}
+                  onChange={(e) => {
+                    setValores((v) => v.map((x, j) => (j === k ? e.target.value : x)));
+                    // Hora de la PRIMERA captura (un dedazo no la mueve); vaciar y reescribir sí.
+                    const t = e.target.value;
+                    setHoras((h) =>
+                      h.map((x, j) =>
+                        j !== k ? x : t.trim() === '' ? null : (x ?? new Date().toISOString()),
+                      ),
+                    );
+                  }}
                   placeholder="0"
                   className="h-12 w-24 rounded-xl border border-line-strong bg-surface px-3 text-right text-base tabular text-ink outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-crema/35"
                 />
