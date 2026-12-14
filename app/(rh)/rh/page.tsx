@@ -2,9 +2,13 @@ import { sesionRh } from '@/lib/supabase/sesion';
 import { Encabezado } from '@/components/portal/piezas';
 import { SelectorLibro } from '@/components/rh/selector-libro';
 import { TableroRh } from '@/components/rh/tablero-rh';
-import { leerLibro } from '@/lib/rh/fuente';
+import { AvisoErrorRh } from '@/components/rh/aviso-error';
+import { BarraConexion } from '@/components/rh/barra-conexion';
+import { leerLibro, type Lectura } from '@/lib/rh/fuente';
 import { normalizar } from '@/lib/rh/normalizar';
+import { ErrorConexion } from '@/lib/rh/sheets';
 import { ErrorFormato, LIBROS, esLibro, type IdLibro } from '@/lib/rh/tipos';
+import { actualizarLibro } from './acciones';
 
 type Parametros = Promise<Record<string, string | string[] | undefined>>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
@@ -16,9 +20,10 @@ export default async function TableroPersonal({ searchParams }: { searchParams: 
   const hrefDe = { thecoffee: '/rh', dodo: '/rh?libro=dodo' };
 
   // Cada libro se lee por separado: si uno falla, el otro sigue funcionando.
+  let lectura: Lectura | null = null;
   let contenido: React.ReactNode;
   try {
-    const lectura = await leerLibro(libro);
+    lectura = await leerLibro(libro);
     contenido = (
       <TableroRh
         key={libro}
@@ -30,13 +35,18 @@ export default async function TableroPersonal({ searchParams }: { searchParams: 
       />
     );
   } catch (e) {
+    const conocido = e instanceof ErrorFormato || e instanceof ErrorConexion;
+    console.error(
+      '[rh]',
+      libro,
+      e instanceof ErrorConexion ? e.tipo : '',
+      e instanceof Error ? e.message : e,
+    );
     contenido = (
-      <div role="alert" className="rounded-2xl border border-bad/30 bg-bad-soft px-5 py-10 text-center">
-        <p className="font-display font-bold">No se pudo leer el libro de {LIBROS[libro].corto}</p>
-        <p className="mt-2 text-sm text-ink-2">
-          {e instanceof ErrorFormato ? e.message : 'Intenta de nuevo en un momento.'}
-        </p>
-      </div>
+      <AvisoErrorRh
+        libro={LIBROS[libro].corto}
+        mensaje={conocido ? (e as Error).message : 'Intenta de nuevo en un momento.'}
+      />
     );
   }
 
@@ -49,6 +59,12 @@ export default async function TableroPersonal({ searchParams }: { searchParams: 
       >
         <SelectorLibro actual={libro} hrefDe={hrefDe} />
       </Encabezado>
+      <BarraConexion
+        libro={libro}
+        fuente={lectura?.fuente ?? 'error'}
+        leidoEn={lectura?.leidoEn ?? null}
+        actualizar={actualizarLibro}
+      />
       {contenido}
     </>
   );

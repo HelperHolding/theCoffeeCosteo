@@ -7,8 +7,8 @@ Corte: 2026-12-11. La base es [01-ANALISIS-SHEETS.md](01-ANALISIS-SHEETS.md), qu
 | Fase | Qué entrega | Depende de | Estado |
 |---|---|---|---|
 | F0 | Cuenta de servicio de Google con acceso de **lectura** a los 2 Sheets (y a “P.E. Sucursales”); variables en Vercel | acción de Carlos | **pendiente (humano)**; corre en paralelo a F1 |
-| F1 | Módulo RH visible solo para 4 desarrolladores; cálculos puros con pruebas; tablero con KPIs y paneles 1–5 sobre datos de prueba (*fixture*) | nada | **PR abierto** (rama `feat/rh-modulo`, migración 124 aplicada 2026-12-11) |
-| F2 | Conexión en vivo: lectura de Sheets por API, caché de 60 s, botón Actualizar, aviso al editar (Apps Script → webhook) | F0 y F1 mergeada | borrador |
+| F1 | Módulo RH visible solo para 4 desarrolladores; cálculos puros con pruebas; tablero con KPIs y paneles 1–5 sobre datos de prueba (*fixture*) | nada | **en producción** (#299, migración 124 aplicada 2026-12-11) |
+| F2 | Conexión en vivo: lectura de Sheets por API, caché de 60 s, botón Actualizar, aviso al editar (Apps Script → webhook) | F0 y F1 mergeada | **PR abierto** (rama `feat/rh-f2`); se activa con la F0, ver [03-CONEXION-SHEETS.md](03-CONEXION-SHEETS.md) |
 | F3 | Paneles 6–10 (puesto/turno, nómina contra presupuesto, costo de rotación, calidad de captura, tabla de plantilla) y Dodo afinado | F2 | borrador |
 | F4 | Foto diaria en Supabase (cron) para historia y tendencias de plantilla | F2 | borrador |
 
