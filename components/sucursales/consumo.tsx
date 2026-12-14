@@ -18,6 +18,8 @@ import { Tooltip } from './graficas';
 import { diaMes, fechaCorta, numero, porcentaje } from './formato';
 import { rango, SelectorPeriodo, type Periodo } from './periodo';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosConsumoSucursal, hojasConsumoSucursal } from './consumo-sucursal-excel';
 
 /**
  * Colores del Consumo (skill dataviz; validados con validate_palette.js en claro y oscuro).
@@ -110,6 +112,16 @@ export function SeccionConsumo({
   const { datos, error, cargando, recargar } = useLectura<RespuestaConsumo>(
     `/api/sucursales/${sucursal.companyId}/consumo?desde=${desde}&hasta=${hasta}&origen=${origen}`,
   );
+  // El Excel de la sección: todo el consumo del periodo, con el cuadre de cada insumo y su consumo por día.
+  const hojas = useMemo(
+    () => (datos && datos.lectura.estado !== 'error' ? hojasConsumoSucursal(datos) : null),
+    [datos],
+  );
+  const filtros = useMemo(
+    () => (datos ? filtrosConsumoSucursal(datos, desde, hasta, origen) : undefined),
+    [datos, desde, hasta, origen],
+  );
+  useHojasReporte('consumo-sucursal', hojas, { filtros, orden: 10 });
   return (
     <div className="space-y-6" aria-busy={cargando}>
       <div className="placa flex flex-wrap items-end gap-3 p-3">

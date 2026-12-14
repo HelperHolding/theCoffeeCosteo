@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Clock3, Gauge, Info, ListChecks, TriangleAlert } from 'lucide-react';
 import { cn } from 'cn';
 import type { CanalServicio } from '@/lib/sucursales/servicio';
@@ -21,6 +21,8 @@ import { fechaCorta, hace, horaDe, numero, porcentaje } from './formato';
 import { useLectura } from './use-lectura';
 import { EnlaceSucursal } from './enlace-sucursal';
 import { conCiudad, useCiudadTablero } from './ciudad-tablero';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosMenu, hojasMenu, hojasMenuNacional } from './menu-rappi-excel';
 
 /**
  * Menú/Carta de Rappi (docs/rappi-portal/09): qué productos y toppings tiene apagados cada tienda, desde cuándo y qué hay
@@ -346,6 +348,10 @@ export function MenuRappi({ companyId }: { companyId: number }) {
   const { datos, error, recargar } = useLectura<RespuestaMenu>(`/api/sucursales/${companyId}/menu`, {
     intervaloMs: RELEER_MS,
   });
+  // El Excel lleva el menú completo: todo lo por revisar (alertas e info), toppings y cambios.
+  const hojas = useMemo(() => (datos ? hojasMenu(datos) : null), [datos]);
+  const filtros = useMemo(() => (datos ? filtrosMenu(datos.lectura) : undefined), [datos]);
+  useHojasReporte('menu-rappi', hojas, { filtros, orden: 60 });
   if (!datos) return error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto filas={3} />;
   const d = datos;
   const t = d.totales;
@@ -517,6 +523,10 @@ export function MenuRappiNacional() {
       intervaloMs: RELEER_MS,
     },
   );
+  // El Excel lleva todas las sucursales de cada canal (en pantalla, 10), los apagados en varias y lo por revisar.
+  const hojas = useMemo(() => (datos ? hojasMenuNacional(datos) : null), [datos]);
+  const filtros = useMemo(() => (datos ? filtrosMenu(datos.lectura) : undefined), [datos]);
+  useHojasReporte('menu-rappi-nacional', hojas, { filtros, orden: 60 });
   if (!datos) return error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto filas={3} />;
   const d = datos;
   const conApagados = d.sucursales.filter((s) => s.conteo.apagados > 0).length;

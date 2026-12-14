@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Banknote,
   Clock,
@@ -42,6 +42,8 @@ import { useLectura } from './use-lectura';
 import { useSonidoVentas } from './sonido-ventas';
 import { NetoRappi } from './neto-rappi';
 import { VentasRango } from './ventas-rango';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosVivo, hojasVivo } from './ventas-sucursal-excel';
 
 export const NOTA_LINEAS =
   'Líneas de producto. Unidades = estimación: una línea por unidad; pendiente de confirmar.';
@@ -195,6 +197,10 @@ export function EnVivo({
     // Un día cerrado no cambia: sin refresco periódico.
     { intervaloMs: esHoy ? 60_000 : undefined },
   );
+  // Excel de la vista: el día con todas sus horas, productos, pagos y los últimos pedidos con su detalle.
+  const hojas = useMemo(() => (!rango && datos ? hojasVivo(datos) : null), [rango, datos]);
+  const filtros = useMemo(() => (!rango && datos ? filtrosVivo(datos) : undefined), [rango, datos]);
+  useHojasReporte('ventas-vivo', hojas, { filtros, orden: 10 });
   const ahora = useReloj();
   const [pedido, setPedido] = useState<PedidoVista | null>(null);
   // TEMPORAL: "cuac" por cada pedido nuevo (solo sucursales con sonidoVenta, lecturas completas y en vivo).

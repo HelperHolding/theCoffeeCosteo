@@ -55,6 +55,8 @@ import { configDe } from '@/lib/sucursales/config';
 import { diaMes, dinero, hace, numero, porcentaje } from './formato';
 import { NOTA_LINEAS } from './en-vivo';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosTablero, hojasTablero } from './tablero-mexico-excel';
 
 const MXN = 'MXN';
 const SEMANAS = [4, 8, 12] as const;
@@ -133,11 +135,11 @@ const sumar = (cs: Cifras[], f: FiltroOrigen) =>
   );
 
 /** Qué se ve: hoy en vivo, un día cerrado o un rango de días que puede llegar a hoy (docs/sucursales/16). */
-type Vista =
+export type Vista =
   { modo: 'vivo' } | { modo: 'dia'; dia: string } | { modo: 'rango'; desde: string; hasta: string };
 
 /** El periodo de abajo con fechas propias (botón «Rango» junto a 4, 8 y 12 semanas). */
-type PeriodoRango = { desde: string; hasta: string };
+export type PeriodoRango = { desde: string; hasta: string };
 
 const hoyCdmx = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
@@ -179,6 +181,16 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
     if (error?.status === 400 && periodoRango) setPeriodoRango(null);
   }, [error, periodoRango]);
   const v = useMemo(() => (datos ? calcular(datos, origen) : null), [datos, origen]);
+  // El Excel de la vista: lo que se ve con sus filtros y cada sucursal de cada ciudad.
+  const hojas = useMemo(() => (datos && v ? hojasTablero(datos, v, origen) : null), [datos, v, origen]);
+  const filtros = useMemo(() => (datos && v ? filtrosTablero(datos, v, origen) : undefined), [datos, v, origen]);
+  useHojasReporte('tablero-ventas', hojas, { filtros, orden: 10 });
+  // Las fechas de arriba mandan también en el periodo de abajo: un día o un rango lo ponen con esas fechas (hasta ayer,
+  // que es lo que guarda el historial); «Hoy» vuelve a las últimas semanas. Después se puede cambiar abajo por separado.
+  const cambiarVista = (nueva: Vista) => {
+    setVista(nueva);
+    setPeriodoRango(periodoDeVista(nueva, sumarDias(hoyCdmx(), -1)));
+  };
 
   const edad = datos?.hoy.ultimoCorte
     ? Math.max(0, (Date.parse(datos.generadoEn) - Date.parse(datos.hoy.ultimoCorte)) / 1000)
@@ -189,7 +201,7 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
     <div className="tablero-mx space-y-7" aria-busy={cargando}>
       <div className="placa flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <SelectorFechas vista={vista} alCambiar={setVista} />
+          <SelectorFechas vista={vista} alCambiar={cambiarVista} />
           {vista.modo === 'vivo' && datos && (
             <span className="flex items-center gap-2" title="Se actualiza cada 10 minutos.">
               <span
@@ -265,6 +277,14 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
       )}
     </div>
   );
+}
+
+/** El periodo de abajo que corresponde a las fechas de arriba; null son las últimas semanas. */
+export function periodoDeVista(v: Vista, ayer: string): PeriodoRango | null {
+  if (v.modo === 'dia') return v.dia <= ayer ? { desde: v.dia, hasta: v.dia } : null;
+  if (v.modo === 'rango' && v.desde <= ayer)
+    return { desde: v.desde, hasta: v.hasta < ayer ? v.hasta : ayer };
+  return null;
 }
 
 /**

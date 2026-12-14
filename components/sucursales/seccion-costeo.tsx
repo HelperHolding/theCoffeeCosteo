@@ -10,6 +10,8 @@ import { CeldaCosteo, CeldaGanancia, TarjetaCosteo } from './costeo';
 import { dinero, numero, porcentaje } from './formato';
 import { rango, SelectorPeriodo, type Periodo } from './periodo';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosCosteoSucursal, hojasCosteoSucursal } from './costeo-excel';
 
 type Orden = 'importe' | 'ganancia' | 'lineas' | 'nombre';
 
@@ -57,6 +59,16 @@ export function SeccionCosteo({
     };
     return [...f].sort(comp[orden]);
   }, [datos, buscar, orden]);
+  // El Excel de la sección: el resumen y todos los productos del periodo, aunque en pantalla haya una búsqueda.
+  const hojas = useMemo(
+    () => (datos && datos.lectura.estado !== 'error' ? hojasCosteoSucursal(datos) : null),
+    [datos],
+  );
+  const filtros = useMemo(
+    () => filtrosCosteoSucursal(desde, hasta, origen, buscar),
+    [desde, hasta, origen, buscar],
+  );
+  useHojasReporte('costeo-sucursal', hojas, { filtros, orden: 10 });
   const maxImporte = Math.max(1, ...(datos?.productos ?? []).map((x) => x.importeCent));
 
   return (

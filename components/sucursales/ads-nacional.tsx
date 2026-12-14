@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { cn } from 'cn';
 import { claseCampo } from '@/lib/crm/formato';
 import {
@@ -26,6 +26,7 @@ import { etiquetaSemana } from './graficas-tendencias';
 import { CANAL } from './nivel-servicio';
 import { EnlaceSucursal } from './enlace-sucursal';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
 
 /**
  * Tablero de México · Ads (docs/rappi-portal/10). Responde: ¿cuánto regresa lo que ponemos en RappiAds, quién lo paga
@@ -73,21 +74,35 @@ export function AdsNacionalVista() {
     }
     window.history.replaceState(null, '', `${window.location.pathname}?${p.toString()}`);
   };
-  const descargar = async () => {
-    if (!datos) return;
-    const h = hojasAds(datos);
-    const XLSX = await import('xlsx');
-    const libro = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.resumen), 'Resumen');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.dias), 'Por día');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.semanas), 'Semanas');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.porSucursal), 'Por sucursal');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.activas), 'Activas');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.historial), 'Historial');
-    XLSX.writeFile(libro, h.nombreArchivo);
-  };
   const sinLecturas =
     datos && !datos.leidoEn && !datos.diasHasta && !datos.activas.length && !datos.inactivas.length;
+  // El Excel de la vista (botón de arriba): las hojas de RappiAds de la semana y cuenta elegidas.
+  const hojas = useMemo(() => {
+    if (!datos || sinLecturas) return null;
+    const h = hojasAds(datos);
+    return [
+      { nombre: 'Ads resumen', filas: h.resumen },
+      { nombre: 'Ads por día', filas: h.dias },
+      { nombre: 'Ads semanas', filas: h.semanas },
+      { nombre: 'Ads por sucursal', filas: h.porSucursal },
+      { nombre: 'Ads activas', filas: h.activas },
+      { nombre: 'Ads historial', filas: h.historial },
+    ];
+  }, [datos, sinLecturas]);
+  const filtrosExcel = useMemo(
+    () =>
+      datos
+        ? ([
+            ['Semana', `${datos.semana.desde} al ${datos.semana.hasta}`],
+            [
+              'Cuenta de RappiAds',
+              filtro?.cuenta === 'turbo' ? 'Rappi Turbo' : filtro?.cuenta === 'normal' ? 'Rappi' : 'Las dos',
+            ],
+          ] as [string, string][])
+        : undefined,
+    [datos, filtro?.cuenta],
+  );
+  useHojasReporte('ads', hojas, { filtros: filtrosExcel, orden: 10 });
   return (
     <div className="space-y-6" aria-busy={cargando}>
       <div className="placa flex flex-wrap items-end justify-between gap-3 p-3">
@@ -121,15 +136,6 @@ export function AdsNacionalVista() {
               )}
             </p>
           )}
-          <button
-            type="button"
-            onClick={descargar}
-            disabled={!datos || !!sinLecturas}
-            className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50"
-          >
-            <Download size={15} aria-hidden="true" />
-            Descargar Excel
-          </button>
         </div>
       </div>
       {!datos ? (

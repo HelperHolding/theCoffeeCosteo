@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { BarChart3, Calculator, Gauge, Megaphone, Milk, Package, ReceiptText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { CiudadTablero } from '@/lib/sucursales/alcance';
@@ -11,7 +11,7 @@ import { CosteoCiudadVista } from './costeo-ciudad';
 import { BarraSecciones, type Seccion } from './barra-secciones';
 import { ProveedorCiudad } from './ciudad-tablero';
 import { SucursalesEnlazables } from './enlace-sucursal';
-import { DescargarReporte } from '@/components/portal/descargar-reporte';
+import { DescargarExcel, ProveedorReporte } from '@/components/portal/reporte-excel';
 
 export type Vista = 'ventas' | 'costeo' | 'consumo' | 'servicio' | 'ads';
 const VISTAS: { id: Exclude<Vista, 'costeo'>; nombre: string; icono: typeof BarChart3 }[] = [
@@ -54,7 +54,6 @@ export function VistasMexico({
   const secciones = SECCIONES_CIUDAD.filter((s) => s.id !== 'costeo' || puedeCostear);
   const valida = (v: Vista) => (ciudad ? secciones.some((s) => s.id === v) : v !== 'costeo');
   const [vista, setVista] = useState<Vista>(valida(vistaInicial) ? vistaInicial : 'ventas');
-  const contenido = useRef<HTMLDivElement>(null);
   const nombreVista = (ciudad ? secciones : VISTAS).find((x) => x.id === vista)?.nombre ?? 'Ventas';
   const elegir = (v: Vista) => {
     setVista(v);
@@ -109,26 +108,27 @@ export function VistasMexico({
               </ul>
             </nav>
           )}
-          {/* El PDF lleva lo que se ve en esta vista, con sus filtros (docs/sucursales/reportes-pdf). */}
-          <DescargarReporte
-            objetivo={contenido}
-            titulo={ciudad ? `Tablero ${ciudad.nombre}` : 'Tablero de México'}
-            vista={nombreVista}
-            className="-mt-2"
-          />
-          <div ref={contenido}>
-            {vista === 'ventas' ? (
-              <TableroMexicoVista ciudad={ciudad ?? undefined} />
-            ) : vista === 'costeo' && ciudad ? (
-              <CosteoCiudadVista ciudad={ciudad} />
-            ) : vista === 'consumo' ? (
-              <ConsumoNacionalVista />
-            ) : vista === 'ads' && !ciudad ? (
-              <AdsNacionalVista />
-            ) : (
-              <ServicioNacionalVista />
-            )}
-          </div>
+          {/* El Excel lleva los datos de esta vista con sus filtros y todo el detalle (cada sección aporta sus hojas). */}
+          <ProveedorReporte key={vista}>
+            <DescargarExcel
+              titulo={ciudad ? `Tablero ${ciudad.nombre}` : 'Tablero de México'}
+              vista={nombreVista}
+              className="-mt-2"
+            />
+            <div>
+              {vista === 'ventas' ? (
+                <TableroMexicoVista ciudad={ciudad ?? undefined} />
+              ) : vista === 'costeo' && ciudad ? (
+                <CosteoCiudadVista ciudad={ciudad} />
+              ) : vista === 'consumo' ? (
+                <ConsumoNacionalVista />
+              ) : vista === 'ads' && !ciudad ? (
+                <AdsNacionalVista />
+              ) : (
+                <ServicioNacionalVista />
+              )}
+            </div>
+          </ProveedorReporte>
         </div>
       </SucursalesEnlazables>
     </ProveedorCiudad>
