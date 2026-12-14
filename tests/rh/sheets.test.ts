@@ -30,8 +30,8 @@ function falso(titulos: string[], opciones: { estado?: number; tokenEstado?: num
         { status: opciones.tokenEstado ?? 200 },
       );
     if (opciones.estado) return new Response('{}', { status: opciones.estado });
-    if (u.includes('fields=sheets.properties.title'))
-      return Response.json({ sheets: titulos.map((title) => ({ properties: { title } })) });
+    if (u.includes('fields=sheets.properties'))
+      return Response.json({ sheets: titulos.map((title, i) => ({ properties: { title, sheetId: 100 + i } })) });
     const rangos = new URL(u).searchParams.getAll('ranges');
     return Response.json({ valueRanges: rangos.map((r) => ({ range: r, values: [[r]] })) });
   }) as typeof fetch;
@@ -92,6 +92,8 @@ describe('leerSheets', () => {
     expect(libro.pe).toEqual([["'P.E.'"]]);
     // Nunca se piden Dashboard ni Rotación.
     expect(urls.join(' ')).not.toMatch(/Dashboard|Rotaci/);
+    // Para enlazar los avisos de captura: el libro y el gid de «Contador base» (tercera pestaña → 102).
+    expect(libro.origen).toEqual({ id: 'ID1', gidContador: 102 });
   });
 
   it('un libro sin P.E. (Dodo) se lee con pe = null', async () => {
@@ -158,7 +160,7 @@ describe('sin llave (Vercel OIDC → Google)', () => {
             : { accessToken: 'tk-rh', expireTime: '2999-01-01T00:00:00Z' },
           { status: o.iam ?? 200 },
         );
-      if (u.includes('fields=sheets.properties.title'))
+      if (u.includes('fields=sheets.properties'))
         return Response.json({
           sheets: ['Contador base', 'Plantilla Autorizada', 'Inputs'].map((title) => ({
             properties: { title },

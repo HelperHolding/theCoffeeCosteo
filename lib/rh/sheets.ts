@@ -268,8 +268,8 @@ async function pedir<T>(url: string, tk: string, f: typeof fetch, correo: string
  */
 export async function leerSheets(id: string, c: Credenciales, f: typeof fetch = fetch): Promise<LibroCrudo> {
   const tk = await token(c, f);
-  const meta = await pedir<{ sheets?: { properties: { title: string } }[] }>(
-    `${API}/${encodeURIComponent(id)}?fields=sheets.properties.title`,
+  const meta = await pedir<{ sheets?: { properties: { title: string; sheetId?: number } }[] }>(
+    `${API}/${encodeURIComponent(id)}?fields=sheets.properties(title,sheetId)`,
     tk,
     f,
     c.client_email,
@@ -295,5 +295,13 @@ export async function leerSheets(id: string, c: Credenciales, f: typeof fetch = 
     c.client_email,
   );
   const hojas = Object.fromEntries(claves.map((k, i) => [k, datos.valueRanges?.[i]?.values ?? []]));
-  return { contador: hojas.contador, plantilla: hojas.plantilla, inputs: hojas.inputs, pe: hojas.pe ?? null };
+  const gidContador =
+    meta.sheets?.find((s) => s.properties.title === buscar(HOJAS.contador))?.properties.sheetId ?? null;
+  return {
+    contador: hojas.contador,
+    plantilla: hojas.plantilla,
+    inputs: hojas.inputs,
+    pe: hojas.pe ?? null,
+    origen: { id, gidContador },
+  };
 }

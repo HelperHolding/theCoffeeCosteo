@@ -4,14 +4,17 @@ import {
   antiguedadActivos,
   antiguedadAlIrse,
   cobertura,
+  costoRotacion,
   filtrar,
   mediana,
   mesesHasta,
   nomina,
+  nominaPorSucursal,
   permanencia,
   resumen,
   rotacion,
   rotacionMensual,
+  rotacionPorPuesto,
   trimestre,
 } from '../../lib/rh/calculos';
 import { normalizar } from '../../lib/rh/normalizar';
@@ -38,8 +41,10 @@ const base = (personas: Persona[], extra: Partial<LibroRh> = {}): LibroRh => ({
   ],
   sueldos: { BARISTA: 10000, GERENTE: 20000 },
   presupuesto: { CENTRO: 50000, NORTE: 30000 },
+  ventas: { CENTRO: 200000, NORTE: 100000 },
   problemas: [],
   ignoradas: 0,
+  origen: null,
   ...extra,
 });
 
@@ -192,6 +197,148 @@ describe('nómina', () => {
   });
 });
 
+describe('F3: rotación por puesto y turno', () => {
+  it('bajas de la ventana ÷ activos de hoy, tempranas (≤90 días) y mediana al irse, por puesto × turno', () => {
+    const meses = mesesHasta('2026-12', 12);
+    const r = rotacionPorPuesto(
+      [
+        p({}),
+        p({}),
+        p({ estatus: 'baja', ingreso: '2026-03-01', baja: '2026-03-31' }), // 30 días
+        p({ estatus: 'baja', ingreso: '2026-01-01', baja: '2026-07-20' }), // 200 días
+        p({ estatus: 'baja', ingreso: '2025-01-01', baja: '2025-06-01' }), // fuera de la ventana
+        p({ turno: '24 hrs', estatus: 'baja', ingreso: null, baja: '2026-05-01' }), // sin ingreso: cuenta la baja
+        p({ puesto: 'GERENTE' }),
+      ],
+      meses,
+    );
+    expect(r).toEqual([
+      { puesto: 'BARISTA', turno: '48 hrs', activos: 2, bajas: 2, tasa: 1, tempranas: 1, medianaAlIrse: 115 },
+      {
+        puesto: 'BARISTA',
+        turno: '24 hrs',
+        activos: 0,
+        bajas: 1,
+        tasa: null,
+        tempranas: 0,
+        medianaAlIrse: null,
+      },
+      {
+        puesto: 'GERENTE',
+        turno: '48 hrs',
+        activos: 1,
+        bajas: 0,
+        tasa: 0,
+        tempranas: 0,
+        medianaAlIrse: null,
+      },
+    ]);
+  });
+});
+
+describe('F3: nómina por sucursal', () => {
+  it('nómina, presupuesto, diferencia y % de mano de obra contra la venta del P.E.', () => {
+    const l = base([
+      p({}),
+      p({}),
+      p({ puesto: 'GERENTE', sucursal: 'NORTE' }),
+      p({ puesto: 'GERENTE', sucursal: 'NORTE' }),
+    ]);
+    const [centro, norte, vacia] = nominaPorSucursal(l);
+    expect(centro).toMatchObject({
+      nomina: 20000,
+      presupuesto: 50000,
+      diferencia: 30000,
+      labor: 0.1,
+      laborPresupuesto: 0.25,
+      estado: 'dentro',
+    });
+    expect(norte).toMatchObject({ nomina: 40000, diferencia: -10000, labor: 0.4, estado: 'excede' });
+    expect(vacia).toMatchObject({
+      nomina: 0,
+      presupuesto: null,
+      ventas: null,
+      labor: null,
+      estado: 'sin-presupuesto',
+    });
+    expect(
+      nominaPorSucursal({ ...l, presupuesto: null, ventas: null }).every(
+        (f) => f.estado === 'sin-presupuesto',
+      ),
+    ).toBe(true);
+    // Un activo sin sueldo en Inputs: no pasa el presupuesto, pero tampoco se puede decir que esté dentro.
+    expect(nominaPorSucursal(base([p({}), p({ puesto: 'OPERATIVO' })]))[0]).toMatchObject({
+      nomina: 10000,
+      sinSueldo: 1,
+      estado: 'incompleta',
+    });
+  });
+});
+
+describe('F3: costo de la rotación', () => {
+  it('una baja abre vacante solo si la sucursal queda bajo su plantilla; cada alta cubre la más antigua', () => {
+    const meses = mesesHasta('2026-12', 12);
+    const ant = '2025-01-01';
+    const l = base([
+      // CENTRO (autorizados 4): 4 personas desde 2025.
+      p({ fila: 2, estatus: 'baja', ingreso: ant, baja: '2026-03-01' }), // abre V1
+      p({ fila: 4, estatus: 'baja', ingreso: ant, baja: '2026-03-05' }), // abre V2
+      p({ fila: 3, ingreso: '2026-03-11' }), // cubre V1 en 10 días
+      p({ fila: 6, ingreso: '2026-04-04' }), // cubre V2 en 30 días
+      p({ fila: 8, estatus: 'baja', ingreso: ant, baja: '2026-06-01', puesto: 'OPERATIVO' }), // abierta, sin sueldo
+      p({ fila: 7, estatus: 'baja', ingreso: ant, baja: '2026-11-21', puesto: 'GERENTE' }), // abierta: 20 días
+      // NORTE (autorizados 2): alguien entra antes de que otro se vaya → se cubre el mismo día.
+      p({ fila: 20, sucursal: 'NORTE', estatus: 'baja', ingreso: ant, baja: '2026-05-01' }),
+      p({ fila: 21, sucursal: 'NORTE', ingreso: ant }),
+      p({ fila: 5, sucursal: 'NORTE', ingreso: '2026-04-04' }),
+    ]);
+    const c = costoRotacion(l, meses, '2026-12-11');
+    expect(c.reemplazos.map((r) => [r.fila, r.cubierta, r.dias])).toEqual([
+      [2, '2026-03-11', 10],
+      [4, '2026-04-04', 30],
+      [20, '2026-05-01', 0],
+      [8, null, 193],
+      [7, null, 20],
+    ]);
+    // 10 × 10000/30.4 = 3289; 30 × 10000/30.4 = 9868; 20 × 20000/30.4 = 13158.
+    expect(c.reemplazos.map((r) => r.costo)).toEqual([3289, 9868, 0, null, 13158]);
+    // La de NORTE no dejó hueco: no entra al tiempo para cubrir (mediana de 10 y 30).
+    expect(c.reemplazos.find((r) => r.fila === 20)!.vacante).toBe(false);
+    expect(c).toMatchObject({ total: 3289 + 9868 + 13158, medianaCubrir: 20, abiertas: 2, sinSueldo: 1 });
+    expect(c.porMes.find((m) => m.mes === '2026-03')).toEqual({
+      mes: '2026-03',
+      bajas: 2,
+      costo: 3289 + 9868,
+    });
+    // Las vacantes que siguen abiertas cuadran con la cobertura de hoy (CENTRO: 2 activos de 4).
+    expect(cobertura(l).find((f) => f.sucursal === 'CENTRO')!.vacantes).toBe(c.abiertas);
+  });
+});
+
+describe('F3: costo de la rotación con filas incoherentes', () => {
+  it('una baja sin fecha o con baja antes del ingreso no mueve la plantilla', () => {
+    const meses = mesesHasta('2026-12', 12);
+    const ant = '2025-01-01';
+    const limpias = [
+      p({ fila: 2, ingreso: ant }),
+      p({ fila: 3, ingreso: ant }),
+      p({ fila: 4, estatus: 'baja', ingreso: ant, baja: '2026-06-01' }),
+      p({ fila: 5, ingreso: '2026-08-01' }),
+    ];
+    const plantilla = [{ sucursal: 'CENTRO', puestos: [], autorizados: 3 }];
+    const c0 = costoRotacion(base(limpias, { plantilla }), meses, '2026-12-11');
+    expect(c0.reemplazos.map((r) => [r.fila, r.dias, r.vacante])).toEqual([[4, 61, true]]);
+    const sucias = [
+      ...limpias,
+      p({ fila: 6, estatus: 'baja', ingreso: '2024-06-01', baja: null }), // baja sin fecha
+      p({ fila: 7, estatus: 'baja', ingreso: '2026-07-01', baja: '2026-06-01' }), // baja antes del ingreso
+    ];
+    const c1 = costoRotacion(base(sucias, { plantilla }), meses, '2026-12-11');
+    expect(c1.reemplazos).toEqual(c0.reemplazos);
+    expect(c1.total).toBe(c0.total);
+  });
+});
+
 describe('resumen sobre los fixtures', () => {
   it('The Coffee', () => {
     const r = resumen(normalizar(FIXTURES.thecoffee()), { hoy: HOY_PRUEBA, mes: '2026-12' });
@@ -209,10 +356,15 @@ describe('resumen sobre los fixtures', () => {
     expect(r.nomina.sinPresupuesto).toEqual(['HP FORUM']);
     // Todas las bajas con fecha caen en los 12 meses del tablero o antes.
     expect(r.alIrse.n).toBe(79 - 5 - 1);
+    // F3: el P.E. trae ventas; las vacantes abiertas por bajas no pasan de las vacantes de hoy.
+    expect(r.nominaSucursal.find((f) => f.sucursal === 'ALEDEN')!.ventas).toBeGreaterThan(0);
+    expect(r.costo.abiertas).toBeLessThanOrEqual(r.vacantes);
+    expect(r.porPuesto.reduce((s, f) => s + f.activos, 0)).toBe(44);
   });
   it('Dodo, sin presupuesto y con puestos sin sueldo', () => {
     const r = resumen(normalizar(FIXTURES.dodo()), { hoy: HOY_PRUEBA, mes: '2026-12' });
     expect(r).toMatchObject({ activos: 6, autorizados: 7, vacantes: 1 });
     expect(r.nomina).toMatchObject({ presupuesto: null, sinSueldo: 5 });
+    expect(r.nominaSucursal.every((f) => f.estado === 'sin-presupuesto' && f.ventas === null)).toBe(true);
   });
 });

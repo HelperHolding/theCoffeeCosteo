@@ -105,10 +105,15 @@ function leerSueldos(hoja: Hoja): Record<string, number> {
 }
 
 /**
- * P.E.: renglón «MANO DE OBRA DIRECTA» por ETIQUETA (el Dashboard del Sheet apunta a filas fijas y dos sucursales leen
- * «Total ventas» por error, §3 #1). Las sucursales salen de la fila que más nombres de la Plantilla contiene.
+ * Un renglón del P.E. por sucursal, buscado por ETIQUETA (el Dashboard del Sheet apunta a filas fijas y dos sucursales
+ * leen «Total ventas» por error, §3 #1). Las sucursales salen de la fila que más nombres de la Plantilla contiene.
+ * Presupuesto = «MANO DE OBRA DIRECTA»; ventas = «TOTAL VENTAS».
  */
-function leerPresupuesto(hoja: Hoja | null, sucursales: string[]): Record<string, number> | null {
+function leerRenglonPe(
+  hoja: Hoja | null,
+  sucursales: string[],
+  etiquetas: string[],
+): Record<string, number> | null {
   if (!hoja) return null;
   const conocidas = new Set(sucursales);
   const nombre = (v: Celda) => {
@@ -121,7 +126,7 @@ function leerPresupuesto(hoja: Hoja | null, sucursales: string[]): Record<string
     const n = (f ?? []).filter((c) => nombre(c)).length;
     if (n > mejor) [cabecera, mejor] = [r, n];
   });
-  const renglon = hoja.find((f) => clave(f?.[0]) === 'MANO DE OBRA DIRECTA');
+  const renglon = hoja.find((f) => etiquetas.includes(clave(f?.[0])));
   if (cabecera < 0 || !renglon) return null;
   const presupuesto: Record<string, number> = {};
   (hoja[cabecera] ?? []).forEach((c, i) => {
@@ -138,7 +143,12 @@ export function normalizar(crudo: LibroCrudo): LibroRh {
   const plantilla = leerPlantilla(crudo.plantilla);
   const sueldos = leerSueldos(crudo.inputs);
   const sucursales = new Set(plantilla.map((p) => p.sucursal));
-  const presupuesto = leerPresupuesto(crudo.pe, [...sucursales]);
+  const presupuesto = leerRenglonPe(crudo.pe, [...sucursales], ['MANO DE OBRA DIRECTA']);
+  const ventas = leerRenglonPe(
+    crudo.pe,
+    [...sucursales],
+    ['TOTAL VENTAS', 'VENTAS TOTALES', 'TOTAL DE VENTAS'],
+  );
 
   const { fila: cab, col } = encabezados(
     crudo.contador,
@@ -200,7 +210,16 @@ export function normalizar(crudo: LibroCrudo): LibroRh {
     });
   });
 
-  return { personas, plantilla, sueldos, presupuesto, problemas, ignoradas };
+  return {
+    personas,
+    plantilla,
+    sueldos,
+    presupuesto,
+    ventas,
+    problemas,
+    ignoradas,
+    origen: crudo.origen ?? null,
+  };
 }
 
 /** «CHAPU 67» → «Chapu 67», «HP FORUM» → «HP Forum», «LA CALMA» → «La Calma» (siglas sin vocales quedan en mayúsculas). */
