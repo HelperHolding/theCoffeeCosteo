@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
 import { cn } from 'cn';
 import type { SucursalInfo } from '@/lib/sucursales/contratos';
 import {
@@ -22,6 +21,7 @@ import { diaMes, fechaCorta, hace, horaDe, numero, porcentaje } from './formato'
 import { sumarDias } from '@/lib/sucursales/tiempo';
 import { rango, SelectorPeriodo, type Periodo } from './periodo';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
 import { ApartadosServicio, MenuRappi, apartadoDeUrl, type Apartado } from './menu-rappi';
 import './nivel-servicio.css';
 
@@ -82,18 +82,23 @@ export function SeccionServicio({
         : `/api/sucursales/${sucursal.companyId}/servicio?desde=${desde}&hasta=${hasta}`,
     { intervaloMs: 5 * 60_000 },
   );
-  const descargar = async () => {
-    if (!datos) return;
+  // El Excel de la vista (botón de arriba): el nivel de servicio del periodo con todo su detalle.
+  const hojas = useMemo(() => {
+    if (!datos || apartado !== 'servicio') return null;
     const h = hojasServicio({ ...datos, hasta: datos.indicadoresHasta ?? datos.hasta }, sucursal.nombre);
-    const XLSX = await import('xlsx');
-    const libro = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.resumen), 'Resumen');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.dias), 'Por día');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.porCanal), 'Por tienda');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.reclamos), 'Reclamos');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.conectividad), 'Conectividad');
-    XLSX.writeFile(libro, h.nombreArchivo);
-  };
+    return [
+      { nombre: 'Servicio resumen', filas: h.resumen },
+      { nombre: 'Servicio por día', filas: h.dias },
+      { nombre: 'Servicio por tienda', filas: h.porCanal },
+      { nombre: 'Reclamos', filas: h.reclamos },
+      { nombre: 'Conectividad', filas: h.conectividad },
+    ];
+  }, [datos, apartado, sucursal.nombre]);
+  const filtrosExcel = useMemo(
+    () => (datos ? ([['Periodo', ultimo ? `Último día publicado (${datos.desde === datos.hasta ? datos.hasta : `${datos.desde} al ${datos.hasta}`})` : `${datos.desde} al ${datos.hasta}`]] as [string, string][]) : undefined),
+    [datos, ultimo],
+  );
+  useHojasReporte('servicio', hojas, { filtros: filtrosExcel, orden: 10 });
   return (
     <div className="servicio space-y-6" aria-busy={apartado === 'servicio' && cargando}>
       <ApartadosServicio activo={apartado ?? 'servicio'} alCambiar={setApartado} />
@@ -117,15 +122,6 @@ export function SeccionServicio({
                 alElegir: () => setUltimo(true),
               }}
             />
-            <button
-              type="button"
-              onClick={descargar}
-              disabled={!datos}
-              className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50"
-            >
-              <Download size={15} aria-hidden="true" />
-              Descargar Excel
-            </button>
             {datos && (
               <AlDiaRappi
                 publicadoHasta={datos.publicadoHasta}

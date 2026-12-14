@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Banknote, CalendarDays, ReceiptText, RefreshCw, ShoppingBag } from 'lucide-react';
 import type { RespuestaRango } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
@@ -13,6 +13,8 @@ import { diaMes, dinero, fechaCorta, numero, porcentaje, textoConciliacion, vari
 import { useLectura } from './use-lectura';
 import { NetoRappi } from './neto-rappi';
 import { NOTA_LINEAS } from './en-vivo';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosRango, hojasRango } from './ventas-sucursal-excel';
 
 /** «1–7 dic» o «28 nov – 4 dic»; un solo día, «mié 9 dic». */
 export function textoPeriodo(desde: string, hasta: string) {
@@ -42,6 +44,9 @@ export function VentasRango({
   const { datos, error, cargando, recargar } = useLectura<RespuestaRango>(
     `/api/sucursales/${companyId}/rango?origen=${origen}&desde=${desde}&hasta=${hasta}`,
   );
+  const hojas = useMemo(() => (datos ? hojasRango(datos) : null), [datos]);
+  const filtros = useMemo(() => (datos ? filtrosRango(datos) : undefined), [datos]);
+  useHojasReporte('ventas-rango', hojas, { filtros, orden: 10 });
   const barra = (
     <div className="placa flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-3">

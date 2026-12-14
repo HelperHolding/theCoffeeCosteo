@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CiudadTablero } from '@/lib/sucursales/alcance';
 import type { OrigenCosteo, ProductoCosteoCiudad, RespuestaCosteoCiudad } from '@/lib/sucursales/costeo-mes';
 import { Tarjeta, Vacio } from '@/components/portal/piezas';
@@ -9,6 +9,8 @@ import { EnlaceSucursal } from './enlace-sucursal';
 import { ErrorCarga, Esqueleto } from './estados';
 import { dinero, fechaCorta, numero, porcentaje } from './formato';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosCosteoCiudad, hojasCosteoCiudad } from './costeo-excel';
 
 const MXN = 'MXN';
 const MESES = [
@@ -47,6 +49,13 @@ export function CosteoCiudadVista({ ciudad }: { ciudad: CiudadTablero }) {
   const q = new URLSearchParams({ ciudad: ciudad.clave, origen });
   if (mes) q.set('mes', mes.slice(0, 7));
   const { datos, error, recargar } = useLectura<RespuestaCosteoCiudad>(`/api/sucursales/costeo-ciudad?${q}`);
+  // El Excel: totales, margen de cada sucursal y todos los productos con costeo (en pantalla, solo 10 y 10).
+  const hojas = useMemo(
+    () => (datos?.mes ? hojasCosteoCiudad(datos, ciudad.nombre) : null),
+    [datos, ciudad.nombre],
+  );
+  const filtros = useMemo(() => (datos ? filtrosCosteoCiudad(datos, origen) : undefined), [datos, origen]);
+  useHojasReporte('costeo-ciudad', hojas, { filtros, orden: 10 });
   if (!datos) return error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto filas={3} />;
   if (!datos.mes)
     return (

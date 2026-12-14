@@ -1,7 +1,7 @@
 'use client';
 import { publica } from '@/lib/ruta';
-import { Fragment, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Download } from 'lucide-react';
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { hojasConsumo } from '@/lib/sucursales/consumo-excel';
 import type { ConsumoNacional, DesgloseConsumo } from '@/lib/sucursales/contratos';
 import {
@@ -16,6 +16,7 @@ import { Segmentos } from '@/components/ui/segmentos';
 import { cn } from '@/lib/utils';
 import { ErrorCarga, Esqueleto } from './estados';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
 import { conCiudad, useCiudadTablero } from './ciudad-tablero';
 import { MapaConsumoCiudad } from './mapa-ciudad';
 
@@ -174,7 +175,7 @@ function CuerpoConsumo({
 
       {ciudad && <MapaConsumoCiudad ciudad={ciudad} datos={datos} filas={todas} origen={origen} />}
 
-      <BotonExportar datos={datos} origen={origen} filas={todas} />
+      <HojasConsumo datos={datos} origen={origen} filas={todas} />
 
       {v.categorias.map((c) => (
         <Tarjeta key={c.categoria}>
@@ -348,7 +349,11 @@ function Desglose({
   );
 }
 
-function BotonExportar({
+/**
+ * El Excel de la vista (botón de arriba): el consumo del mes con el filtro de origen y, al descargar, el desglose por
+ * sucursal (se lee completo en ese momento).
+ */
+function HojasConsumo({
   datos,
   origen,
   filas,
@@ -358,45 +363,34 @@ function BotonExportar({
   filas: FilaInsumo[];
 }) {
   const ciudad = useCiudadTablero();
-  const [ocupado, setOcupado] = useState(false);
-  const [fallo, setFallo] = useState(false);
-  const exportar = async () => {
-    setOcupado(true);
-    setFallo(false);
-    try {
-      const r = await fetch(
-        publica(conCiudad(`/api/sucursales/consumo-nacional/desglose?mes=${datos.mes!.slice(0, 7)}`, ciudad)),
-      );
-      if (!r.ok) throw new Error(String(r.status));
-      const d = (await r.json()) as DesgloseConsumo;
-      const h = hojasConsumo({ datos, origen, filas, desglose: d.filas });
-      const XLSX = await import('xlsx');
-      const libro = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.resumen), 'Consumo');
-      XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.porSucursal), 'Por sucursal');
-      XLSX.writeFile(libro, h.nombreArchivo);
-    } catch {
-      setFallo(true);
-    } finally {
-      setOcupado(false);
-    }
-  };
-  return (
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={exportar}
-        disabled={ocupado}
-        className="inline-flex items-center gap-2 rounded-full bg-ink px-3 py-1.5 text-sm font-semibold text-crema disabled:opacity-60"
-      >
-        <Download size={16} aria-hidden="true" />
-        {ocupado ? 'Preparando…' : 'Exportar a Excel'}
-      </button>
-      {fallo && (
-        <span role="alert" className="text-sm text-bad">
-          No se pudo exportar. Intenta de nuevo.
-        </span>
-      )}
-    </div>
+  const clave = filas.map((f) => `${f.insumoId}:${f.cantidad}`).join('|');
+  // `filas` se arma en cada render: la clave dice si de verdad cambió.
+  const fijas = useMemo(() => filas, [clave]);
+  const hojas = useMemo(
+    () => [{ nombre: 'Consumo', filas: hojasConsumo({ datos, origen, filas: fijas, desglose: [] }).resumen }],
+    [datos, origen, fijas],
   );
+  const extra = useCallback(async () => {
+    const r = await fetch(
+      publica(conCiudad(`/api/sucursales/consumo-nacional/desglose?mes=${datos.mes!.slice(0, 7)}`, ciudad)),
+    );
+    if (!r.ok) throw new Error(String(r.status));
+    const d = (await r.json()) as DesgloseConsumo;
+    return [
+      {
+        nombre: 'Consumo por sucursal',
+        filas: hojasConsumo({ datos, origen, filas: fijas, desglose: d.filas }).porSucursal,
+      },
+    ];
+  }, [datos, origen, fijas, ciudad]);
+  const filtros = useMemo(
+    () =>
+      [
+        ['Mes', nombreMes(datos.mes!)],
+        ['Origen', origen === 'todos' ? 'Todo' : etiquetaOrigen[origen]],
+      ] as [string, string][],
+    [datos.mes, origen],
+  );
+  useHojasReporte('consumo-nacional', hojas, { filtros, extra, orden: 10 });
+  return null;
 }

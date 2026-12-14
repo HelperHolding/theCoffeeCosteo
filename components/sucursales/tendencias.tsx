@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Banknote, ReceiptText, ShoppingBag, TrendingUp } from 'lucide-react';
 import type { RespuestaTendencias } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, etiquetaPago, type FiltroOrigen } from '@/lib/sucursales/metricas';
@@ -19,6 +19,8 @@ import {
 } from './graficas-tendencias';
 import { useLectura } from './use-lectura';
 import { NetoRappi } from './neto-rappi';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosTendencias, hojasTendencias } from './ventas-sucursal-excel';
 
 const OPCIONES = [4, 8, 12] as const;
 
@@ -29,6 +31,9 @@ export function Tendencias({ companyId, origen }: { companyId: number; origen: F
     `/api/sucursales/${companyId}/tendencias?semanas=${semanas}&origen=${origen}`,
   );
   const m = datos?.sucursal.moneda ?? 'MXN';
+  const hojas = useMemo(() => (datos ? hojasTendencias(datos) : null), [datos]);
+  const filtros = useMemo(() => (datos ? filtrosTendencias(datos, semanas) : undefined), [datos, semanas]);
+  useHojasReporte('ventas-tendencias', hojas, { filtros, orden: 10 });
 
   const selector = (
     <div className="placa flex flex-wrap items-center gap-3 px-3 py-2">

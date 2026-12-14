@@ -392,7 +392,7 @@ window.fetch = async (entrada, init) => {
     await new Promise((r) => setTimeout(r, 150));
     const insumoId = url.searchParams.get('insumo');
     const mes = `${url.searchParams.get('mes')}-01`;
-    const filas = rpcConsumo(mes).insumos.filter((i) => i.insumo_id === insumoId);
+    const filas = rpcConsumo(mes).insumos.filter((i) => !insumoId || i.insumo_id === insumoId);
     return Response.json({
       mes,
       filas: filas.flatMap((i) =>
