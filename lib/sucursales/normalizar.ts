@@ -20,7 +20,7 @@ const Custom = z.object({
   discount: z.number(),
 });
 const Item = Custom.extend({ itemsCustom: z.array(Custom).nullish() });
-const PedidoApi = z.object({
+export const PedidoApi = z.object({
   id: z.number().int(),
   companyId: z.number().int(),
   fromSmartphone: z.boolean().nullish(),

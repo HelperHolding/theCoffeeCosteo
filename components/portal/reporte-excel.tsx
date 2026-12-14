@@ -88,7 +88,7 @@ export function DescargarExcel({
   const [estado, setEstado] = useState<'listo' | 'armando' | 'error'>('listo');
   const version = useContext(Version);
   const listo = useMemo(
-    () => !!registro && version >= 0 && registro.leer().some((a) => a.hojas.length > 0),
+    () => !!registro && version >= 0 && registro.leer().some((a) => a.hojas.length > 0 || !!a.extra),
     [registro, version],
   );
 

@@ -38,7 +38,9 @@ export default async function TableroMexico({
       ) : (
         <VistasMexico
           vistaInicial={
-            q.vista === 'consumo' || q.vista === 'servicio' || q.vista === 'ads' ? q.vista : 'ventas'
+            q.vista === 'consumo' || q.vista === 'servicio' || q.vista === 'ads' || q.vista === 'ordenes'
+              ? q.vista
+              : 'ventas'
           }
         />
       )}
