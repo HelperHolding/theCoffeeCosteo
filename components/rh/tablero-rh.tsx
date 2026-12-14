@@ -8,6 +8,16 @@ import { filtrar, mesDe, mesesHasta, resumen } from '@/lib/rh/calculos';
 import { titulo } from '@/lib/rh/normalizar';
 import type { LibroRh } from '@/lib/rh/tipos';
 import { AltasBajas, Antiguedad, Cobertura, MapaCalor, Permanencia, nombreMes } from './graficas-rh';
+import {
+  CalidadCaptura,
+  CostoRotacion,
+  NominaSucursal,
+  PuestoTurno,
+  TablaPlantilla,
+  duracion,
+  etiquetaPuesto,
+  pesos as pesosF3,
+} from './paneles-f3';
 
 const pesos = new Intl.NumberFormat('es-MX', {
   style: 'currency',
@@ -78,6 +88,20 @@ export function TableroRh({
     ? (r.antiguedad.tramos[0].personas + r.antiguedad.tramos[1].personas) / r.antiguedad.conFecha
     : null;
   const vacio = r.autorizados === 0 && r.activos === 0;
+  const visible = useMemo(() => filtrar(libro, sucursal), [libro, sucursal]);
+  // Panel 6: el puesto que más rota (con al menos 3 bajas, para no leer ruido) y la proporción de medio turno.
+  const masRota = r.porPuesto
+    .filter((f) => f.bajas >= 3 && f.tasa !== null)
+    .sort((a, b) => b.tasa! - a.tasa!)[0];
+  const medioTurno = r.activos
+    ? r.porPuesto.filter((f) => f.turno === '24 hrs').reduce((s, f) => s + f.activos, 0) / r.activos
+    : null;
+  // Panel 7.
+  const excedidas = r.nominaSucursal.filter((f) => f.estado === 'excede');
+  // «Sin P.E.» se decide con el libro completo: al filtrar una sucursal que no está en el P.E., el libro sí lo tiene.
+  const sinPe = libro.presupuesto === null;
+  const conPe = r.nominaSucursal.filter((f) => f.estado !== 'sin-presupuesto');
+  const incompletas = r.nominaSucursal.filter((f) => f.estado === 'incompleta');
 
   return (
     <div className="space-y-6">
@@ -274,6 +298,74 @@ export function TableroRh({
               descripcion={`En 12 meses entraron ${altas12} y salieron ${bajas12} (neto ${altas12 - bajas12 > 0 ? '+' : ''}${altas12 - bajas12}).`}
             >
               <AltasBajas datos={r.altasBajas} />
+            </TarjetaBi>
+            <TarjetaBi
+              titulo="Rotación por puesto y turno"
+              ancho={6}
+              descripcion={
+                masRota
+                  ? `${etiquetaPuesto(masRota)} es el que más rota: ${masRota.bajas} bajas en 12 meses para ${masRota.activos} ${masRota.activos === 1 ? 'activo' : 'activos'}${masRota.medianaAlIrse !== null ? `; se van a los ${duracion(masRota.medianaAlIrse)} (mediana)` : ''}.${medioTurno ? ` Medio turno (24 hrs): ${porcentaje(medioTurno, 0)} de los activos.` : ''}`
+                  : 'Todavía hay pocas bajas para comparar puestos.'
+              }
+            >
+              <PuestoTurno filas={r.porPuesto} />
+            </TarjetaBi>
+            <TarjetaBi
+              titulo="Nómina contra presupuesto"
+              ancho={6}
+              descripcion={
+                sinPe
+                  ? 'Sin presupuesto: este libro no tiene P.E.; solo se muestra la nómina estimada.'
+                  : excedidas.length
+                    ? `${excedidas.length} ${excedidas.length === 1 ? 'sucursal pasa' : 'sucursales pasan'} su presupuesto: ${excedidas.map((f) => `${titulo(f.sucursal)} (${pesosF3.format(-f.diferencia!)})`).join(', ')}.`
+                    : !conPe.length
+                      ? 'Esta selección no tiene columna en el P.E.; solo se muestra la nómina estimada.'
+                      : incompletas.length
+                        ? `Ninguna pasa su presupuesto, pero en ${incompletas.length === 1 ? '1 sucursal' : `${incompletas.length} sucursales`} faltan sueldos en Inputs: ${incompletas.map((f) => titulo(f.sucursal)).join(', ')}.`
+                        : 'Todas las sucursales con P.E. están dentro de su presupuesto de mano de obra.'
+              }
+            >
+              <NominaSucursal filas={r.nominaSucursal} />
+            </TarjetaBi>
+            <TarjetaBi
+              titulo="Costo de la rotación"
+              ancho={12}
+              descripcion={
+                r.costo.reemplazos.length && r.costo.sinSueldo === r.costo.reemplazos.length
+                  ? `${r.costo.reemplazos.length} ${r.costo.reemplazos.length === 1 ? 'baja' : 'bajas'} en 12 meses${r.costo.medianaCubrir !== null ? `; una vacante tarda ${duracion(r.costo.medianaCubrir)} en cubrirse (mediana)` : ''}. Falta el sueldo de sus puestos en Inputs para estimar el costo.`
+                  : r.costo.reemplazos.length
+                    ? `En 12 meses, las bajas costaron unos ${pesosF3.format(r.costo.total)} en días sin cubrir${r.costo.medianaCubrir !== null ? `; una vacante tarda ${duracion(r.costo.medianaCubrir)} en cubrirse (mediana)` : ''}.`
+                    : 'Sin bajas con fecha en los últimos 12 meses.'
+              }
+            >
+              <CostoRotacion costo={r.costo} />
+            </TarjetaBi>
+            <TarjetaBi
+              titulo="Calidad de captura"
+              ancho={12}
+              descripcion={
+                visible.problemas.length
+                  ? `${numero(visible.problemas.length)} ${visible.problemas.length === 1 ? 'aviso' : 'avisos'} en el Contador base. Corrígelos en el Sheet: las cifras no los inventan ni los arreglan.`
+                  : 'Lo que el tablero no puede contar bien por cómo está capturado.'
+              }
+            >
+              <CalidadCaptura
+                key={`${libro.origen?.id ?? ''}|${sucursal ?? ''}`}
+                problemas={visible.problemas}
+                origen={libro.origen}
+              />
+            </TarjetaBi>
+            <TarjetaBi
+              titulo="Plantilla"
+              ancho={12}
+              descripcion="Una fila por persona del Contador base, sin nombres. Ordena con los encabezados."
+            >
+              <TablaPlantilla
+                key={`${libro.origen?.id ?? ''}|${sucursal ?? ''}`}
+                personas={visible.personas}
+                hoy={hoy}
+                origen={libro.origen}
+              />
             </TarjetaBi>
           </div>
         </>

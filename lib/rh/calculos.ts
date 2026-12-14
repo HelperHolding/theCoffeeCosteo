@@ -39,6 +39,9 @@ export function filtrar(libro: LibroRh, sucursal: string | null): LibroRh {
     presupuesto: libro.presupuesto
       ? Object.fromEntries(Object.entries(libro.presupuesto).filter(([s]) => s === sucursal))
       : null,
+    ventas: libro.ventas
+      ? Object.fromEntries(Object.entries(libro.ventas).filter(([s]) => s === sucursal))
+      : null,
     problemas: libro.problemas.filter((p) => p.sucursal === sucursal),
   };
 }
@@ -216,6 +219,202 @@ export function nomina(libro: LibroRh) {
   };
 }
 
+// ———————————————————————————————————————————— F3
+
+/** Días promedio de un mes, para pasar el sueldo mensual de Inputs a sueldo diario. */
+export const DIAS_MES = 30.4;
+
+export interface FilaPuesto {
+  puesto: string;
+  turno: Persona['turno'];
+  activos: number;
+  /** Bajas con fecha dentro de la ventana de 12 meses. */
+  bajas: number;
+  /** Bajas ÷ activos de hoy (null sin activos): cuántas veces se renovó el puesto en el año. */
+  tasa: number | null;
+  /** De esas bajas, cuántas se fueron en sus primeros 90 días (las que tienen ambas fechas). */
+  tempranas: number;
+  /** Mediana de días trabajados de esas bajas. */
+  medianaAlIrse: number | null;
+}
+
+/** Panel 6: rotación por puesto y turno en los 12 meses que terminan en `mes`. */
+export function rotacionPorPuesto(personas: Persona[], meses: string[]): FilaPuesto[] {
+  const [desde, hasta] = [meses[0], meses.at(-1)!];
+  const grupos = new Map<string, Persona[]>();
+  for (const p of personas) {
+    const k = `${p.puesto}|${p.turno ?? ''}`;
+    grupos.set(k, [...(grupos.get(k) ?? []), p]);
+  }
+  return [...grupos.values()]
+    .map((g) => {
+      const n = activos(g).length;
+      const bajas = g.filter(
+        (p) => p.estatus === 'baja' && p.baja && mesDe(p.baja) >= desde && mesDe(p.baja) <= hasta,
+      );
+      const duraron = bajas
+        .filter((p) => p.ingreso && p.baja! >= p.ingreso)
+        .map((p) => dias(p.ingreso!, p.baja!));
+      return {
+        puesto: g[0].puesto,
+        turno: g[0].turno,
+        activos: n,
+        bajas: bajas.length,
+        tasa: cociente(bajas.length, n),
+        tempranas: duraron.filter((d) => d <= 90).length,
+        medianaAlIrse: mediana(duraron),
+      };
+    })
+    .filter((f) => f.activos > 0 || f.bajas > 0)
+    .sort((a, b) => b.bajas - a.bajas || b.activos - a.activos || a.puesto.localeCompare(b.puesto));
+}
+
+/** «incompleta»: no pasa el presupuesto, pero hay activos sin sueldo en Inputs, así que no se puede afirmar que esté dentro. */
+export type EstadoNomina = 'dentro' | 'excede' | 'incompleta' | 'sin-presupuesto';
+export interface FilaNomina {
+  sucursal: string;
+  activos: number;
+  /** Suma del sueldo de Inputs de sus activos (los puestos sin sueldo no suman). */
+  nomina: number;
+  sinSueldo: number;
+  presupuesto: number | null;
+  /** Presupuesto − nómina: positivo = sobra presupuesto. */
+  diferencia: number | null;
+  ventas: number | null;
+  /** Nómina ÷ venta estimada del P.E. (% de mano de obra). */
+  labor: number | null;
+  /** Presupuesto ÷ venta: el % de mano de obra con el que se armó el P.E. */
+  laborPresupuesto: number | null;
+  estado: EstadoNomina;
+}
+
+/** Panel 7: nómina estimada contra el presupuesto del P.E., por sucursal, en el orden de la Plantilla. */
+export function nominaPorSucursal(libro: LibroRh): FilaNomina[] {
+  return libro.plantilla.map(({ sucursal }) => {
+    const act = activos(libro.personas.filter((p) => p.sucursal === sucursal));
+    const conSueldo = act.filter((p) => p.puesto in libro.sueldos);
+    const nomina = conSueldo.reduce((s, p) => s + libro.sueldos[p.puesto], 0);
+    const presupuesto = libro.presupuesto?.[sucursal] ?? null;
+    const ventas = libro.ventas?.[sucursal] ?? null;
+    return {
+      sucursal,
+      activos: act.length,
+      nomina,
+      sinSueldo: act.length - conSueldo.length,
+      presupuesto,
+      diferencia: presupuesto === null ? null : presupuesto - nomina,
+      ventas,
+      labor: ventas === null ? null : cociente(nomina, ventas),
+      laborPresupuesto: ventas === null || presupuesto === null ? null : cociente(presupuesto, ventas),
+      estado:
+        presupuesto === null
+          ? 'sin-presupuesto'
+          : nomina > presupuesto
+            ? 'excede'
+            : act.length > conSueldo.length
+              ? 'incompleta'
+              : 'dentro',
+    };
+  });
+}
+
+export interface Reemplazo {
+  /** Fila del Sheet de la baja (sin nombre, D9). */
+  fila: number;
+  sucursal: string;
+  puesto: string;
+  baja: string;
+  /** Fecha de ingreso de quien la cubrió; null si sigue abierta. */
+  cubierta: string | null;
+  /** Días sin cubrir (hasta `hoy` si sigue abierta). */
+  dias: number;
+  /** Días × sueldo diario del puesto; null si el puesto no tiene sueldo en Inputs. */
+  costo: number | null;
+  /** false si la sucursal tenía gente de más y la baja no dejó hueco (0 días). */
+  vacante: boolean;
+}
+
+/**
+ * Panel 8: costo estimado de la rotación = días sin cubrir × sueldo diario del puesto (Inputs ÷ 30.4), como lo propone
+ * el análisis (§5 #8). Modelo de plantilla por sucursal, día por día (bajas antes que altas el mismo día):
+ * - Una baja abre una vacante solo si la sucursal queda por DEBAJO de su plantilla autorizada; si tenía gente de más
+ *   (alguien entró antes de que el otro se fuera), se cubre el mismo día.
+ * - Cada alta cubre la vacante abierta más antigua de su sucursal; si no hay, suma a la plantilla.
+ * - Quien no tiene fecha de ingreso cuenta desde el inicio. Las vacantes que siguen abiertas cuentan hasta hoy.
+ * No distingue puesto: el reemplazo de un barista puede entrar como medio turno. Usa la plantilla autorizada de hoy.
+ * Se dejan fuera las filas incoherentes (baja sin fecha, baja antes del ingreso), como en permanencia: ya salen en
+ * Calidad de captura y contarlas movería la plantilla sin que nadie haya entrado o salido.
+ */
+export function costoRotacion(libro: LibroRh, meses: string[], hoy: string) {
+  const [desde, hasta] = [meses[0], meses.at(-1)!];
+  const todos: Reemplazo[] = [];
+  for (const { sucursal, autorizados } of libro.plantilla) {
+    const propias = libro.personas.filter(
+      (p) =>
+        p.sucursal === sucursal &&
+        !(p.estatus === 'baja' && (!p.baja || (p.ingreso !== null && p.baja < p.ingreso))),
+    );
+    type Evento = { fecha: string; tipo: 0 | 1; p: Persona };
+    const eventos: Evento[] = [
+      ...propias
+        .filter((p) => p.estatus === 'baja' && p.baja && p.baja <= hoy)
+        .map((p) => ({ fecha: p.baja!, tipo: 0 as const, p })),
+      ...propias
+        .filter((p) => p.ingreso && p.ingreso <= hoy)
+        .map((p) => ({ fecha: p.ingreso!, tipo: 1 as const, p })),
+    ].sort((x, y) => x.fecha.localeCompare(y.fecha) || x.tipo - y.tipo || x.p.fila - y.p.fila);
+    let plantilla = propias.filter((p) => !p.ingreso).length;
+    const abiertas: Reemplazo[] = [];
+    for (const e of eventos) {
+      if (e.tipo === 1) {
+        const v = abiertas.shift();
+        if (v) {
+          v.cubierta = e.fecha;
+          v.dias = dias(v.baja, e.fecha);
+        }
+        plantilla++;
+        continue;
+      }
+      plantilla--;
+      const r: Reemplazo = {
+        fila: e.p.fila,
+        sucursal,
+        puesto: e.p.puesto,
+        baja: e.fecha,
+        cubierta: null,
+        dias: 0,
+        costo: null,
+        vacante: true,
+      };
+      if (plantilla >= autorizados) {
+        r.cubierta = e.fecha;
+        r.vacante = false;
+      } else abiertas.push(r);
+      todos.push(r);
+    }
+    for (const v of abiertas) v.dias = dias(v.baja, hoy);
+  }
+  for (const r of todos) {
+    const sueldo = libro.sueldos[r.puesto];
+    r.costo = sueldo ? Math.round((r.dias * sueldo) / DIAS_MES) : null;
+  }
+  todos.sort((x, y) => x.baja.localeCompare(y.baja) || x.fila - y.fila);
+  const enVentana = todos.filter((r) => mesDe(r.baja) >= desde && mesDe(r.baja) <= hasta);
+  // El tiempo para cubrir solo mide las bajas que sí dejaron hueco (las de plantilla de más son 0 por definición).
+  const cubiertas = enVentana.filter((r) => r.vacante && r.cubierta);
+  return {
+    reemplazos: enVentana,
+    porMes: meses.map((mes) => {
+      const del = enVentana.filter((r) => mesDe(r.baja) === mes);
+      return { mes, bajas: del.length, costo: del.reduce((s, r) => s + (r.costo ?? 0), 0) };
+    }),
+    total: enVentana.reduce((s, r) => s + (r.costo ?? 0), 0),
+    medianaCubrir: mediana(cubiertas.map((r) => r.dias)),
+    abiertas: enVentana.filter((r) => !r.cubierta).length,
+    sinSueldo: enVentana.filter((r) => r.costo === null).length,
+  };
+}
+
 /** Todo lo que pinta el tablero para una sucursal (o todas) y un mes de referencia. */
 export function resumen(libro: LibroRh, { hoy, mes }: { hoy: string; mes: string }) {
   const filas = cobertura(libro);
@@ -240,6 +439,9 @@ export function resumen(libro: LibroRh, { hoy, mes }: { hoy: string; mes: string
     alIrse: antiguedadAlIrse(libro.personas),
     permanencia: permanencia(libro.personas, hoy),
     nomina: nomina(libro),
+    porPuesto: rotacionPorPuesto(libro.personas, meses),
+    nominaSucursal: nominaPorSucursal(libro),
+    costo: costoRotacion(libro, meses, hoy),
     problemas: libro.problemas.length,
   };
 }

@@ -6,10 +6,10 @@ Corte: 2026-12-11. La base es [01-ANALISIS-SHEETS.md](01-ANALISIS-SHEETS.md), qu
 
 | Fase | Qué entrega | Depende de | Estado |
 |---|---|---|---|
-| F0 | Cuenta de servicio de Google con acceso de **lectura** a los 2 Sheets (y a “P.E. Sucursales”); variables en Vercel | acción de Carlos | **pendiente (humano)**; corre en paralelo a F1 |
+| F0 | Cuenta de servicio de Google con acceso de **lectura** a los 2 Sheets (y a “P.E. Sucursales”); variables en Vercel | acción de Carlos | **hecha** 2026-12-14, sin llave (Vercel OIDC, #301) |
 | F1 | Módulo RH visible solo para 4 desarrolladores; cálculos puros con pruebas; tablero con KPIs y paneles 1–5 sobre datos de prueba (*fixture*) | nada | **en producción** (#299, migración 124 aplicada 2026-12-11) |
-| F2 | Conexión en vivo: lectura de Sheets por API, caché de 60 s, botón Actualizar, aviso al editar (Apps Script → webhook) | F0 y F1 mergeada | **PR abierto** (rama `feat/rh-f2`); se activa con la F0, ver [03-CONEXION-SHEETS.md](03-CONEXION-SHEETS.md) |
-| F3 | Paneles 6–10 (puesto/turno, nómina contra presupuesto, costo de rotación, calidad de captura, tabla de plantilla) y Dodo afinado | F2 | borrador |
+| F2 | Conexión en vivo: lectura de Sheets por API, caché de 60 s, botón Actualizar, aviso al editar (Apps Script → webhook) | F0 y F1 mergeada | **en producción** (#300, #301, #302; en vivo confirmado 2026-12-14), ver [03-CONEXION-SHEETS.md](03-CONEXION-SHEETS.md) |
+| F3 | Paneles 6–10 (puesto/turno, nómina contra presupuesto, costo de rotación, calidad de captura, tabla de plantilla) y Dodo afinado | F2 | **PR abierto** (rama `feat/rh-f3`), ver «Resultado de la F3» |
 | F4 | Foto diaria en Supabase (cron) para historia y tendencias de plantilla | F2 | borrador |
 
 ## Resultado de la F1 (2026-12-11)
@@ -19,6 +19,17 @@ Corte: 2026-12-11. La base es [01-ANALISIS-SHEETS.md](01-ANALISIS-SHEETS.md), qu
 - Los fixtures quedaron en `lib/rh/fixtures.ts` (no en `tests/rh/fixtures/`), porque `fuente.ts` y el arnés también los usan. Los nombres son ficticios.
 - Capturas en `docs/rh/capturas/`.
 - Para la F2 solo cambia `lib/rh/fuente.ts` (misma interfaz `leerLibro`).
+
+## Resultado de la F3 (2026-12-14)
+
+- Cálculos nuevos en `lib/rh/calculos.ts` (con pruebas): `rotacionPorPuesto`, `nominaPorSucursal`, `costoRotacion`. Paneles en `components/rh/paneles-f3.tsx`.
+- **6 · Rotación por puesto y turno:** bajas de los 12 meses ÷ activos de hoy del mismo puesto y turno; cuántas se fueron en sus primeros 90 días y mediana de días al irse.
+- **7 · Nómina contra presupuesto:** activos × sueldo del puesto en Inputs contra «MANO DE OBRA DIRECTA» del P.E.; % de mano de obra = nómina ÷ «TOTAL VENTAS» del P.E. Dodo no tiene P.E.: se ve «Sin P.E.».
+- **8 · Costo de la rotación** (estimado): por sucursal, día por día. Una baja abre vacante solo si la sucursal queda por debajo de su plantilla autorizada (de hoy); la siguiente alta de esa sucursal la cubre; si no llega, cuenta hasta hoy. Costo = días × sueldo del puesto ÷ 30.4. No distingue puesto: el reemplazo de un barista puede entrar como medio turno. Si ningún puesto tiene sueldo (Dodo hoy), no se muestra costo.
+- **9 · Calidad de captura:** avisos por tipo con cómo corregirlos y enlace a la fila de «Contador base» (`#gid=…&range=A{fila}`) cuando el libro se lee del Sheet.
+- **10 · Plantilla:** una fila por persona **sin nombre** (D9): fila, sucursal, puesto, turno, estatus, fechas y antigüedad; filtros por estatus y puesto, orden por columna.
+- Lectura: la metadata trae el `sheetId` de «Contador base» para el enlace; del P.E. se lee también el renglón de ventas.
+- Capturas: `docs/rh/capturas/f3-thecoffee.png`, `f3-dodo.png`, `f3-movil.png`.
 
 ## Decisiones
 

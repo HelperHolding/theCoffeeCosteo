@@ -24,6 +24,14 @@ export interface LibroCrudo {
   plantilla: Hoja;
   inputs: Hoja;
   pe: Hoja | null;
+  /** De dónde se leyó (solo con la API): para enlazar cada aviso de captura a su fila del Sheet. */
+  origen?: OrigenSheet | null;
+}
+
+/** ID del libro (el de la URL) y gid de la pestaña «Contador base». */
+export interface OrigenSheet {
+  id: string;
+  gidContador: number | null;
 }
 
 export type Estatus = 'activo' | 'baja';
@@ -73,9 +81,12 @@ export interface LibroRh {
   sueldos: Record<string, number>;
   /** Presupuesto de mano de obra por sucursal (P.E., renglón «MANO DE OBRA DIRECTA»); null si el libro no tiene P.E. */
   presupuesto: Record<string, number> | null;
+  /** Venta mensual estimada por sucursal (P.E., renglón «TOTAL VENTAS»); null si no hay P.E. o no trae ese renglón. */
+  ventas: Record<string, number> | null;
   problemas: Problema[];
   /** Filas con sucursal fuera de la Plantilla Autorizada (Dodo trae filas de The Coffee, D6): no cuentan. */
   ignoradas: number;
+  origen: OrigenSheet | null;
 }
 
 /** El Sheet cambió de forma (hoja o columna renombrada): se muestra como error del libro, no como cifras vacías. */
