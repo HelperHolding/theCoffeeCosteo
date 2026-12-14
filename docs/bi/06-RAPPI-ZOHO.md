@@ -129,8 +129,9 @@ Primero se completó el POS del 2025-11 al 2026-09 con `corte.ts` (87 sucursales
   volvió a guardar y ya no queda ninguna. Quedan 1,223 líneas a las 0 h, de órdenes de solo Gelato sin otra hora.
 
 **Lo que falta:**
-- Octubre de 2025: cargar primero el POS (`corte.ts --desde 2025-10-01 --hasta 2025-10-31`) y después el Rappi de
-  ese mes con el mismo lote.
+- ~~Octubre de 2025~~: hecho el 2026-12-14. POS de las 87 sucursales sin fallas y Rappi de Zoho de 2,697 días de
+  tienda (1,996 pedidos, 3,993 líneas, $349,603.50), igual al control de Zoho. Con eso el BI tiene POS y Rappi del
+  2025-10-01 al 2026-09-30 completos: 31,755 cargas `zoho_rappi`.
 - Del 2026-10 en adelante: los días anteriores al portal de cada tienda y las 9 tiendas sin portal (ver «Tiendas
   con Rappi y sin portal»). Sin ellos el aviso sigue saliendo.
 - Paso 2 del plan: volver a cortar 681 y 795.
