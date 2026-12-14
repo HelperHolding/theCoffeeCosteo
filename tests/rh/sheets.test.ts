@@ -1,6 +1,14 @@
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ErrorConexion, credencialesDe, firmarJwt, leerSheets, olvidarToken } from '@/lib/rh/sheets';
+import {
+  ErrorConexion,
+  conexionDe,
+  credencialesDe,
+  firmarJwt,
+  leerSheets,
+  olvidarToken,
+  type Federada,
+} from '@/lib/rh/sheets';
 import { revisarAviso } from '@/lib/rh/refrescar';
 import { haceCuanto } from '@/components/rh/barra-conexion';
 
@@ -122,6 +130,120 @@ describe('leerSheets', () => {
     const { f } = falso([], { tokenEstado: 400 });
     const e = await leerSheets('ID1', c, f).catch((x) => x);
     expect(e.tipo).toBe('credenciales');
+  });
+});
+
+describe('sin llave (Vercel OIDC → Google)', () => {
+  const PROV = 'projects/512718941535/locations/global/workloadIdentityPools/vercel/providers/vercel';
+  const CUENTA = 'rh-lector@portal-rh-517715.iam.gserviceaccount.com';
+
+  /** fetch falso para STS + IAM Credentials + Sheets; guarda cada petición con su cuerpo y cabecera. */
+  function falsoFederado(o: { sts?: number; iam?: number } = {}) {
+    const pedidas: { url: string; cuerpo: string; auth: string }[] = [];
+    const f = (async (url: string | URL, init?: RequestInit) => {
+      const u = String(url);
+      pedidas.push({
+        url: u,
+        cuerpo: String(init?.body ?? ''),
+        auth: new Headers(init?.headers).get('Authorization') ?? '',
+      });
+      if (u.startsWith('https://sts.googleapis.com'))
+        return Response.json(o.sts ? { error: 'invalid_grant' } : { access_token: 'federado' }, {
+          status: o.sts ?? 200,
+        });
+      if (u.startsWith('https://iamcredentials.googleapis.com'))
+        return Response.json(
+          o.iam
+            ? { error: { status: 'PERMISSION_DENIED' } }
+            : { accessToken: 'tk-rh', expireTime: '2999-01-01T00:00:00Z' },
+          { status: o.iam ?? 200 },
+        );
+      if (u.includes('fields=sheets.properties.title'))
+        return Response.json({
+          sheets: ['Contador base', 'Plantilla Autorizada', 'Inputs'].map((title) => ({
+            properties: { title },
+          })),
+        });
+      return Response.json({ valueRanges: [] });
+    }) as typeof fetch;
+    return { f, pedidas };
+  }
+  const fed = (token: string | null = 'oidc-vercel'): Federada => ({
+    client_email: CUENTA,
+    proveedor: PROV,
+    tokenVercel: () => token ?? undefined,
+  });
+
+  it('elige la conexión por variables: llave JSON primero, luego cuenta + proveedor, si no ninguna', () => {
+    expect(conexionDe({})).toBeNull();
+    expect(
+      conexionDe({ RH_GOOGLE_CREDENCIALES: JSON.stringify(c), RH_GOOGLE_CUENTA: CUENTA }),
+    ).toHaveProperty('private_key');
+    expect(conexionDe({ RH_GOOGLE_CUENTA: CUENTA, RH_GOOGLE_PROVEEDOR: PROV })).toEqual({
+      client_email: CUENTA,
+      proveedor: PROV,
+    });
+    // Se acepta pegado con el prefijo de Google o con diagonal al final.
+    expect(
+      conexionDe({ RH_GOOGLE_CUENTA: CUENTA, RH_GOOGLE_PROVEEDOR: `https://iam.googleapis.com/${PROV}/` }),
+    ).toMatchObject({ proveedor: PROV });
+  });
+
+  it('variables incompletas o mal escritas son error de credenciales, no datos de prueba', () => {
+    expect(() => conexionDe({ RH_GOOGLE_CUENTA: CUENTA })).toThrow(/RH_GOOGLE_PROVEEDOR/);
+    expect(() => conexionDe({ RH_GOOGLE_PROVEEDOR: PROV })).toThrow(ErrorConexion);
+    expect(() => conexionDe({ RH_GOOGLE_CUENTA: 'carlos@gmail.com', RH_GOOGLE_PROVEEDOR: PROV })).toThrow(
+      /cuenta de servicio/,
+    );
+    expect(() => conexionDe({ RH_GOOGLE_CUENTA: CUENTA, RH_GOOGLE_PROVEEDOR: 'vercel' })).toThrow(
+      /projects\//,
+    );
+  });
+
+  it('cambia el token de Vercel en STS, pide uno de rh-lector de solo lectura y con él lee el Sheet', async () => {
+    const { f, pedidas } = falsoFederado();
+    await leerSheets('ID1', fed(), f);
+    const [sts, iam, meta] = pedidas;
+    expect(JSON.parse(sts.cuerpo)).toMatchObject({
+      grantType: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      audience: `//iam.googleapis.com/${PROV}`,
+      subjectTokenType: 'urn:ietf:params:oauth:token-type:jwt',
+      subjectToken: 'oidc-vercel',
+    });
+    expect(iam.url).toBe(
+      `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${encodeURIComponent(CUENTA)}:generateAccessToken`,
+    );
+    expect(iam.auth).toBe('Bearer federado');
+    expect(JSON.parse(iam.cuerpo).scope).toEqual(['https://www.googleapis.com/auth/spreadsheets.readonly']);
+    expect(meta.auth).toBe('Bearer tk-rh');
+  });
+
+  it('reutiliza el token de rh-lector mientras no venza', async () => {
+    const { f, pedidas } = falsoFederado();
+    await leerSheets('ID1', fed(), f);
+    await leerSheets('ID2', fed(), f);
+    expect(pedidas.filter((p) => p.url.startsWith('https://sts')).length).toBe(1);
+  });
+
+  it.each([
+    ['sin token de Vercel', fed(null), {}, /OIDC Federation/],
+    ['STS rechaza el token', fed(), { sts: 400 }, /proveedor de identidad/],
+    ['falta el permiso sobre rh-lector', fed(), { iam: 403 }, /Workload Identity User/],
+  ])('%s → error de credenciales con la causa', async (_, cred, o, mensaje) => {
+    const { f } = falsoFederado(o);
+    const e = await leerSheets('ID1', cred, f).catch((x) => x);
+    expect(e).toBeInstanceOf(ErrorConexion);
+    expect(e.tipo).toBe('credenciales');
+    expect(e.message).toMatch(mensaje);
+  });
+
+  it.each([
+    [{ sts: 503 }, 'red'],
+    [{ iam: 429 }, 'cuota'],
+  ])('falla pasajera de Google %j → %s, no «revisa la configuración»', async (o, tipo) => {
+    const { f } = falsoFederado(o);
+    const e = await leerSheets('ID1', fed(), f).catch((x) => x);
+    expect(e.tipo).toBe(tipo);
   });
 });
 
