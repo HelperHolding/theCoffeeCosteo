@@ -389,7 +389,8 @@ export async function recibirPedido(d: {
 /** Conteo con las reglas de franq_contar: todos los insumos activos, cantidades ≥ 0, un recuento corrige al vigente. */
 export async function contar(d: {
   momento: MomentoConteo;
-  conteos: { insumo: number; cantidad: number }[];
+  conteos: { insumo: number; cantidad: number; contado_en?: string | null }[];
+  enviado_en?: string;
 }): Promise<Resultado> {
   await espera();
   const q = quien();
@@ -416,6 +417,11 @@ export async function contar(d: {
       insumo_id: c.insumo,
       cantidad: c.cantidad,
       corrige_id: previo?.id ?? null,
+      // Como la base (migración 126): la hora de captura si no es del futuro; si no, la de guardado.
+      contado_en:
+        c.contado_en && Date.parse(c.contado_en) <= Date.now() + 60_000
+          ? c.contado_en
+          : new Date().toISOString(),
     });
   }
   avisar();
@@ -634,7 +640,9 @@ export async function guardarPosicion(d: {
   const nombre = d.nombre.trim().replace(/\s+/g, ' ');
   if (nombre.length < 2) return { error: 'Escribe el nombre de la posición.' };
   if (
-    tienda.posiciones.some((p) => p.activo && p.id !== d.id && p.nombre.toLowerCase() === nombre.toLowerCase())
+    tienda.posiciones.some(
+      (p) => p.activo && p.id !== d.id && p.nombre.toLowerCase() === nombre.toLowerCase(),
+    )
   )
     return { error: 'Ya hay una posición activa con ese nombre.' };
   if (d.id === null)
@@ -645,7 +653,11 @@ export async function guardarPosicion(d: {
       orden: tienda.posiciones.length + 1,
       activo: true,
     });
-  else Object.assign(tienda.posiciones.find((p) => p.id === d.id)!, { nombre, activo: d.activo });
+  else
+    Object.assign(
+      tienda.posiciones.find((p) => p.id === d.id)!,
+      { nombre, activo: d.activo },
+    );
   avisar();
   return { ok: true };
 }
@@ -669,7 +681,11 @@ export async function guardarTurno(d: {
     activo: d.activo,
   };
   if (d.id === null) tienda.turnos.push({ id: ++id, company_id: 514, orden: tienda.turnos.length + 1, ...t });
-  else Object.assign(tienda.turnos.find((x) => x.id === d.id)!, t);
+  else
+    Object.assign(
+      tienda.turnos.find((x) => x.id === d.id)!,
+      t,
+    );
   avisar();
   return { ok: true };
 }
@@ -758,11 +774,14 @@ export async function registrarMerma(d: {
   };
   if (d.anular) {
     const o = tienda.mermas.find((m) => m.id === d.corrige);
-    if (!o || tienda.mermas.some((x) => x.corrige_id === o.id)) return { error: 'Ese registro ya no está vigente.' };
+    if (!o || tienda.mermas.some((x) => x.corrige_id === o.id))
+      return { error: 'Ese registro ya no está vigente.' };
     tienda.mermas.push({ ...o, ...comun, anulada: true, corrige_id: o.id });
   } else {
-    if (!d.insumo || !(Number(d.cantidad) > 0) || !d.motivo) return { error: 'Completa insumo, cantidad y motivo.' };
-    if (d.motivo === 'otro' && (d.nota ?? '').trim().length < 3) return { error: 'Con «Otro», escribe qué pasó.' };
+    if (!d.insumo || !(Number(d.cantidad) > 0) || !d.motivo)
+      return { error: 'Completa insumo, cantidad y motivo.' };
+    if (d.motivo === 'otro' && (d.nota ?? '').trim().length < 3)
+      return { error: 'Con «Otro», escribe qué pasó.' };
     tienda.mermas.push({
       ...comun,
       insumo_id: d.insumo,
@@ -782,7 +801,13 @@ export async function cerrarMermas(_c: number, dia: string): Promise<Resultado> 
   const no = soloGestor('Solo el gerente o el franquiciatario cierran las mermas.');
   if (no) return no;
   if (!tienda.cierres.some((c) => c.dia === dia))
-    tienda.cierres.push({ company_id: 514, dia, nombre: tienda.perfil, cerrado_por: 'g', cerrado_en: ahora() });
+    tienda.cierres.push({
+      company_id: 514,
+      dia,
+      nombre: tienda.perfil,
+      cerrado_por: 'g',
+      cerrado_en: ahora(),
+    });
   avisar();
   return { ok: true };
 }
@@ -820,11 +845,13 @@ export async function registrarEntrada(d: {
   const comun = { ...base(q), id: ++id, dia: tienda.dia, motivo_correccion: d.motivoCorreccion ?? null };
   if (d.anular) {
     const o = tienda.entradas.find((e) => e.id === d.corrige && !e.anulada);
-    if (!o || tienda.entradas.some((x) => x.corrige_id === o.id)) return { error: 'Ese registro ya no está vigente.' };
+    if (!o || tienda.entradas.some((x) => x.corrige_id === o.id))
+      return { error: 'Ese registro ya no está vigente.' };
     const especial = o.dia !== tienda.dia || o.origen === 'pedido';
     if (especial && tienda.rol === 'barista')
       return { error: 'Solo la gerencia corrige entradas de otro día o de un pedido.' };
-    if (especial && (d.motivoCorreccion ?? '').trim().length < 3) return { error: 'Escribe el motivo de la corrección.' };
+    if (especial && (d.motivoCorreccion ?? '').trim().length < 3)
+      return { error: 'Escribe el motivo de la corrección.' };
     tienda.entradas.push({ ...o, ...comun, dia: o.dia, anulada: true, corrige_id: o.id });
   } else {
     if (!tienda.insumos.some((i) => i.id === d.insumo && i.activo))
@@ -898,11 +925,22 @@ const renglones109 = (xs: Renglon109[], conPrecio: boolean) => {
     if (descripcion.length < 2 || !unidad) return 'Cada renglón lleva qué es y en qué unidad.';
     const precio = x.precio === null || x.precio === undefined ? null : Number(x.precio);
     if (conPrecio && (precio === null || !(precio >= 0))) return 'Cada renglón lleva su precio unitario.';
-    out.push({ orden: i + 1, insumo_id: ins?.id ?? null, descripcion, unidad, cantidad: Number(x.cantidad), precio });
+    out.push({
+      orden: i + 1,
+      insumo_id: ins?.id ?? null,
+      descripcion,
+      unidad,
+      cantidad: Number(x.cantidad),
+      precio,
+    });
   }
   return out;
 };
-const entradasCompra = (compraId: number, recepcionId: number, q: { barista_id: number | null; nombre: string }) => {
+const entradasCompra = (
+  compraId: number,
+  recepcionId: number,
+  q: { barista_id: number | null; nombre: string },
+) => {
   for (const l of tienda.compraLineas.filter((x) => x.compra_id === compraId && x.insumo_id !== null)) {
     const r = tienda.compraRecibido.find((x) => x.recepcion_id === recepcionId && x.linea_id === l.id);
     if (!r || r.recibido <= 0) continue;
@@ -943,7 +981,9 @@ export async function guardarProveedor(d: {
   if (nombre.length < 2) return { error: 'Escribe el nombre del proveedor.' };
   if (
     d.activo &&
-    tienda.proveedores.some((p) => p.activo && p.id !== d.id && p.nombre.toLowerCase() === nombre.toLowerCase())
+    tienda.proveedores.some(
+      (p) => p.activo && p.id !== d.id && p.nombre.toLowerCase() === nombre.toLowerCase(),
+    )
   )
     return { error: 'Ya hay un proveedor activo con ese nombre.' };
   const datos = {
@@ -964,7 +1004,11 @@ export async function guardarProveedor(d: {
       actualizado_por: null,
       actualizado_en: null,
     });
-  else Object.assign(tienda.proveedores.find((p) => p.id === d.id)!, datos);
+  else
+    Object.assign(
+      tienda.proveedores.find((p) => p.id === d.id)!,
+      datos,
+    );
   avisar();
   return { ok: true };
 }
@@ -1044,7 +1088,8 @@ export async function recibirCompra(d: {
   await espera();
   const q = quien();
   if (typeof q === 'string') return { error: q };
-  if (tienda.compraCancelaciones.some((k) => k.compra_id === d.compra)) return { error: 'Esa compra se canceló.' };
+  if (tienda.compraCancelaciones.some((k) => k.compra_id === d.compra))
+    return { error: 'Esa compra se canceló.' };
   if (tienda.compraRecepciones.some((r) => r.compra_id === d.compra))
     return { error: 'Esta compra ya tiene su recepción registrada.' };
   const lineas = tienda.compraLineas.filter((l) => l.compra_id === d.compra);
@@ -1052,7 +1097,8 @@ export async function recibirCompra(d: {
   if (rec.some((x) => x === undefined || !(x >= 0)))
     return { error: 'Escribe lo que llegó de cada renglón (0 si no llegó).' };
   const dif = lineas.some((l, i) => rec[i] !== l.cantidad);
-  if (dif && (d.observacion ?? '').trim().length < 3) return { error: 'Explica qué pasó con lo que llegó distinto.' };
+  if (dif && (d.observacion ?? '').trim().length < 3)
+    return { error: 'Explica qué pasó con lo que llegó distinto.' };
   const r = {
     id: ++id,
     compra_id: d.compra,

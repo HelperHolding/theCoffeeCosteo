@@ -414,7 +414,10 @@ export async function recibirPedido(datos: {
 export async function contar(datos: {
   companyId: number;
   momento: MomentoConteo;
-  conteos: { insumo: number; cantidad: number }[];
+  /** contado_en: hora (ISO) en que se capturó la cantidad; la base la valida (mismo día, no futura). */
+  conteos: { insumo: number; cantidad: number; contado_en?: string | null }[];
+  /** Hora del dispositivo al guardar: la base corrige con ella el desfase de su reloj. */
+  enviado_en?: string;
 }): Promise<Resultado> {
   if (datos.momento !== 'apertura' && datos.momento !== 'medio') return { error: 'Datos inválidos.' };
   const lista = Array.isArray(datos.conteos) ? datos.conteos : [];
@@ -434,7 +437,16 @@ export async function contar(datos: {
     c.db.rpc('franq_contar', {
       p_company: datos.companyId,
       p_momento: datos.momento,
-      p_conteos: lista.map((x) => ({ insumo: x.insumo, cantidad: x.cantidad })),
+      p_conteos: lista.map((x) => ({
+        insumo: x.insumo,
+        cantidad: x.cantidad,
+        ...(typeof x.contado_en === 'string' && x.contado_en.length <= 40
+          ? { contado_en: x.contado_en }
+          : {}),
+        ...(typeof datos.enviado_en === 'string' && datos.enviado_en.length <= 40
+          ? { enviado_en: datos.enviado_en }
+          : {}),
+      })),
       p_barista: b,
       p_dispositivo: disp,
     }),
