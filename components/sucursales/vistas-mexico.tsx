@@ -7,13 +7,14 @@ import { TableroMexicoVista } from './tablero-mexico';
 import { ConsumoNacionalVista } from './consumo-nacional';
 import { ServicioNacionalVista } from './servicio-nacional';
 import { AdsNacionalVista } from './ads-nacional';
+import { OrdenesNacionalVista } from './ordenes-nacional';
 import { CosteoCiudadVista } from './costeo-ciudad';
 import { BarraSecciones, type Seccion } from './barra-secciones';
 import { ProveedorCiudad } from './ciudad-tablero';
 import { SucursalesEnlazables } from './enlace-sucursal';
 import { DescargarExcel, ProveedorReporte } from '@/components/portal/reporte-excel';
 
-export type Vista = 'ventas' | 'costeo' | 'consumo' | 'servicio' | 'ads';
+export type Vista = 'ventas' | 'costeo' | 'consumo' | 'servicio' | 'ads' | 'ordenes';
 const VISTAS: { id: Exclude<Vista, 'costeo'>; nombre: string; icono: typeof BarChart3 }[] = [
   { id: 'ventas', nombre: 'Ventas', icono: BarChart3 },
   { id: 'consumo', nombre: 'Consumo', icono: Package },
@@ -21,6 +22,8 @@ const VISTAS: { id: Exclude<Vista, 'costeo'>; nombre: string; icono: typeof BarC
   { id: 'servicio', nombre: 'Nivel de servicio', icono: Gauge },
   // RappiAds del portal: inversiones y desempeño; solo en el Tablero de México (docs/rappi-portal/10).
   { id: 'ads', nombre: 'Ads', icono: Megaphone },
+  // Órdenes del POS de un día con su detalle, en el formato del Excel de Finanzas; solo en el Tablero de México.
+  { id: 'ordenes', nombre: 'Órdenes', icono: ReceiptText },
 ];
 /** Tablero de ciudad: las mismas secciones que una sucursal (docs/sucursales/19). */
 const SECCIONES_CIUDAD: Seccion<Vista>[] = [
@@ -36,7 +39,7 @@ const SECCIONES_CIUDAD: Seccion<Vista>[] = [
 ];
 
 /**
- * Tablero de México en cuatro vistas; la elegida viaja en la URL (?vista=consumo|servicio|ads), como las secciones de cada
+ * Tablero de México en cinco vistas; la elegida viaja en la URL (?vista=consumo|servicio|ads|ordenes), como las secciones de cada
  * sucursal. Con `ciudad` es el tablero de esa ciudad (docs/sucursales/19): las cuatro secciones de una sucursal (Costeo
  * solo con permiso), todas las sucursales de la ciudad y enlaces solo a las que el usuario tiene asignadas.
  */
@@ -81,7 +84,7 @@ export function VistasMexico({
             />
           ) : (
             <nav aria-label="Vistas del Tablero de México" className="rounded-2xl bg-ink p-1.5 shadow-card">
-              {/* Cuatro vistas: en celular van de 2 en 2 para que ningún nombre se parta en tres renglones. */}
+              {/* Cinco vistas: en celular van de 2 en 2 para que ningún nombre se parta en tres renglones. */}
               <ul className="grid grid-cols-2 gap-1.5 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">
                 {VISTAS.map((x) => {
                   const Icono = x.icono;
@@ -122,6 +125,8 @@ export function VistasMexico({
                 <CosteoCiudadVista ciudad={ciudad} />
               ) : vista === 'consumo' ? (
                 <ConsumoNacionalVista />
+              ) : vista === 'ordenes' && !ciudad ? (
+                <OrdenesNacionalVista />
               ) : vista === 'ads' && !ciudad ? (
                 <AdsNacionalVista />
               ) : (

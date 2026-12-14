@@ -9,6 +9,7 @@ import { construirMenuNacional } from '../../../lib/sucursales/menu-rappi';
 import { menuNacionalSintetico } from './menu-sintetico';
 import { servicioNacionalSintetico } from './servicio-sintetico';
 import { adsSintetico, soloCuenta } from './ads-sintetico';
+import { ordenesSinteticas } from './ordenes-sintetico';
 import {
   construirAds,
   lunesDe,
@@ -320,6 +321,10 @@ window.fetch = async (entrada, init) => {
   const url = new URL(String(entrada), window.location.origin);
   // El portal pide con el prefijo (lib/ruta.ts, `publica`); aquí se compara sin él.
   if (url.pathname.startsWith(`${BASE}/`)) url.pathname = url.pathname.slice(BASE.length);
+  if (url.pathname === '/api/sucursales/ordenes') {
+    await new Promise((r) => setTimeout(r, 250));
+    return Response.json(ordenesSinteticas(configuradas, url.searchParams));
+  }
   if (url.pathname === '/api/sucursales/costeo-ciudad') {
     await new Promise((r) => setTimeout(r, 250));
     const origen = (url.searchParams.get('origen') ?? 'todos') as OrigenCosteo;

@@ -88,7 +88,7 @@ function ttl(cfg: ConfigSucursal, l: LecturaNormal) {
   return diasEntre(l.hasta, hoy) <= 3 ? 600_000 : 21_600_000;
 }
 
-async function verificarIdentidad(cfg: ConfigSucursal): Promise<CodigoError | null> {
+export async function verificarIdentidad(cfg: ConfigSucursal): Promise<CodigoError | null> {
   const c = await catalogo.obtener(
     'catalogo',
     async () => {
