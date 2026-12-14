@@ -326,9 +326,11 @@ const configuradas: ConfigSucursal[] = [
   // las otras 7 no tienen un solo pedido del 9-nov al 9-dic y se dan de alta cuando vendan. Validadas con el 8 de diciembre: venta = suma por productos (0 ¢) y horario posible en hora del
   // centro. San Juan de los Lagos y Vía San Ángel venden desde el 17-nov; Parque las Antenas desde el 1-dic (abre a las
   // 10). Entran solo con el POS: sin tiendas en el portal de Rappi todavía.
+  // Rappi del portal en Vía San Ángel (MX1930494602, pedidos desde el 5-dic) y Parque las Antenas (MX1930505892, desde
+  // el 10-dic), migración 127 (2026-12-14); sin Turbo. San Juan de los Lagos sigue sin tienda en el portal.
   delPos('San Juan de los Lagos')(778, 685, 'San Juan de los Lagos', 'San Juan de los Lagos'),
-  delPos('Puebla')(797, 708, 'Vía San Ángel Puebla', 'Atlixcáyotl'),
-  cdmx(800, 711, 'Parque las Antenas', 'Iztapalapa · La Esperanza'),
+  conPortal(delPos('Puebla')(797, 708, 'Vía San Ángel Puebla', 'Atlixcáyotl')),
+  conPortal(cdmx(800, 711, 'Parque las Antenas', 'Iztapalapa · La Esperanza')),
 ];
 
 export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) =>
