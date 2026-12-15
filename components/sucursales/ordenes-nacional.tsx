@@ -77,13 +77,17 @@ export function OrdenesNacionalVista() {
     };
     const primera = await tanda(1);
     // Las demás tandas, hasta la orden más nueva de la primera: una orden que entre mientras tanto no las recorre.
-    const hasta = primera.hastaId === null ? '' : `&hastaId=${primera.hastaId}`;
+    const hasta =
+      (primera.hastaId === null ? '' : `&hastaId=${primera.hastaId}`) +
+      (primera.hastaRappi === null ? '' : `&hastaRappi=${primera.hastaRappi}`);
     const resto = await Promise.all(
       Array.from({ length: primera.paginas - 1 }, (_, i) => tanda(i + 2, hasta)),
     );
-    const vistas = new Set<number>();
+    const vistas = new Set<string>();
     const ordenes = [primera, ...resto].flatMap((t) => t.ordenes);
-    return hojasOrdenes(ordenes.filter((o) => !vistas.has(o.id) && !!vistas.add(o.id)));
+    return hojasOrdenes(
+      ordenes.filter((o) => !vistas.has(`${o.fuente}${o.id}`) && !!vistas.add(`${o.fuente}${o.id}`)),
+    );
   }, [consulta]);
   const nombreSucursal = datos?.sucursales.find((s) => String(s.companyId) === sucursal)?.nombre;
   const filtros = useMemo(() => {
@@ -215,7 +219,7 @@ export function OrdenesNacionalVista() {
           </dl>
           <Tarjeta
             titulo="Órdenes"
-            descripcion={`${numero(datos.total)} órdenes de ${nombreSucursal ? sinMarca(nombreSucursal) : `${datos.sucursales.length} sucursales`} el ${fechaCorta(datos.fecha)}, de ${datos.desde} a ${datos.hasta} (hora del POS de cada sucursal, como el Excel de Finanzas). Incluye lo que el POS cobra como Rappi. Toca una para ver sus productos. El POS no manda el consumo (aquí o para llevar), la propina ni el nombre del voucher.`}
+            descripcion={`${numero(datos.total)} órdenes de ${nombreSucursal ? sinMarca(nombreSucursal) : `${datos.sucursales.length} sucursales`} el ${fechaCorta(datos.fecha)}, de ${datos.desde} a ${datos.hasta} (hora del POS de cada sucursal, como el Excel de Finanzas). Rappi y Rappi Turbo vienen del portal de Rappi, sin cancelados. Toca una para ver sus productos. El POS no manda el consumo (aquí o para llevar), la propina ni el nombre del voucher.`}
             cuerpo={false}
           >
             {datos.ordenes.length === 0 ? (
@@ -264,7 +268,9 @@ export function OrdenesNacionalVista() {
                             <Etiqueta color={colorPago(o.metodo)}>{o.formaPago}</Etiqueta>
                           </td>
                           <td>
-                            <Etiqueta color={COLOR_ORIGEN[o.origen]}>{etiquetaOrigen[o.origen]}</Etiqueta>
+                            <Etiqueta color={COLOR_ORIGEN[o.origen]}>
+                              {o.canal ?? etiquetaOrigen[o.origen]}
+                            </Etiqueta>
                           </td>
                           <td className="numero">{numero(o.productos)}</td>
                           <td>

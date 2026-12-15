@@ -22,6 +22,10 @@ export function DetallePedido({
   /** Imprimir etiquetas solo desde la sucursal (no en el Tablero de México). */
   conEtiqueta?: boolean;
 }) {
+  const delPortal =
+    pedido?.origen === 'rappi' &&
+    !!pedido.numeroPedidoRappi &&
+    String(pedido.id) === pedido.numeroPedidoRappi;
   return (
     <Dialog open={pedido !== null} onOpenChange={(o) => !o && alCerrar()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-line bg-surface sm:max-w-xl">
@@ -29,9 +33,10 @@ export function DetallePedido({
           <>
             <DialogHeader>
               <DialogTitle className="font-display">
-                Pedido POS {pedido.id} · {dinero(pedido.ventaCent, moneda)}
+                {/* Pedido del portal de Rappi: su id ES el número de orden de Rappi (no hay pedido POS). */}
+                {delPortal ? 'Pedido Rappi' : 'Pedido POS'} {pedido.id} · {dinero(pedido.ventaCent, moneda)}
               </DialogTitle>
-              {pedido.origen === 'rappi' && (
+              {pedido.origen === 'rappi' && !delPortal && (
                 // Identificador distinto del pedido POS: no lo reemplaza ni se reconstruye si la API no lo trae.
                 <p className="text-sm">
                   Orden Rappi{' '}

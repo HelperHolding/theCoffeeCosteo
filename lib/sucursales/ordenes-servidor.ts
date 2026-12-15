@@ -1,18 +1,26 @@
 import 'server-only';
 import { z } from 'zod';
-import { CacheTtl } from './cache';
+import type { servidor } from '../supabase/servidor';
+import { CacheTtl, semaforo } from './cache';
 import { VERSION_DATOS, type ConfigSucursal } from './config';
 import { hoyLocal, verificarIdentidad } from './datos';
 import { dependenciasReales, leerPedidos, mensajeError, type Dependencias } from './proveedor';
 import { PedidoApi } from './normalizar';
 import {
   armarOrdenes,
+  ordenarOrdenes,
+  ordenesRappi,
   paginarOrdenes,
+  type Orden,
   type RegistroPos,
   type RespuestaOrdenes,
   type SucursalOrdenes,
 } from './ordenes';
-import { diasEntre } from './tiempo';
+import type { RpcRappiPortal } from './rappi-portal';
+import { mismaHoraQueRappi } from './rappi-pos';
+import { diasEntre, sumarDias } from './tiempo';
+
+type Db = Awaited<ReturnType<typeof servidor>>;
 
 /**
  * Órdenes del Tablero de México: los pedidos crudos de la API de un día por sucursal, tal como los manda el POS (sin
@@ -28,6 +36,15 @@ interface DiaCrudo {
 let deps: Dependencias = dependenciasReales;
 const dias = new CacheTtl<DiaCrudo>(350);
 
+/** Rappi del portal de un día por sucursal, ya como órdenes (sin filtrar por horario). */
+interface DiaRappi {
+  estado: 'completa' | 'error';
+  ordenes: Orden[];
+}
+const diasRappi = new CacheTtl<DiaRappi>(350);
+// Un día sin caché pide el portal de ~76 sucursales: de 8 en 8 para no saturar la base.
+const limitarRappi = semaforo(8);
+
 /** Lo que manda la API por orden, validado (un registro inválido se excluye, nunca tumba la vista). */
 const Registro = PedidoApi.extend({
   lookerStoreId: z.number().int().nullish(),
@@ -38,10 +55,11 @@ const Registro = PedidoApi.extend({
 export function __reiniciarOrdenesParaPruebas(d: Dependencias = dependenciasReales) {
   deps = d;
   dias.limpiar();
+  diasRappi.limpiar();
 }
 
 /** Mismos TTL que las lecturas de Sucursales: hoy 45 s; ≤ 3 días 10 min; más viejo 6 h; parcial o error 15 s. */
-function ttl(cfg: ConfigSucursal, fecha: string, d: DiaCrudo) {
+function ttl(cfg: ConfigSucursal, fecha: string, d: { estado: string }) {
   if (d.estado !== 'completa') return 15_000;
   const hoy = hoyLocal(cfg).fecha;
   if (fecha >= hoy) return 45_000;
@@ -88,6 +106,30 @@ function leerDia(cfg: ConfigSucursal, fecha: string): Promise<DiaCrudo> {
   );
 }
 
+/**
+ * Pedidos del portal de Rappi de un día, leídos con la sesión del usuario (sucursales_rappi_portal revisa su acceso a la
+ * sucursal, igual que Ventas). Fuera de la hora del centro se lee un día de más a cada lado y se filtra ya convertido.
+ */
+function leerRappi(db: Db, cfg: ConfigSucursal, fecha: string): Promise<DiaRappi> {
+  return diasRappi.obtener(
+    [VERSION_DATOS, 'ordenes-rappi', cfg.companyId, fecha].join('|'),
+    async () => {
+      const otraZona = !mismaHoraQueRappi(cfg.zona, fecha);
+      const r = await limitarRappi(async () =>
+        db.rpc('sucursales_rappi_portal', {
+          p_company: cfg.companyId,
+          p_desde: otraZona ? sumarDias(fecha, -1) : fecha,
+          p_hasta: otraZona ? sumarDias(fecha, 1) : fecha,
+        }),
+      );
+      if (r.error || !r.data) return { estado: 'error', ordenes: [] };
+      const d = r.data as unknown as RpcRappiPortal;
+      return { estado: 'completa', ordenes: ordenesRappi(cfg, d.tiendas ?? [], d.pedidos ?? [], fecha) };
+    },
+    (d) => ttl(cfg, fecha, d),
+  );
+}
+
 export interface ConsultaOrdenes {
   fecha: string;
   /** HH:MM, hora del POS de cada tienda (createdAt, como el Excel de Finanzas). */
@@ -99,15 +141,23 @@ export interface ConsultaOrdenes {
   todo: boolean;
   /** Excel: órdenes hasta este id (el de la primera tanda). */
   hastaId?: number | null;
+  /** Excel: pedidos del portal de Rappi hasta este número (el de la primera tanda). */
+  hastaRappi?: number | null;
 }
 
 export async function construirOrdenes(
   sucursales: ConfigSucursal[],
   c: ConsultaOrdenes,
+  db: Db,
 ): Promise<RespuestaOrdenes> {
-  const leidas = await Promise.all(
-    sucursales.map(async (cfg) => ({ cfg, dia: await leerDia(cfg, c.fecha) })),
-  );
+  const [leidas, rappi] = await Promise.all([
+    Promise.all(sucursales.map(async (cfg) => ({ cfg, dia: await leerDia(cfg, c.fecha) }))),
+    Promise.all(
+      sucursales
+        .filter((cfg) => cfg.rappiPortal)
+        .map(async (cfg) => ({ cfg, dia: await leerRappi(db, cfg, c.fecha) })),
+    ),
+  ]);
   const datos: SucursalOrdenes[] = leidas.map(({ cfg, dia }) => ({
     companyId: cfg.companyId,
     nombre: cfg.nombre,
@@ -116,10 +166,12 @@ export async function construirOrdenes(
   }));
   const desde = `${c.desde}:00`;
   const hasta = `${c.hasta}:59`;
-  const todas = armarOrdenes(datos, (r) => {
+  const pos = armarOrdenes(datos, (r) => {
     const h = r.createdAt.slice(11, 19);
     return h >= desde && h <= hasta;
   });
+  const delPortal = rappi.flatMap((x) => x.dia.ordenes).filter((o) => o.hora >= desde && o.hora <= hasta);
+  const todas = delPortal.length ? ordenarOrdenes([...pos, ...delPortal]) : pos;
   return {
     fecha: c.fecha,
     desde: c.desde,
@@ -127,7 +179,10 @@ export async function construirOrdenes(
     ...paginarOrdenes(todas, c),
     lectura: {
       sucursales: sucursales.length,
-      incompletas: leidas.filter((x) => x.dia.estado === 'parcial').map((x) => x.cfg.nombre),
+      incompletas: [
+        ...leidas.filter((x) => x.dia.estado === 'parcial').map((x) => x.cfg.nombre),
+        ...rappi.filter((x) => x.dia.estado === 'error').map((x) => `${x.cfg.nombre} (Rappi)`),
+      ],
       conError: leidas.filter((x) => x.dia.estado === 'error').map((x) => x.cfg.nombre),
     },
   };
