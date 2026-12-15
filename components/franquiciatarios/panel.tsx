@@ -4,19 +4,14 @@ import {
   ArrowUpRight,
   BarChart3,
   Bike,
-  CalendarDays,
   ChevronRight,
   CircleAlert,
   CircleCheck,
   CircleDashed,
   ClipboardCheck,
-  Crown,
-  Grid3x3,
   Info,
-  MessageSquareWarning,
   PackageCheck,
   Percent,
-  PieChart,
   Receipt,
   Target,
   Timer,
@@ -26,6 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from 'cn';
+import { BASE } from '@/lib/ruta';
 import type { Origen } from '@/lib/sucursales/normalizar';
 import {
   BarraCanales,
@@ -62,6 +58,52 @@ import {
  */
 
 // Formatos y gráficas: panel-graficas.tsx.
+
+/**
+ * Medallas y trofeo: objetos 3D renderizados a PNG (public/franquiciatarios/premios). medalla = con cinta (podio),
+ * insignia = moneda con laurel (líder de cada ranking), ficha = moneda con el número grande (listas, 16–28 px).
+ */
+const PREMIOS = `${BASE}/franquiciatarios/premios`;
+const LUGAR = ['1.er lugar', '2.º lugar', '3.er lugar'];
+function Premio({
+  tipo,
+  lugar,
+  className,
+}: {
+  tipo: 'medalla' | 'insignia' | 'ficha';
+  /** 1, 2 o 3. */
+  lugar: number;
+  className?: string;
+}) {
+  const [w, h] = tipo === 'medalla' ? [178, 288] : tipo === 'insignia' ? [155, 160] : [95, 96];
+  return (
+    <img
+      src={`${PREMIOS}/${tipo}-${lugar}.png`}
+      width={w}
+      height={h}
+      alt={LUGAR[lugar - 1]}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      className={cn('premio shrink-0 select-none', className)}
+    />
+  );
+}
+
+/** Lugar de una fila: medalla para los tres primeros, número para los demás (mismo ancho para alinear). */
+function Lugar({ i, className }: { i: number; className?: string }) {
+  return i < 3 ? (
+    <Premio tipo="ficha" lugar={i + 1} className={cn('h-[22px] w-auto', className)} />
+  ) : (
+    <span
+      className={cn('w-[22px] text-center text-xs font-semibold text-muted-foreground tabular', className)}
+      aria-label={`${i + 1}.º lugar`}
+    >
+      {i + 1}
+    </span>
+  );
+}
+
 const hhmm = (seg: number) =>
   `${String(Math.floor(seg / 3600)).padStart(2, '0')}:${String(Math.floor((seg % 3600) / 60)).padStart(2, '0')}`;
 
@@ -164,20 +206,16 @@ export function SelectorPeriodo({ actual, ruta }: { actual: ClavePeriodo; ruta: 
 function Resumen({
   etiqueta,
   valor,
-  color,
   children,
 }: {
   etiqueta: string;
   valor: React.ReactNode;
-  /** Franja superior por tipo de dato (bg-ventas, bg-cambio…). */
-  color?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <div className="relative min-w-0 space-y-2 bg-surface p-5">
-      {color && <span className={cn('absolute inset-x-0 top-0 h-1', color)} aria-hidden="true" />}
-      <p className="text-sm font-medium text-ink-2">{etiqueta}</p>
-      <p className="font-display text-[1.9rem] leading-none font-black tracking-tight tabular">{valor}</p>
+    <div className="min-w-0 space-y-2.5 bg-surface p-5 sm:p-6">
+      <p className="text-sm text-ink-2">{etiqueta}</p>
+      <p className="font-display text-[2rem] leading-none font-bold tracking-tight tabular">{valor}</p>
       {children}
     </div>
   );
@@ -197,31 +235,17 @@ const CORTO: Record<string, string> = { durante: 'Durante', medio: 'Medio turno'
 
 function Cuadro({
   titulo,
-  icono: Icono,
-  color,
   extra,
   children,
 }: {
   titulo: string;
-  icono: LucideIcon;
-  color: string;
   extra?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section className="min-w-0 space-y-2.5 rounded-xl border border-line bg-paper/40 p-3">
-      <header className="flex items-center justify-between gap-2">
-        <h3 className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold">
-          <span
-            className={cn(
-              'grid size-5 shrink-0 place-items-center rounded-md text-primary-foreground',
-              color,
-            )}
-          >
-            <Icono size={12} aria-hidden="true" />
-          </span>
-          <span className="truncate">{titulo}</span>
-        </h3>
+    <section className="min-w-0 space-y-3 rounded-xl bg-paper/50 p-3.5">
+      <header className="flex items-baseline justify-between gap-2">
+        <h3 className="min-w-0 truncate text-xs font-semibold">{titulo}</h3>
         {extra}
       </header>
       {children}
@@ -233,7 +257,7 @@ function ChecklistTarjeta({ t }: { t: TarjetaPanel }) {
   const op = t.operacion;
   if (!op)
     return (
-      <Cuadro titulo="Checklist y conteo" icono={ClipboardCheck} color="bg-cambio">
+      <Cuadro titulo="Checklist y conteo">
         <p className="flex items-start gap-2 text-xs text-ink-2">
           <CircleDashed size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-muted-foreground" />
           Sin checklist ni conteos en los últimos 14 días: todavía no usa la plataforma.
@@ -245,11 +269,9 @@ function ChecklistTarjeta({ t }: { t: TarjetaPanel }) {
   return (
     <Cuadro
       titulo="Checklist de hoy"
-      icono={ClipboardCheck}
-      color="bg-cambio"
       extra={
         op.hoy && (
-          <span className="font-display text-lg leading-none font-black tabular">{pct(op.hoy.avance)}</span>
+          <span className="font-display text-lg leading-none font-bold tabular">{pct(op.hoy.avance)}</span>
         )
       }
     >
@@ -312,8 +334,6 @@ function RappiTarjeta({ t }: { t: TarjetaPanel }) {
   return (
     <Cuadro
       titulo="Rappi · 7 días"
-      icono={Bike}
-      color="bg-incidencia"
       extra={
         r && (
           <span className="text-[11px] text-ink-2">
@@ -392,7 +412,7 @@ function TarjetaSucursalPanel({ t }: { t: TarjetaPanel }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-ink-2">Venta de hoy</p>
-          <p className="font-display text-3xl leading-tight font-black tabular">
+          <p className="font-display text-3xl leading-tight font-bold tabular">
             {t.ventaHoyCent === null ? '—' : pesos(t.ventaHoyCent)}
           </p>
           {t.ventaHoyCent === null ? (
@@ -408,7 +428,7 @@ function TarjetaSucursalPanel({ t }: { t: TarjetaPanel }) {
               {t.metaMesCent !== null && <> de {compacto(t.metaMesCent)}</>}
             </span>
             {t.avanceMes !== null && (
-              <b className="font-display text-lg leading-none font-black tabular">{pct(t.avanceMes)}</b>
+              <b className="font-display text-lg leading-none font-bold tabular">{pct(t.avanceMes)}</b>
             )}
           </p>
           {t.avanceMes !== null ? (
@@ -488,7 +508,7 @@ export function PanelSucursales({ panel, hallazgos }: { panel: Panel; hallazgos:
         aria-label="Resumen de tus sucursales"
         className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line shadow-card sm:grid-cols-3"
       >
-        <Resumen etiqueta="Venta de hoy" valor={pesos(panel.ventaHoyCent)} color="bg-ventas">
+        <Resumen etiqueta="Venta de hoy" valor={pesos(panel.ventaHoyCent)}>
           <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             <Cambio valor={panel.cambioHoy} contra="vs. semana pasada" />
             {panel.corteSegundo !== null && panel.corteSegundo < 86_400 && (
@@ -496,7 +516,7 @@ export function PanelSucursales({ panel, hallazgos }: { panel: Panel; hallazgos:
             )}
           </p>
         </Resumen>
-        <Resumen etiqueta="Venta del mes" valor={compacto(panel.ventaMesCent)} color="bg-crema">
+        <Resumen etiqueta="Venta del mes" valor={compacto(panel.ventaMesCent)}>
           {panel.avanceMes !== null && panel.metaMesCent !== null ? (
             <>
               <BarraMeta avance={panel.avanceMes} esperado={panel.esperadoMes} ritmo={panel.ritmo} />
@@ -511,8 +531,14 @@ export function PanelSucursales({ panel, hallazgos }: { panel: Panel; hallazgos:
         </Resumen>
         <Resumen
           etiqueta="Sucursales por atender"
-          valor={`${panel.alertas} de ${panel.tarjetas.length}`}
-          color={panel.alertas > 0 ? 'bg-bad' : 'bg-ok'}
+          valor={
+            <span className={panel.alertas > 0 ? 'text-bad' : 'text-ok'}>
+              {panel.alertas}
+              <span className="ml-1.5 text-base font-medium text-muted-foreground">
+                de {panel.tarjetas.length}
+              </span>
+            </span>
+          }
         >
           <p className="text-xs text-muted-foreground">
             {panel.sinPlataforma > 0
@@ -569,9 +595,14 @@ function FilaHallazgo({ h, compacto: corto = false }: { h: Hallazgo; compacto?: 
   const visibles = corto ? h.sucursales.slice(0, 4) : h.sucursales;
   return (
     <div className="flex h-full gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card">
-      <span className={cn('grid size-9 shrink-0 place-items-center rounded-xl', TONO[s.tono])}>
-        <Icono size={17} aria-hidden="true" />
-      </span>
+      <Icono
+        size={18}
+        aria-hidden="true"
+        className={cn(
+          'mt-0.5 shrink-0',
+          s.tono === 'bad' ? 'text-bad' : s.tono === 'warn' ? 'text-warn' : 'text-ink-2',
+        )}
+      />
       <div className="min-w-0 flex-1 space-y-2">
         <div>
           <p className="font-semibold leading-snug">{h.titulo}</p>
@@ -637,45 +668,38 @@ function QueRevisar({ hallazgos }: { hallazgos: Hallazgo[] }) {
 
 // ─── Rendimiento ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Recuadro de una gráfica: título y nota en tipografía, sin ícono decorativo; el color vive dentro de la gráfica.
+ * `adorno` pone un objeto (el trofeo) a la derecha del título.
+ */
 function Grafica({
   titulo,
   nota,
-  icono: Icono,
-  color,
   leyenda,
+  adorno,
   className,
   children,
 }: {
   titulo: string;
   nota?: React.ReactNode;
-  icono: LucideIcon;
-  color: string;
   leyenda?: React.ReactNode;
+  adorno?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <section
       className={cn(
-        'min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-5',
+        'min-w-0 space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6',
         className,
       )}
     >
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <span
-            className={cn(
-              'grid size-8 shrink-0 place-items-center rounded-lg text-primary-foreground',
-              color,
-            )}
-          >
-            <Icono size={16} aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h3 className="text-base leading-snug">{titulo}</h3>
-            {nota && <p className="mt-0.5 text-xs text-muted-foreground">{nota}</p>}
-          </div>
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-display text-lg leading-tight font-bold">{titulo}</h3>
+          {nota && <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-2">{nota}</p>}
         </div>
+        {adorno}
         {leyenda}
       </header>
       {children}
@@ -931,33 +955,21 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
         aria-label="Totales del periodo"
         className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line shadow-card lg:grid-cols-5 max-lg:[&>*:last-child]:col-span-2"
       >
-        <Resumen etiqueta="Venta" valor={compacto(t.ventaCent)} color="bg-ventas">
+        <Resumen etiqueta="Venta" valor={compacto(t.ventaCent)}>
           <Cambio valor={t.crecimiento} contra="vs. periodo anterior" />
         </Resumen>
-        <Resumen etiqueta="Pedidos" valor={t.pedidos.toLocaleString('es-MX')} color="bg-cierre">
+        <Resumen etiqueta="Pedidos" valor={t.pedidos.toLocaleString('es-MX')}>
           <p className="text-xs text-muted-foreground">POS + Rappi</p>
         </Resumen>
-        <Resumen
-          etiqueta="Ticket promedio"
-          valor={t.ticketCent === null ? '—' : pesos(t.ticketCent)}
-          color="bg-cambio"
-        >
+        <Resumen etiqueta="Ticket promedio" valor={t.ticketCent === null ? '—' : pesos(t.ticketCent)}>
           <p className="text-xs text-muted-foreground">Venta ÷ pedidos</p>
         </Resumen>
-        <Resumen
-          etiqueta="Avance de meta"
-          valor={t.cumplimiento === null ? '—' : pct(t.cumplimiento)}
-          color="bg-crema"
-        >
+        <Resumen etiqueta="Avance de meta" valor={t.cumplimiento === null ? '—' : pct(t.cumplimiento)}>
           <p className="text-xs text-muted-foreground">
             {t.metaCent === null ? 'Sin meta cargada' : `Meta del periodo ${compacto(t.metaCent)}`}
           </p>
         </Resumen>
-        <Resumen
-          etiqueta="Margen bruto"
-          valor={t.margen === null ? '—' : pct(t.margen, 1)}
-          color="bg-durante"
-        >
+        <Resumen etiqueta="Margen bruto" valor={t.margen === null ? '—' : pct(t.margen, 1)}>
           <p className="text-xs text-muted-foreground">Costeo con precios de cada sucursal</p>
         </Resumen>
       </section>
@@ -967,8 +979,6 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
           className="xl:col-span-3"
           titulo="Venta diaria de tus sucursales"
           nota={`${datos.periodo.etiqueta}, días cerrados. La marca es la suma de las metas del día.`}
-          icono={CalendarDays}
-          color="bg-ventas"
         >
           <ColumnasDia dias={t.diario} nombre="tus sucursales" alto="h-44" />
         </Grafica>
@@ -976,11 +986,9 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
           className="xl:col-span-2"
           titulo="De dónde viene la venta"
           nota="Participación de cada canal en el periodo."
-          icono={PieChart}
-          color="bg-cambio"
         >
           <div className="space-y-4">
-            <p className="font-display text-3xl leading-none font-black tabular">{compacto(t.ventaCent)}</p>
+            <p className="font-display text-3xl leading-none font-bold tabular">{compacto(t.ventaCent)}</p>
             <BarraCanales mezcla={t.mezcla} nombre="tus sucursales" alto="h-5" leyenda={false} />
             <ul className="space-y-1.5 border-t border-line pt-3 text-xs">
               {(Object.entries(t.mezcla) as [Origen, number][])
@@ -1006,8 +1014,6 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
       <Grafica
         titulo="Venta por sucursal y canal"
         nota={conMeta ? 'La marca es la meta del periodo; a la derecha, el avance contra ella.' : undefined}
-        icono={BarChart3}
-        color="bg-ventas"
         leyenda={<LeyendaCanales />}
       >
         <VentaPorSucursal filas={datos.filas} />
@@ -1017,8 +1023,6 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
         <Grafica
           titulo="Meta día por día"
           nota="Cada cuadro es un día: venta ÷ meta del día. Pasa el cursor para ver la cifra."
-          icono={Grid3x3}
-          color="bg-crema"
         >
           <MapaMeta filas={datos.filas} />
         </Grafica>
@@ -1028,8 +1032,6 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
         <Grafica
           titulo="Checklist"
           nota="Avance promedio por día del periodo (día sin checklist = 0)."
-          icono={ClipboardCheck}
-          color="bg-cambio"
           leyenda={<Umbral>90 %</Umbral>}
         >
           <BarrasMedida
@@ -1044,8 +1046,6 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
         <Grafica
           titulo="Conteo de inventario"
           nota="Días del periodo con conteo registrado."
-          icono={PackageCheck}
-          color="bg-apertura"
           leyenda={<Umbral>90 %</Umbral>}
         >
           <BarrasMedida
@@ -1060,8 +1060,6 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
         <Grafica
           titulo="Cocina demorada en Rappi"
           nota="% de pedidos con la cocina demorada. Menos es mejor."
-          icono={Timer}
-          color="bg-incidencia"
           leyenda={<Umbral>{pct(UMBRALES.cocina)}</Umbral>}
         >
           <BarrasMedida
@@ -1078,8 +1076,6 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
         <Grafica
           titulo="Reclamos en Rappi"
           nota="Reclamos por pedido. Menos es mejor."
-          icono={MessageSquareWarning}
-          color="bg-tira"
           leyenda={<Umbral>{pct(UMBRALES.reclamos)}</Umbral>}
         >
           <BarrasMedida
@@ -1244,100 +1240,142 @@ const RANKING: Record<string, { corto: string; color: string; icono: LucideIcon 
 };
 const temaDe = (id: string) => RANKING[id] ?? { corto: id, color: 'bg-ink-2', icono: Trophy };
 
-/** Medallas: oro, plata y bronce como marcas (el texto queda en tinta). */
-// Plata va con tinta: sobre line-strong el texto claro no se lee.
-const MEDALLA = [
-  'bg-apertura text-primary-foreground',
-  'bg-line-strong text-ink',
-  'bg-incidencia text-primary-foreground',
-];
+/** Altura de cada escalón del podio (1.º, 2.º, 3.º) y tamaño de su medalla. */
+const ESCALON = ['h-28', 'h-20', 'h-14'];
+const MEDALLA_ALTO = ['h-32', 'h-[6.5rem]', 'h-24'];
 
-function Podio({ general }: { general: DatosComparativa['general'] }) {
+function Podio({ general, periodo }: { general: DatosComparativa['general']; periodo: string }) {
   const top = general.slice(0, 3);
   if (!top.length) return null;
-  // En pantallas anchas: 2.º, 1.º, 3.º (el primero al centro y más alto).
+  // En pantallas anchas: 2.º, 1.º, 3.º (el primero al centro y más alto). En el teléfono, en orden.
   const orden = top.length === 3 ? [1, 0, 2] : top.map((_, i) => i);
+  const texto = (g: (typeof top)[number]) =>
+    g.primeros > 0
+      ? `1.º en ${g.primeros} de ${g.rankings} ${g.rankings === 1 ? 'ranking' : 'rankings'}`
+      : `Compite en ${g.rankings} ${g.rankings === 1 ? 'ranking' : 'rankings'}`;
   return (
-    <ol className="grid gap-3 sm:grid-cols-3 sm:items-end">
-      {orden.map((k) => {
-        const g = top[k];
-        return (
-          <li key={g.companyId} className={cn(k === 0 ? 'order-first sm:order-none' : '')}>
+    <section
+      aria-labelledby="podio"
+      className="podio overflow-hidden rounded-3xl border border-line shadow-card"
+    >
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1 px-5 pt-5 sm:px-8 sm:pt-7">
+        <h2 id="podio" className="font-display text-2xl leading-tight font-bold">
+          Las mejores del periodo
+        </h2>
+        <p className="text-xs text-ink-2">{periodo} · puntaje de 0 a 100 en los rankings con datos</p>
+      </header>
+
+      {/* Teléfono: lista con la medalla a la izquierda. */}
+      <ol className="space-y-2 p-5 sm:hidden">
+        {top.map((g, k) => (
+          <li key={g.companyId}>
             <Link
               href={`/franquiciatarios/${g.companyId}`}
-              className={cn(
-                'group relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl border border-line bg-surface px-4 text-center shadow-card transition-[border-color,box-shadow] hover:border-line-strong hover:shadow-lift focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45',
-                k === 0 ? 'pt-6 pb-7' : 'pt-5 pb-5',
-              )}
+              className="flex items-center gap-4 rounded-2xl border border-line bg-surface/70 px-4 py-3 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45"
             >
-              <span
-                className={cn('absolute inset-x-0 top-0', k === 0 ? 'h-1.5' : 'h-1', MEDALLA[k])}
-                aria-hidden="true"
-              />
-              <span
-                className={cn(
-                  'grid place-items-center rounded-full font-display font-black',
-                  MEDALLA[k],
-                  k === 0 ? 'size-14 text-2xl' : 'size-11 text-lg',
-                )}
-              >
-                {k === 0 ? <Crown size={26} aria-label="Primer lugar" /> : k + 1}
+              <Premio tipo="insignia" lugar={k + 1} className="h-12 w-auto" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-display text-lg font-bold">{g.nombre}</span>
+                <span className="text-xs text-ink-2">{texto(g)}</span>
               </span>
-              <span
-                className={cn(
-                  'max-w-full truncate font-display font-bold group-hover:underline',
-                  k === 0 ? 'text-2xl' : 'text-lg',
-                )}
-              >
-                {g.nombre}
-              </span>
-              <span className="font-display text-4xl leading-none font-black tabular">
-                {Math.round(g.puntaje * 100)}
-                <span className="ml-1 text-sm font-semibold text-muted-foreground">/ 100</span>
-              </span>
-              <span className="text-xs text-ink-2">
-                {g.primeros > 0
-                  ? `1.º lugar en ${g.primeros} de ${g.rankings} rankings`
-                  : `Compite en ${g.rankings} rankings`}
-              </span>
+              <span className="font-display text-3xl font-bold tabular">{Math.round(g.puntaje * 100)}</span>
             </Link>
           </li>
-        );
-      })}
-    </ol>
+        ))}
+      </ol>
+
+      {/* Escritorio: el podio. Las medallas cuelgan sobre su escalón y el número va grabado en el escalón. */}
+      <ol className="mt-4 hidden grid-cols-3 items-end px-6 sm:grid lg:px-16">
+        {orden.map((k) => {
+          const g = top[k];
+          return (
+            <li key={g.companyId} className="min-w-0">
+              <Link
+                href={`/franquiciatarios/${g.companyId}`}
+                className="group flex flex-col items-center rounded-t-2xl text-center focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45"
+              >
+                <Premio
+                  tipo="medalla"
+                  lugar={k + 1}
+                  className={cn(
+                    'w-auto transition-transform duration-300 ease-out group-hover:-translate-y-1 motion-reduce:transition-none',
+                    MEDALLA_ALTO[k],
+                  )}
+                />
+                <span
+                  className={cn(
+                    'mt-3 max-w-full truncate px-2 font-display font-bold group-hover:underline',
+                    k === 0 ? 'text-2xl' : 'text-xl',
+                  )}
+                >
+                  {g.nombre}
+                </span>
+                <span className="mt-1 flex items-baseline gap-1">
+                  <span
+                    className={cn(
+                      'font-display leading-none font-bold tabular',
+                      k === 0 ? 'text-5xl' : 'text-4xl',
+                    )}
+                  >
+                    {Math.round(g.puntaje * 100)}
+                  </span>
+                  <span className="text-sm text-muted-foreground">/ 100</span>
+                </span>
+                <span className="mt-1.5 mb-4 text-xs text-ink-2">{texto(g)}</span>
+                <span
+                  className={cn(
+                    'podio-escalon relative grid w-full place-items-center overflow-hidden rounded-t-xl',
+                    ESCALON[k],
+                    k === 0 ? 'z-10 -mx-px' : k === 1 ? 'rounded-tr-none' : 'rounded-tl-none',
+                  )}
+                  aria-hidden="true"
+                >
+                  <span
+                    className={cn(
+                      'font-display leading-none font-bold text-ink/20',
+                      k === 0 ? 'text-6xl' : k === 1 ? 'text-5xl' : 'text-4xl',
+                    )}
+                  >
+                    {k + 1}
+                  </span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
-/** Puntaje general de todas, en barras (la primera en color sólido). */
+/** Puntaje general de todas: medalla para las tres primeras, barra en crema (la primera sólida). */
 function PuntajeGeneral({ general }: { general: DatosComparativa['general'] }) {
   return (
-    <ol className="space-y-1.5">
+    <ol className="divide-y divide-line/70">
       {general.map((g, i) => (
         <li
           key={g.companyId}
-          className="grid grid-cols-[1.5rem_7.5rem_1fr_2.5rem] items-center gap-2 text-xs sm:grid-cols-[1.5rem_10rem_1fr_2.5rem]"
+          className="grid grid-cols-[22px_7.5rem_1fr_2.25rem] items-center gap-3 py-2 text-sm first:pt-0 last:pb-0 sm:grid-cols-[22px_10rem_1fr_2.25rem]"
         >
-          <span
-            className={cn(
-              'grid size-5 place-items-center rounded-full text-[10px] font-bold tabular',
-              i < 3 ? MEDALLA[i] : 'bg-surface-2 text-ink-2',
-            )}
-          >
-            {i + 1}
-          </span>
+          <Lugar i={i} />
           <Link
             href={`/franquiciatarios/${g.companyId}`}
-            className="truncate rounded font-semibold hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45"
+            className={cn(
+              'truncate rounded hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45',
+              i < 3 ? 'font-semibold' : 'text-ink-2',
+            )}
           >
             {g.nombre}
           </Link>
-          <span className="h-3.5 rounded-[4px] bg-surface-2/60" aria-hidden="true">
+          <span className="h-2 rounded-full bg-surface-2" aria-hidden="true">
             <span
-              className={cn('block h-full rounded-r-[4px]', i === 0 ? 'bg-crema' : 'bg-crema/45')}
+              className={cn('block h-full rounded-full', i === 0 ? 'bg-crema' : 'bg-crema/50')}
               style={{ width: `${Math.max(2, g.puntaje * 100)}%` }}
             />
           </span>
-          <span className="text-right font-semibold tabular">{Math.round(g.puntaje * 100)}</span>
+          <span className={cn('text-right tabular', i < 3 ? 'font-bold' : 'font-medium text-ink-2')}>
+            {Math.round(g.puntaje * 100)}
+          </span>
         </li>
       ))}
     </ol>
@@ -1384,19 +1422,12 @@ function MatrizLugares({ datos }: { datos: DatosComparativa }) {
                   <th
                     key={r.id}
                     scope="col"
-                    className="px-1 pb-1 text-[11px] font-semibold"
+                    className="px-1 pb-2 text-[11px] font-semibold text-ink-2"
                     title={r.criterio}
                   >
-                    <span className="flex flex-col items-center gap-1">
-                      <span
-                        className={cn(
-                          'grid size-6 place-items-center rounded-md text-primary-foreground',
-                          t.color,
-                        )}
-                      >
-                        <t.icono size={13} aria-hidden="true" />
-                      </span>
+                    <span className="flex flex-col items-center gap-1.5">
                       {t.corto}
+                      <span className={cn('h-[3px] w-6 rounded-full', t.color)} aria-hidden="true" />
                     </span>
                   </th>
                 );
@@ -1415,9 +1446,9 @@ function MatrizLugares({ datos }: { datos: DatosComparativa }) {
                     <td
                       key={r.id}
                       className={cn(
-                        'h-8 rounded-md text-center tabular',
+                        'h-9 rounded-md text-center tabular',
                         l ? claseLugar(l.i + 1, r.todas.length) : 'bg-surface-2/50 text-muted-foreground',
-                        l?.i === 0 && 'font-black ring-2 ring-crema ring-inset',
+                        l && l.i < 3 && 'font-bold',
                       )}
                       title={
                         l
@@ -1425,7 +1456,13 @@ function MatrizLugares({ datos }: { datos: DatosComparativa }) {
                           : `${f.nombre} · sin datos`
                       }
                     >
-                      {l ? `${l.i + 1}.º` : '—'}
+                      {l && l.i < 3 ? (
+                        <Premio tipo="ficha" lugar={l.i + 1} className="mx-auto h-5 w-auto" />
+                      ) : l ? (
+                        `${l.i + 1}.º`
+                      ) : (
+                        '—'
+                      )}
                     </td>
                   );
                 })}
@@ -1441,7 +1478,17 @@ function MatrizLugares({ datos }: { datos: DatosComparativa }) {
         ))}
         <span>Último lugar</span>
         <span className="ml-2 inline-flex items-center gap-1">
-          <span className="h-3 w-6 rounded-[3px] ring-2 ring-crema ring-inset" aria-hidden="true" /> 1.º lugar
+          {[1, 2, 3].map((n) => (
+            <img
+              key={n}
+              src={`${PREMIOS}/ficha-${n}.png`}
+              alt=""
+              width={95}
+              height={96}
+              className="premio h-4 w-auto"
+            />
+          ))}
+          1.º, 2.º y 3.º lugar
         </span>
       </p>
       {solos.length > 0 && (
@@ -1613,73 +1660,93 @@ function TarjetaRanking({ r }: { r: Ranking }) {
     <li key={f.companyId}>
       <Link
         href={`/franquiciatarios/${f.companyId}`}
-        className="group block rounded-lg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45"
+        className="group grid grid-cols-[22px_1fr_auto] items-center gap-x-3 rounded-lg py-0.5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45"
       >
-        <span className="flex items-baseline gap-2">
-          <span
-            className={cn(
-              'grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold tabular',
-              i < 3 ? MEDALLA[i] : 'bg-surface-2 text-ink-2',
-            )}
-          >
-            {i + 1}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold group-hover:underline">
-            {f.nombre}
-          </span>
-          <span className="shrink-0 text-sm font-semibold tabular">{f.texto}</span>
+        <Lugar i={i} />
+        <span
+          className={cn(
+            'min-w-0 truncate text-sm group-hover:underline',
+            i < 3 ? 'font-semibold' : 'text-ink-2',
+          )}
+        >
+          {f.nombre}
         </span>
-        <span className="mt-1 ml-7 block h-2 rounded-full bg-surface-2/70" aria-hidden="true">
+        <span className={cn('text-sm tabular', i < 3 ? 'font-bold' : 'font-medium text-ink-2')}>
+          {f.texto}
+        </span>
+        <span
+          className="col-start-2 col-end-4 mt-1.5 block h-1.5 rounded-full bg-surface-2"
+          aria-hidden="true"
+        >
           <span
-            className={cn('block h-full rounded-full', tema.color, i === 0 ? '' : 'opacity-55')}
+            className={cn('block h-full rounded-full', tema.color, i < 3 ? '' : 'opacity-45')}
             style={{ width: `${ancho(f.valor)}%` }}
           />
         </span>
         {f.detalle && (
-          <span className="mt-0.5 ml-7 block text-[11px] text-muted-foreground">{f.detalle}</span>
+          <span className="col-start-2 col-end-4 mt-1 block text-[11px] text-muted-foreground">
+            {f.detalle}
+          </span>
         )}
       </Link>
     </li>
   );
+  const lider = r.todas[0];
   return (
-    <section className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-card">
-      <span className={cn('absolute inset-x-0 top-0 h-1', tema.color)} aria-hidden="true" />
-      <header className="flex items-start gap-2.5">
-        <span
-          className={cn(
-            'grid size-8 shrink-0 place-items-center rounded-lg text-primary-foreground',
-            tema.color,
-          )}
-        >
-          <tema.icono size={16} aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h3 className="text-base leading-snug">{r.titulo}</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">{r.criterio}</p>
-        </div>
+    <section className="flex h-full flex-col rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
+      <header>
+        <h3 className="font-display text-lg leading-tight font-bold">{r.titulo}</h3>
+        <p className="mt-1 text-xs leading-relaxed text-ink-2">{r.criterio}</p>
       </header>
-      {r.todas.length === 0 ? (
-        <p className="mt-4 text-sm text-ink-2">Ninguna sucursal tiene datos en el periodo.</p>
+      {!lider ? (
+        <p className="mt-5 text-sm text-ink-2">Ninguna sucursal tiene datos en el periodo.</p>
       ) : (
         <>
-          <ol className="mt-4 space-y-2.5">{r.todas.slice(0, 5).map(fila)}</ol>
+          {/* El líder, como protagonista: su medalla con laurel, el nombre y la cifra grandes. */}
+          <Link
+            href={`/franquiciatarios/${lider.companyId}`}
+            className="group mt-5 flex items-center gap-4 rounded-xl border border-line bg-paper/50 p-3.5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45"
+          >
+            <Premio tipo="insignia" lugar={1} className="h-14 w-auto" />
+            {/* Nombre arriba y cifra abajo: así ninguno de los dos se corta, por larga que sea la cifra. */}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold group-hover:underline">
+                {lider.nombre}
+              </span>
+              <span className="block font-display text-2xl leading-tight font-bold tabular">
+                {lider.texto}
+              </span>
+              {lider.detalle && (
+                <span className="block truncate text-[11px] text-muted-foreground">{lider.detalle}</span>
+              )}
+            </span>
+          </Link>
+          {r.todas.length > 1 && (
+            <ol className="mt-4 space-y-3" start={2}>
+              {r.todas.slice(1, 5).map((f, i) => fila(f, i + 1))}
+            </ol>
+          )}
           {r.todas.length > 5 && (
-            <details className="group/mas mt-2.5">
+            <details className="group/mas mt-3">
               <summary className="cursor-pointer list-none rounded text-xs font-semibold text-crema-strong hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45">
                 <span className="group-open/mas:hidden">Ver las {r.todas.length}</span>
                 <span className="hidden group-open/mas:inline">Ver solo el top 5</span>
               </summary>
-              <ol className="mt-2.5 space-y-2.5">{r.todas.slice(5).map((f, i) => fila(f, i + 5))}</ol>
+              <ol className="mt-3 space-y-3" start={6}>
+                {r.todas.slice(5).map((f, i) => fila(f, i + 5))}
+              </ol>
             </details>
           )}
         </>
       )}
-      <footer className="mt-auto space-y-1 pt-4 text-[11px] text-muted-foreground">
-        {r.aviso && <p className="text-ink-2">{r.aviso}</p>}
-        <p>
-          {r.conDatos} de {r.total} con datos · {r.fuente}
-          {r.sinDatos.length > 0 && r.sinDatos.length <= 4 && <> · sin datos: {r.sinDatos.join(', ')}</>}
-        </p>
+      <footer className="mt-auto pt-5 text-[11px] text-muted-foreground">
+        <div className="space-y-1 border-t border-line/70 pt-3">
+          {r.aviso && <p className="text-ink-2">{r.aviso}</p>}
+          <p>
+            {r.conDatos} de {r.total} con datos. {r.fuente}
+            {r.sinDatos.length > 0 && r.sinDatos.length <= 4 && <>. Sin datos: {r.sinDatos.join(', ')}</>}
+          </p>
+        </div>
       </footer>
     </section>
   );
@@ -1688,28 +1755,22 @@ function TarjetaRanking({ r }: { r: Ranking }) {
 export function ComparativaSucursales({ datos }: { datos: DatosComparativa }) {
   return (
     <div className="space-y-6">
-      {datos.general.length > 0 && (
-        <section aria-labelledby="podio" className="space-y-3">
-          <div>
-            <h2 id="podio" className="text-lg">
-              Las mejores del periodo
-            </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Puntaje general: en cada ranking la primera vale 100 y la última 0; se promedia en los rankings
-              donde tiene datos. {datos.periodo.etiqueta}.
-            </p>
-          </div>
-          <Podio general={datos.general} />
-        </section>
-      )}
+      {datos.general.length > 0 && <Podio general={datos.general} periodo={datos.periodo.etiqueta} />}
 
-      <div className="grid gap-4 xl:grid-cols-5">
+      <div className="grid gap-6 xl:grid-cols-5">
         <Grafica
           className="xl:col-span-2"
           titulo="Puntaje general"
-          nota="De 0 a 100. Todas las sucursales."
-          icono={Trophy}
-          color="bg-crema"
+          nota="En cada ranking la primera vale 100 y la última 0; se promedia en los rankings donde tiene datos."
+          adorno={
+            <img
+              src={`${PREMIOS}/trofeo.png`}
+              alt=""
+              width={201}
+              height={256}
+              className="premio -my-2 h-16 w-auto"
+            />
+          }
         >
           <PuntajeGeneral general={datos.general} />
         </Grafica>
@@ -1717,8 +1778,6 @@ export function ComparativaSucursales({ datos }: { datos: DatosComparativa }) {
           className="xl:col-span-3"
           titulo="Venta contra crecimiento"
           nota="Arriba crecen contra el periodo anterior; a la derecha de la línea venden más que la mitad del grupo."
-          icono={TrendingUp}
-          color="bg-ventas"
         >
           <Dispersion filas={datos.filas} />
         </Grafica>
@@ -1726,18 +1785,16 @@ export function ComparativaSucursales({ datos }: { datos: DatosComparativa }) {
 
       <Grafica
         titulo="Lugar en cada ranking"
-        nota="Más intenso = mejor lugar. Pasa el cursor para ver la cifra."
-        icono={Grid3x3}
-        color="bg-crema"
+        nota="Más intenso, mejor lugar. Pasa el cursor para ver la cifra."
       >
         <MatrizLugares datos={datos} />
       </Grafica>
 
-      <section aria-labelledby="rankings" className="space-y-3">
-        <h2 id="rankings" className="text-lg">
+      <section aria-labelledby="rankings" className="space-y-4 pt-2">
+        <h2 id="rankings" className="font-display text-2xl leading-tight font-bold">
           Rankings
         </h2>
-        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
           {datos.rankings.map((r) => (
             <li key={r.id}>
               <TarjetaRanking r={r} />

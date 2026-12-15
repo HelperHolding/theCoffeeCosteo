@@ -10,6 +10,18 @@ export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   server: { host: '127.0.0.1', port: 4173, strictPort: true },
   esbuild: { jsx: 'automatic' },
+  // El portal sirve public/ bajo /thecoffee (lib/ruta.ts BASE): aquí se quita el prefijo para que las <img> carguen igual.
+  plugins: [
+    {
+      name: 'base-portal',
+      configureServer(servidor) {
+        servidor.middlewares.use((req, _res, next) => {
+          if (req.url?.startsWith('/thecoffee/')) req.url = req.url.slice('/thecoffee'.length);
+          next();
+        });
+      },
+    },
+  ],
   resolve: {
     alias: [
       { find: 'next/link', replacement: mocks },
