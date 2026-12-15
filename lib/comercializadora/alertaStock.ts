@@ -171,8 +171,13 @@ export function alertaStock(
   out.sort(
     (a, b) => rango(a.nivel) - rango(b.nivel) || a.dias - b.dias || a.nombre.localeCompare(b.nombre, 'es'),
   );
+  return conTotales(out);
+}
+
+/** Las filas con su conteo por nivel y el monto por pedir. */
+export function conTotales(filas: FilaAlerta[]): AlertaStock {
   const conteo = Object.fromEntries(
-    NIVELES.map((x) => [x, out.filter((f) => f.nivel === x).length]),
+    NIVELES.map((x) => [x, filas.filter((f) => f.nivel === x).length]),
   ) as Record<NivelAlerta, number>;
-  return { filas: out, conteo, montoPedir: out.filter((f) => f.bajoMinimo).reduce((a, f) => a + f.monto, 0) };
+  return { filas, conteo, montoPedir: filas.filter((f) => f.bajoMinimo).reduce((a, f) => a + f.monto, 0) };
 }
