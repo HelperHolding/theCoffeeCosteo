@@ -149,10 +149,6 @@ export function correoAlerta(
       : '') +
     secciones +
     `<p style="margin-top:18px;"><a href="${url}">Ver la alerta en el portal</a></p>` +
-    `<p style="font-size:11px;color:#777;">Físico = lo recibido menos lo enviado en Zoho; es informativo. Contable disponible = contable de Zoho menos lo comprometido en órdenes de venta, más 3PL si está activo; con este se calculan los días y el nivel. Agotado: contable disponible ≤ 0 · Por agotarse: menos de 7 días` +
-    (conPedir
-      ? ' · Pedir ya: contable disponible + en camino ≤ mínimo · Vigilar: a 7 días de venta del mínimo · Nuevos o sin venta: compra recurrente sin historial de venta, dado de alta en los últimos 30 días o agotado'
-      : '') +
-    `. En camino cuenta solo OCs emitidas. No incluye artículos de DODO.</p></div>`;
+    `<p style="margin-top:14px;font-size:10px;color:#999;">Físico: recibido menos enviado. Contable: menos lo comprometido; define días y nivel. Sin DODO.</p></div>`;
   return { asunto, html };
 }
