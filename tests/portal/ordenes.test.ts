@@ -1,14 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Sesión del Tablero de México (accesoSucursales): módulo Sucursales y sus sucursales asignadas.
-const sesion = vi.hoisted(() => ({ ok: true, companias: [612] as number[] }));
+const sesion = vi.hoisted(() => ({
+  ok: true,
+  companias: [612] as number[],
+  // Lo que devuelve sucursales_rappi_portal con la sesión del usuario (null = error de la RPC).
+  rappi: { tiendas: [], pedidos: [] } as unknown,
+  rpc: [] as { fn: string; args: Record<string, unknown> }[],
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('../../lib/supabase/sesion', () => ({
   accesoSucursales: async () =>
     sesion.ok
       ? {
           ok: true,
-          db: {},
+          db: {
+            rpc: async (fn: string, args: Record<string, unknown>) => {
+              sesion.rpc.push({ fn, args });
+              return sesion.rappi === null
+                ? { data: null, error: { message: 'x' } }
+                : { data: sesion.rappi, error: null };
+            },
+          },
           perfil: { user_id: 'u1', nombre: 'Carla', rol: 'admin' },
           companias: sesion.companias,
         }
@@ -21,6 +34,7 @@ import { __reiniciarOrdenesParaPruebas } from '../../lib/sucursales/ordenes-serv
 import {
   armarOrdenes,
   formaPagoFinanzas,
+  ordenesRappi,
   paginarOrdenes,
   POR_PAGINA_ORDENES,
   POR_TANDA_EXCEL,
@@ -30,6 +44,33 @@ import {
 } from '../../lib/sucursales/ordenes';
 import { FUENTES, hojasOrdenes } from '../../components/sucursales/ordenes-excel';
 import { apiFalsa, pedido } from './sucursales-fixtures';
+import type { PedidoRappi } from '../../lib/sucursales/rappi-portal';
+
+const rappi = (p: Partial<PedidoRappi> & { id: string }): PedidoRappi => ({
+  tienda: 'T1',
+  creado: '2026-12-14 15:00:00',
+  fecha: '2026-12-14',
+  estado: 'finished',
+  estado_nombre: 'Terminada',
+  en_disputa: false,
+  estado_disputa: null,
+  metodo_pago: 'cc',
+  bruto: 100,
+  descuento_aliado: 30,
+  descuento_venta: 20,
+  estado_anterior: null,
+  revisar: false,
+  cambios: 0,
+  productos: [
+    {
+      nombre: 'Producto de prueba',
+      unidades: 1,
+      precio: 100,
+      opciones: [{ categoria: 'Extras', descripcion: 'Extra de prueba', precio: 10, unidades: 1 }],
+    },
+  ],
+  ...p,
+});
 
 const reg = (r: Partial<RegistroPos> & { id: number }): RegistroPos => ({
   companyId: 612,
@@ -150,7 +191,7 @@ describe('armarOrdenes: reglas del Excel de Finanzas (Orders Analysis, 14-dic)',
     expect(p).toMatchObject({ listaCent: 8000, descuentoCent: 0 });
   });
 
-  it('saldo de la app: voucher = cobrado − netAmout; Rappi sin voucher; formas de pago con la etiqueta del POS', () => {
+  it('saldo de la app: voucher = cobrado − netAmout; lo que el POS cobra como RAPPI no se cuenta (viene del portal)', () => {
     const os = armarOrdenes([
       sucursal([
         reg({
@@ -180,12 +221,8 @@ describe('armarOrdenes: reglas del Excel de Finanzas (Orders Analysis, 14-dic)',
       origen: 'app',
       formaPago: 'APP - CARD',
     });
-    expect(de(9)).toMatchObject({
-      voucherCent: 0,
-      porCobrarCent: 8960,
-      origen: 'rappi',
-      numeroPedidoRappi: '1234567890',
-    });
+    expect(os.find((o) => o.id === 9)).toBeUndefined();
+    expect(de(8)).toMatchObject({ fuente: 'POS', canal: null, descuentoRappiCent: 0 });
     expect(
       [
         ['CARTAO', 'EMV'],
@@ -215,6 +252,67 @@ describe('armarOrdenes: reglas del Excel de Finanzas (Orders Analysis, 14-dic)',
       (r) => r.createdAt.slice(11, 19) >= '14:00:00' && r.createdAt.slice(11, 19) <= '16:40:59',
     );
     expect(os.map((o) => o.id)).toEqual([12, 11]);
+  });
+});
+
+describe('ordenesRappi: pedidos del portal de Rappi', () => {
+  const s = {
+    companyId: 612,
+    nombre: 'The Coffee Cd. Juárez',
+    ciudad: 'Ciudad Juárez',
+    zona: 'America/Mexico_City',
+  };
+  it('venta neta = bruto − descuento de la tienda; Pro Rewards aparte; canal Turbo; cancelados y otro día fuera', () => {
+    const os = ordenesRappi(
+      s,
+      [
+        { id: 'T1', canal: 'normal' },
+        { id: 'T2', canal: 'turbo' },
+      ],
+      [
+        rappi({ id: '1000000001' }),
+        rappi({ id: '1000000002', tienda: 'T2', descuento_aliado: 0, descuento_venta: 0 }),
+        rappi({ id: '1000000003', estado: 'canceled_by_user' }),
+        rappi({ id: '1000000004', creado: '2026-12-13 23:00:00', fecha: '2026-12-13' }),
+      ],
+      '2026-12-14',
+    );
+    expect(os.map((o) => o.id)).toEqual([1000000001, 1000000002]);
+    expect(os[0]).toMatchObject({
+      fuente: 'Portal de Rappi',
+      canal: 'Rappi',
+      formaPago: 'RAPPI',
+      origen: 'rappi',
+      hora: '15:00:00',
+      listaCent: 10000,
+      descuentoCent: 2000,
+      cobradoCent: 8000,
+      porCobrarCent: 8000,
+      voucherCent: 0,
+      descuentoRappiCent: 1000,
+      fuenteLista: 'portal de Rappi',
+      numeroPedidoRappi: '1000000001',
+      storeId: null,
+      productos: 1,
+      personalizaciones: 1,
+    });
+    // Σ importe de las líneas = venta neta; lista de las líneas = bruto.
+    expect(os[0].lineas.reduce((t, l) => t + l.importeCent, 0)).toBe(8000);
+    expect(os[0].lineas.reduce((t, l) => t + (l.listaCent ?? 0), 0)).toBe(10000);
+    expect(os[0].lineas[1]).toMatchObject({ tipo: 'personalización', de: os[0].lineas[0].nombre });
+    expect(os[1]).toMatchObject({ canal: 'Rappi Turbo', formaPago: 'RAPPI TURBO', cobradoCent: 10000 });
+  });
+
+  it('fuera de la hora del centro, la hora se pasa a la zona de la sucursal (puede cambiar de día)', () => {
+    const tj = { ...s, zona: 'America/Tijuana' };
+    const os = ordenesRappi(
+      tj,
+      [],
+      [rappi({ id: '1000000005', creado: '2026-12-15 00:30:00', fecha: '2026-12-15' })],
+      '2026-12-14',
+    );
+    expect(os).toHaveLength(1);
+    expect(os[0]).toMatchObject({ fecha: '2026-12-14', hora: '22:30:00' });
   });
 });
 
@@ -293,6 +391,32 @@ describe('paginarOrdenes', () => {
     expect(ids).toHaveLength(1500);
     expect(new Set(ids).size).toBe(1500);
   });
+
+  it('el ancla del portal de Rappi es aparte (su número de pedido es otra serie)', () => {
+    const s0 = {
+      companyId: 612,
+      nombre: 'The Coffee Cd. Juárez',
+      ciudad: 'Ciudad Juárez',
+      zona: 'America/Mexico_City',
+    };
+    const todas = [
+      ...armarOrdenes([
+        sucursal([reg({ id: 50, items: [linea('A', 1)] }), reg({ id: 60, items: [linea('A', 1)] })]),
+      ]),
+      ...ordenesRappi(s0, [], [rappi({ id: '1000000001' }), rappi({ id: '1000000009' })], '2026-12-14'),
+    ];
+    const p = paginarOrdenes(todas, { sucursal: null, forma: null, pagina: 1, todo: true });
+    expect(p).toMatchObject({ hastaId: 60, hastaRappi: 1000000009, total: 4 });
+    const anclada = paginarOrdenes(todas, {
+      sucursal: null,
+      forma: null,
+      pagina: 1,
+      todo: true,
+      hastaId: 50,
+      hastaRappi: 1000000001,
+    });
+    expect(anclada.ordenes.map((o) => o.id).sort()).toEqual([1000000001, 50].sort());
+  });
 });
 
 describe('Excel de Órdenes', () => {
@@ -339,7 +463,7 @@ describe('ruta /api/sucursales/ordenes', () => {
   let fetchSpy: ReturnType<typeof vi.fn<typeof fetch>>;
   const llamar = (q = '') => GET(new Request(`http://localhost/api/sucursales/ordenes${q}`));
   beforeEach(() => {
-    Object.assign(sesion, { ok: true, companias: [612] });
+    Object.assign(sesion, { ok: true, companias: [612], rappi: { tiendas: [], pedidos: [] }, rpc: [] });
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(AHORA);
     const api = apiFalsa({
@@ -404,6 +528,41 @@ describe('ruta /api/sucursales/ordenes', () => {
     expect(todo.ordenes).toHaveLength(2);
     expect(fetchSpy.mock.calls.length).toBe(llamadas);
     expect(JSON.stringify(todo)).not.toContain('uuid-sintetico');
+  });
+
+  it('Rappi del portal con la sesión del usuario (con caché); si falla, la sucursal sale incompleta', async () => {
+    sesion.rappi = {
+      tiendas: [{ id: 'T2', nombre: 'Turbo', canal: 'turbo' }],
+      pedidos: [
+        rappi({ id: '1000000077', tienda: 'T2', creado: '2026-10-21 15:00:00', fecha: '2026-10-21' }),
+      ],
+    };
+    const d = (await (await llamar('?fecha=2026-10-21')).json()) as RespuestaOrdenes;
+    expect(d.total).toBe(3);
+    expect(d.formas).toContain('RAPPI TURBO');
+    expect(d.ordenes.find((o) => o.fuente === 'Portal de Rappi')).toMatchObject({
+      id: 1000000077,
+      canal: 'Rappi Turbo',
+      sucursal: expect.stringContaining('Juárez'),
+    });
+    expect(sesion.rpc).toHaveLength(1);
+    expect(sesion.rpc[0]).toMatchObject({ fn: 'sucursales_rappi_portal', args: { p_company: 612 } });
+    const soloTurbo = (await (
+      await llamar('?fecha=2026-10-21&forma=RAPPI%20TURBO')
+    ).json()) as RespuestaOrdenes;
+    expect(soloTurbo.total).toBe(1);
+    expect(sesion.rpc).toHaveLength(1);
+
+    __reiniciarOrdenesParaPruebas({
+      fetch: fetchSpy,
+      esperar: async () => {},
+      ahora: () => AHORA,
+      token: () => 'tk',
+    });
+    sesion.rappi = null;
+    const e = (await (await llamar('?fecha=2026-10-21')).json()) as RespuestaOrdenes;
+    expect(e.total).toBe(2);
+    expect(e.lectura.incompletas).toEqual([expect.stringMatching(/Juárez \(Rappi\)$/)]);
   });
 
   it('un registro inválido de la API se excluye y marca la sucursal como incompleta, sin tumbar la vista', async () => {

@@ -16,8 +16,8 @@ const FORMA = /^[\p{L}_ -]{1,60}$/u;
 /**
  * Tablero de México · Órdenes: los pedidos del POS de un día y un horario, de las sucursales asignadas y configuradas del
  * usuario (el mismo acceso que el Tablero de México), con el detalle de productos y las columnas del Excel de Finanzas.
- * Pagina en el servidor (50); con `todo=1`, tandas de 1,000 para el Excel (desde la segunda, con `hastaId`). Solo el
- * tablero nacional.
+ * Pagina en el servidor (50); con `todo=1`, tandas de 1,000 para el Excel (desde la segunda, con `hastaId` y `hastaRappi`).
+ * Rappi y Rappi Turbo salen del portal, leído con la sesión del usuario. Solo el tablero nacional.
  */
 export async function GET(req: Request) {
   const a = await accesoSucursales();
@@ -45,17 +45,28 @@ export async function GET(req: Request) {
     return json({ error: 'Página inválida.' }, 400);
   const h = q.get('hastaId');
   const hastaId = h === null || h === '' ? null : Number(h);
-  if (hastaId !== null && !Number.isSafeInteger(hastaId)) return json({ error: 'Tanda inválida.' }, 400);
+  const hr = q.get('hastaRappi');
+  const hastaRappi = hr === null || hr === '' ? null : Number(hr);
+  if (
+    (hastaId !== null && !Number.isSafeInteger(hastaId)) ||
+    (hastaRappi !== null && !Number.isSafeInteger(hastaRappi))
+  )
+    return json({ error: 'Tanda inválida.' }, 400);
   return json(
-    await construirOrdenes(sucursales, {
-      fecha,
-      desde,
-      hasta,
-      sucursal,
-      forma,
-      pagina,
-      todo: q.get('todo') === '1',
-      hastaId,
-    }),
+    await construirOrdenes(
+      sucursales,
+      {
+        fecha,
+        desde,
+        hasta,
+        sucursal,
+        forma,
+        pagina,
+        todo: q.get('todo') === '1',
+        hastaId,
+        hastaRappi,
+      },
+      a.db,
+    ),
   );
 }
