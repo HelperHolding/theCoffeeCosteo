@@ -75,7 +75,7 @@ function Premio({
   lugar: number;
   className?: string;
 }) {
-  const [w, h] = tipo === 'medalla' ? [184, 288] : tipo === 'insignia' ? [155, 160] : [93, 96];
+  const [w, h] = tipo === 'medalla' ? [146, 256] : tipo === 'insignia' ? [125, 128] : [78, 80];
   return (
     <img
       src={`${PREMIOS}/${tipo}-${lugar}.png`}
@@ -1242,7 +1242,7 @@ const temaDe = (id: string) => RANKING[id] ?? { corto: id, color: 'bg-ink-2', ic
 
 /** Altura de cada escalón del podio (1.º, 2.º, 3.º) y tamaño de su medalla. */
 const ESCALON = ['h-28', 'h-20', 'h-14'];
-const MEDALLA_ALTO = ['h-32', 'h-[6.5rem]', 'h-24'];
+const MEDALLA_ALTO = ['h-24', 'h-20', 'h-[4.5rem]'];
 
 function Podio({ general, periodo }: { general: DatosComparativa['general']; periodo: string }) {
   const top = general.slice(0, 3);
@@ -1273,7 +1273,7 @@ function Podio({ general, periodo }: { general: DatosComparativa['general']; per
               href={`/franquiciatarios/${g.companyId}`}
               className="flex items-center gap-4 rounded-2xl border border-line bg-surface/70 px-4 py-3 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45"
             >
-              <Premio tipo="insignia" lugar={k + 1} className="h-12 w-auto" />
+              <Premio tipo="insignia" lugar={k + 1} className="h-10 w-auto" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-display text-lg font-bold">{g.nombre}</span>
                 <span className="text-xs text-ink-2">{texto(g)}</span>
@@ -1483,8 +1483,8 @@ function MatrizLugares({ datos }: { datos: DatosComparativa }) {
               key={n}
               src={`${PREMIOS}/ficha-${n}.png`}
               alt=""
-              width={93}
-              height={96}
+              width={78}
+              height={80}
               className="premio h-4 w-auto"
             />
           ))}
@@ -1707,7 +1707,7 @@ function TarjetaRanking({ r }: { r: Ranking }) {
             href={`/franquiciatarios/${lider.companyId}`}
             className="group mt-5 flex items-center gap-4 rounded-xl border border-line bg-paper/50 p-3.5 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-crema/45"
           >
-            <Premio tipo="insignia" lugar={1} className="h-14 w-auto" />
+            <Premio tipo="insignia" lugar={1} className="h-10 w-auto" />
             {/* Nombre arriba y cifra abajo: así ninguno de los dos se corta, por larga que sea la cifra. */}
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold group-hover:underline">
@@ -1766,9 +1766,9 @@ export function ComparativaSucursales({ datos }: { datos: DatosComparativa }) {
             <img
               src={`${PREMIOS}/trofeo.png`}
               alt=""
-              width={210}
-              height={256}
-              className="premio -my-2 h-16 w-auto"
+              width={136}
+              height={192}
+              className="premio h-11 w-auto"
             />
           }
         >
