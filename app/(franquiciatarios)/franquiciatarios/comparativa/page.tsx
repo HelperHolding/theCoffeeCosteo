@@ -19,7 +19,7 @@ export default async function Comparativa({ searchParams }: { searchParams: Prom
       <Encabezado
         area="Mis sucursales"
         titulo="Comparativa"
-        descripcion="Tus sucursales lado a lado: las mejores en ventas, tiempos, checklist, inventario, meta y margen."
+        descripcion="Tus sucursales lado a lado: las mejores en ventas, ventas en Rappi, tiempos, checklist, meta y margen."
       >
         <SelectorPeriodo actual={periodo} ruta="/franquiciatarios/comparativa" />
       </Encabezado>

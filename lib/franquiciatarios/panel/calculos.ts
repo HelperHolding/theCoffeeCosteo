@@ -478,12 +478,15 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
     const v = sumaVenta(ix, s.companyId, periodo.desde, periodo.hasta);
     const ant = sumaVenta(ix, s.companyId, periodo.anteriorDesde, periodo.anteriorHasta);
     const porOrigen: Partial<Record<Origen, number>> = {};
+    let pedidosRappi = 0;
     for (const [f, x] of ix.venta.get(s.companyId) ?? [])
-      if (f >= periodo.desde && f <= periodo.hasta)
+      if (f >= periodo.desde && f <= periodo.hasta) {
         for (const o of ORIGENES) {
           const c = Number(x.origenes[o]?.venta_cent ?? 0);
           if (c) porOrigen[o] = (porOrigen[o] ?? 0) + c;
         }
+        pedidosRappi += Number(x.origenes.rappi?.pedidos ?? 0);
+      }
     const mezcla: Partial<Record<Origen, number>> = {};
     for (const [o, c] of Object.entries(porOrigen) as [Origen, number][])
       if (v.venta > 0) mezcla[o] = c / v.venta;
@@ -500,6 +503,8 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
       pedidos: v.pedidos,
       ticketCent: v.pedidos > 0 ? Math.round(v.venta / v.pedidos) : null,
       mezcla,
+      ventaRappiCent: porOrigen.rappi ?? 0,
+      pedidosRappi,
       metaCent,
       cumplimiento: metaCent ? v.venta / metaCent : null,
       margen: costeo.get(s.companyId)?.margen ?? null,
@@ -565,6 +570,8 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
       mezcla: Object.fromEntries(
         Object.entries(t.mezclaCent).map(([o, c]) => [o, t.ventaCent > 0 ? (c as number) / t.ventaCent : 0]),
       ),
+      ventaRappiCent: filas.reduce((x, f) => x + f.ventaRappiCent, 0),
+      pedidosRappi: filas.reduce((x, f) => x + f.pedidosRappi, 0),
       metaCent: t.metaCent,
       cumplimiento: t.metaCent ? ventaConMeta / t.metaCent : null,
       margen:
@@ -890,14 +897,16 @@ export function armarComparativa(e: EntradaVista, periodo: Periodo): Comparativa
     ),
     ranking(
       {
-        id: 'inventario',
-        titulo: 'Mejor inventario',
-        criterio: 'Días del periodo con conteo diario registrado',
-        fuente: 'Conteos de la sucursal (solo las que usan la plataforma)',
+        id: 'ventas-rappi',
+        titulo: 'Top 5 en ventas Rappi',
+        criterio: 'Venta neta del periodo en Rappi (tienda normal + Turbo)',
+        fuente: 'Portal de Rappi (solo sucursales con tienda)',
         orden: 'mayor',
       },
-      (f) => f.conteos,
-      (v) => `${pct(v)} de los días`,
+      (f) => (f.ventaRappiCent > 0 ? f.ventaRappiCent : null),
+      (v) => pesos(v),
+      (f) =>
+        `${f.pedidosRappi.toLocaleString('es-MX')} pedidos · ${pct(f.ventaCent > 0 ? f.ventaRappiCent / f.ventaCent : 0)} de su venta`,
     ),
     ranking(
       {

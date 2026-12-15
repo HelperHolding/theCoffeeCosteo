@@ -162,6 +162,9 @@ export interface FilaRendimiento extends SucursalBase {
   ticketCent: number | null;
   /** Participación por origen (0–1), solo los que tuvieron venta. */
   mezcla: Partial<Record<Origen, number>>;
+  /** Venta y pedidos de Rappi del periodo (portal: tienda normal + Turbo, venta neta). */
+  ventaRappiCent: number;
+  pedidosRappi: number;
   /** Meta del periodo (Σ metas diarias) y su cumplimiento. */
   metaCent: number | null;
   cumplimiento: number | null;
