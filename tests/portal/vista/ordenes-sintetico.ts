@@ -164,14 +164,17 @@ export function ordenesSinteticas(sucursales: ConfigSucursal[], q: URLSearchPara
     .filter((o) => o.hora >= `${desde}:00` && o.hora <= `${hasta}:59`);
   todas.push(...portal);
   ordenarOrdenes(todas);
-  const s = q.get('sucursal');
+  const lista = (k: string) => {
+    const v = (q.get(k) ?? '').split(',').filter(Boolean);
+    return v.length ? v : null;
+  };
   return {
     fecha,
     desde,
     hasta,
     ...paginarOrdenes(todas, {
-      sucursal: s ? Number(s) : null,
-      forma: q.get('forma') || null,
+      sucursal: lista('sucursal')?.map(Number) ?? null,
+      forma: lista('forma'),
       pagina: Number(q.get('pagina') ?? '1'),
       todo: q.get('todo') === '1',
       hastaId: q.get('hastaId') ? Number(q.get('hastaId')) : null,

@@ -135,8 +135,10 @@ export interface ConsultaOrdenes {
   /** HH:MM, hora del POS de cada tienda (createdAt, como el Excel de Finanzas). */
   desde: string;
   hasta: string;
-  sucursal: number | null;
-  forma: string | null;
+  /** Sucursales elegidas (null = todas). */
+  sucursal: number[] | null;
+  /** Formas de pago elegidas (null = todas). */
+  forma: string[] | null;
   pagina: number;
   todo: boolean;
   /** Excel: órdenes hasta este id (el de la primera tanda). */

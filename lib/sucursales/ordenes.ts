@@ -341,7 +341,7 @@ export interface RespuestaOrdenes {
   fecha: string;
   desde: string;
   hasta: string;
-  /** Órdenes con los filtros de sucursal y forma de pago. */
+  /** Órdenes con los filtros de sucursales y formas de pago. */
   total: number;
   pagina: number;
   paginas: number;
@@ -385,12 +385,12 @@ export function resumirOrdenes(os: Orden[]): ResumenOrdenes {
 const dentro = (o: Orden, hasta: number | null | undefined) =>
   hasta === null || hasta === undefined || o.id <= hasta;
 
-/** Filtra por sucursal y forma de pago y corta la página (o la tanda del Excel con `todo`). */
+/** Filtra por sucursales y formas de pago (una o varias) y corta la página (o la tanda del Excel con `todo`). */
 export function paginarOrdenes(
   todas: Orden[],
   f: {
-    sucursal: number | null;
-    forma: string | null;
+    sucursal: number[] | null;
+    forma: string[] | null;
     pagina: number;
     todo: boolean;
     hastaId?: number | null;
@@ -415,8 +415,8 @@ export function paginarOrdenes(
   const formas = [...new Set(todas.map((o) => o.formaPago))].sort();
   const filtradas = todas.filter(
     (o) =>
-      (f.sucursal === null || o.companyId === f.sucursal) &&
-      (f.forma === null || o.formaPago === f.forma) &&
+      (f.sucursal === null || f.sucursal.includes(o.companyId)) &&
+      (f.forma === null || f.forma.includes(o.formaPago)) &&
       dentro(o, o.fuente === 'POS' ? f.hastaId : f.hastaRappi),
   );
   const maximo = (fuente: Orden['fuente']) =>
