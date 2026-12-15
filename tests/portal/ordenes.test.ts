@@ -342,12 +342,29 @@ describe('paginarOrdenes', () => {
     expect(p.sucursales.map((s) => s.nombre)).toEqual(['The Coffee Cd. Juárez', 'The Coffee Ciudad Granja']);
     expect(p.formas).toEqual(['CONTINGENCY - MONEY', 'TABLET - CARD']);
     expect(p.resumen.cobradoCent).toBe(60 * 1000 + 500);
-    const f = paginarOrdenes(muchas, { sucursal: 477, forma: null, pagina: 9, todo: false });
+    const f = paginarOrdenes(muchas, { sucursal: [477], forma: null, pagina: 9, todo: false });
     expect(f).toMatchObject({ total: 1, pagina: 1, paginas: 1 });
     expect(f.formas).toHaveLength(2);
     expect(
-      paginarOrdenes(muchas, { sucursal: null, forma: 'CONTINGENCY - MONEY', pagina: 1, todo: false }).total,
+      paginarOrdenes(muchas, { sucursal: null, forma: ['CONTINGENCY - MONEY'], pagina: 1, todo: false })
+        .total,
     ).toBe(1);
+    // Varias a la vez: sucursales y formas de pago.
+    expect(paginarOrdenes(muchas, { sucursal: [612, 477], forma: null, pagina: 1, todo: false }).total).toBe(
+      61,
+    );
+    expect(
+      paginarOrdenes(muchas, {
+        sucursal: null,
+        forma: ['CONTINGENCY - MONEY', 'TABLET - CARD'],
+        pagina: 1,
+        todo: false,
+      }).total,
+    ).toBe(61);
+    expect(
+      paginarOrdenes(muchas, { sucursal: [612], forma: ['CONTINGENCY - MONEY'], pagina: 1, todo: false })
+        .total,
+    ).toBe(0);
     expect(
       paginarOrdenes(muchas, { sucursal: null, forma: null, pagina: 1, todo: true }).ordenes,
     ).toHaveLength(61);
@@ -490,6 +507,7 @@ describe('ruta /api/sucursales/ordenes', () => {
 
   it('solo las sucursales del usuario; otra sucursal o un tablero de ciudad: 404 sin leer la API', async () => {
     expect((await llamar('?fecha=2026-10-21&sucursal=477')).status).toBe(404);
+    expect((await llamar('?fecha=2026-10-21&sucursal=612,477')).status).toBe(404);
     expect((await llamar('?fecha=2026-10-21&ciudad=guadalajara')).status).toBe(404);
     sesion.companias = [];
     expect((await llamar('?fecha=2026-10-21')).status).toBe(404);
@@ -551,6 +569,10 @@ describe('ruta /api/sucursales/ordenes', () => {
       await llamar('?fecha=2026-10-21&forma=RAPPI%20TURBO')
     ).json()) as RespuestaOrdenes;
     expect(soloTurbo.total).toBe(1);
+    const varias = (await (
+      await llamar('?fecha=2026-10-21&forma=RAPPI,RAPPI%20TURBO,CONTINGENCY%20-%20MONEY&sucursal=612')
+    ).json()) as RespuestaOrdenes;
+    expect(varias.total).toBe(2);
     expect(sesion.rpc).toHaveLength(1);
 
     __reiniciarOrdenesParaPruebas({

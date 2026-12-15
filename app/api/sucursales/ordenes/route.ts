@@ -34,12 +34,18 @@ export async function GET(req: Request) {
   if (fecha > hoy) return json({ error: 'La fecha no puede ser futura.' }, 400);
   if (!HORA.test(desde) || !HORA.test(hasta)) return json({ error: 'Hora inválida (usa HH:MM).' }, 400);
   if (desde > hasta) return json({ error: 'La hora inicial es posterior a la final.' }, 400);
-  const s = q.get('sucursal');
-  const sucursal = s === null || s === '' ? null : Number(s);
-  if (sucursal !== null && !sucursales.some((x) => x.companyId === sucursal))
+  // Una o varias, separadas por coma (sucursal=513,612; forma=RAPPI,RAPPI TURBO).
+  const lista = (k: string) => {
+    const v = (q.get(k) ?? '').split(',').filter(Boolean);
+    return v.length ? [...new Set(v)] : null;
+  };
+  const s = lista('sucursal');
+  const sucursal = s && s.map(Number);
+  if (sucursal && sucursal.some((id) => !sucursales.some((x) => x.companyId === id)))
     return json({ error: 'Sucursal no disponible.' }, 404);
-  const forma = q.get('forma') || null;
-  if (forma !== null && !FORMA.test(forma)) return json({ error: 'Forma de pago inválida.' }, 400);
+  const forma = lista('forma');
+  if (forma && (forma.length > 20 || forma.some((f) => !FORMA.test(f))))
+    return json({ error: 'Forma de pago inválida.' }, 400);
   const pagina = Number(q.get('pagina') ?? '1');
   if (!Number.isSafeInteger(pagina) || pagina < 1 || pagina > 10_000)
     return json({ error: 'Página inválida.' }, 400);
