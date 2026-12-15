@@ -162,7 +162,7 @@ const TITULOS = {
   ],
   comparativa: [
     'Comparativa',
-    'Tus sucursales lado a lado: las mejores en ventas, tiempos, checklist, inventario, meta y margen.',
+    'Tus sucursales lado a lado: las mejores en ventas, ventas en Rappi, tiempos, checklist, meta y margen.',
   ],
 } as const;
 

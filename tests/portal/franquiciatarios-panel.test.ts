@@ -264,6 +264,11 @@ describe('rendimiento, qué revisar y comparativa', () => {
     expect(r('checklist').aviso).toBe('Solo 1 de 3 tiene datos en el periodo.');
     expect(r('margen').filas.map((f) => f.texto)).toEqual(['68.0 %', '55.0 %']);
     expect(r('crecimiento').filas[0].texto).toBe('+0.0 %');
+    // Rappi (normal + Turbo, del portal): solo quien vendió en Rappi; ya no hay ranking de inventario.
+    expect(r('ventas-rappi')).toMatchObject({ conDatos: 1, total: 3, sinDatos: ['Legacy', 'Ventura'] });
+    expect(r('ventas-rappi').filas[0]).toMatchObject({ companyId: 514 });
+    expect(r('ventas-rappi').filas[0].detalle).toMatch(/pedidos · 20 % de su venta$/);
+    expect(c.rankings.some((x) => x.id === 'inventario')).toBe(false);
   });
 });
 
