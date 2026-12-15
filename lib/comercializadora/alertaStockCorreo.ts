@@ -5,7 +5,7 @@ import { esc } from './exportar/html';
 import { numero, pesos } from './formato';
 import { fechaCorta } from './fechas';
 import { URL_PORTAL } from '@/lib/mcp/config';
-import { ETIQUETA_NIVEL, NIVELES, type FilaAlerta, type NivelAlerta } from './alertaStock';
+import { conTotales, ETIQUETA_NIVEL, NIVELES, type FilaAlerta, type NivelAlerta } from './alertaStock';
 import type { DatosAlerta } from './alertaStockDatos';
 
 export type TipoCorreo = 'compras' | 'ventas';
@@ -105,13 +105,17 @@ function tabla(filas: FilaAlerta[], conPedir: boolean): string {
   return `<table style="border-collapse:collapse;width:100%;font-size:13px;"><thead><tr>${enc.map((h) => `<th style="${TH}">${h}</th>`).join('')}</tr></thead><tbody>${cuerpo}</tbody></table>`;
 }
 
+/** Artículos de DODO Pizza: no salen en el correo (pedido del usuario 2026-12-15); en la pantalla sí. */
+const esDodo = (f: FilaAlerta) => f.sku.startsWith('DOD-');
+
 /** Asunto y HTML del correo de un tipo; null si a ese tipo no le toca nada urgente (Vigilar solo no dispara). */
 export function correoAlerta(
   d: DatosCorreo,
   tipo: TipoCorreo,
   ahora: Date,
 ): { asunto: string; html: string } | null {
-  const c = d.alerta.conteo;
+  const alerta = conTotales(d.alerta.filas.filter((f) => !esDodo(f)));
+  const c = alerta.conteo;
   if (!URGENTES[tipo].some((n) => c[n] > 0)) return null;
   const asunto =
     tipo === 'compras'
@@ -127,14 +131,14 @@ export function correoAlerta(
   const conPedir = tipo === 'compras';
   const secciones = NIVELES_TIPO[tipo]
     .map((n) => {
-      const filas = d.alerta.filas.filter((f) => f.nivel === n);
+      const filas = alerta.filas.filter((f) => f.nivel === n);
       if (!filas.length) return '';
       return `<h2 style="font-size:15px;margin:18px 0 6px;color:${TONO[n]};">${ETIQUETA_NIVEL[n]} (${filas.length})</h2>${tabla(filas, conPedir)}`;
     })
     .join('');
   const resumen =
     NIVELES_TIPO[tipo].map((n) => `${ETIQUETA_NIVEL[n]}: <b>${c[n]}</b>`).join(' · ') +
-    (conPedir ? ` · Por pedir: <b>${pesos(d.alerta.montoPedir)}</b>` : '');
+    (conPedir ? ` · Por pedir: <b>${pesos(alerta.montoPedir)}</b>` : '');
   const url = `${URL_PORTAL}${BASE}/comercializadora/alerta-stock`;
   const html =
     `<div style="font-family:Segoe UI,Arial,sans-serif;color:#1b1b1b;max-width:760px;">` +
@@ -149,6 +153,6 @@ export function correoAlerta(
     (conPedir
       ? ' · Pedir ya: contable disponible + en camino ≤ mínimo · Vigilar: a 7 días de venta del mínimo · Nuevos o sin venta: compra recurrente sin historial de venta, dado de alta en los últimos 30 días o agotado'
       : '') +
-    `. En camino cuenta solo OCs emitidas.</p></div>`;
+    `. En camino cuenta solo OCs emitidas. No incluye artículos de DODO.</p></div>`;
   return { asunto, html };
 }

@@ -65,6 +65,16 @@ describe('correo de la alerta', () => {
       expect(celdas(-2, tipo)['Físico']).toMatch(/color:#b3362b[^>]*>-2</);
     }
   });
+  it('los artículos de DODO no salen ni cuentan en el asunto, el resumen o el monto', () => {
+    const dodo = [
+      f({ sku: 'DOD-FYV-006', nombre: 'Jitomate', nivel: 'agotado', monto: 999 }),
+      f({ sku: 'DOD-DES-001', nombre: 'Caja pizza', nivel: 'sinVenta', bajoMinimo: false, monto: 0 }),
+    ];
+    for (const tipo of ['compras', 'ventas'] as const) {
+      expect(correoAlerta(datos([...filas, ...dodo]), tipo, AHORA)).toEqual(correoAlerta(datos(filas), tipo, AHORA));
+      expect(correoAlerta(datos(dodo), tipo, AHORA)).toBeNull();
+    }
+  });
   it('escapa el texto de Zoho y marca la llegada tardía', () => {
     const c = correoAlerta(datos(filas), 'compras', AHORA)!;
     expect(c.html).toContain('Café &lt;grano&gt; &amp; &quot;molido&quot;');
