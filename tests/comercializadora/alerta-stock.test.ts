@@ -45,6 +45,13 @@ describe('alerta de bajo stock', () => {
     expect(una({ contable: 0, disponible: 50 })?.nivel).toBe('agotado');
     expect(una({ contable: null, disponible: 0 })?.nivel).toBe('agotado');
   });
+  it('el físico de Zoho viaja en la fila pero no cambia el nivel ni los días', () => {
+    const base = { contable: 20, disponible: 20, venta: 5 };
+    const con = una({ ...base, fisicoZoho: 0 });
+    expect(con).toMatchObject({ nivel: 'porAgotarse', dias: 4, disponible: 20, fisico: 0 });
+    expect(una({ ...base, fisicoZoho: null })).toEqual({ ...con, fisico: null });
+    expect(una({ ...base, venta: 0, contable: 0, fisicoZoho: 7 })).toMatchObject({ nivel: 'sinVenta', fisico: 7 });
+  });
   it('con el disponible para la venta de Zoho, el inventario resta lo comprometido en OV', () => {
     // Contable 5 con 5 comprometidas: disponible 0 → agotado aunque el contable diga 5.
     expect(una({ contable: 5, disponibleVenta: 0, disponible: 50 })?.nivel).toBe('agotado');

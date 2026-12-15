@@ -78,7 +78,8 @@ function tabla(filas: FilaAlerta[], conPedir: boolean): string {
   const enc = [
     'Artículo',
     'Proveedor',
-    'Inventario',
+    'Físico',
+    'Contable disponible',
     'Días',
     'En camino',
     ...(conPedir ? ['Pedir sugerido', 'Monto'] : []),
@@ -90,12 +91,14 @@ function tabla(filas: FilaAlerta[], conPedir: boolean): string {
           ? `${numero(f.enCamino)}${f.llega ? ` · llega <span style="${f.llegaTarde || f.llegaAtrasada ? `color:${ROJO};font-weight:600;` : ''}">${esc(fechaCorta(f.llega))}${f.llegaAtrasada ? ' (atrasada)' : ''}</span>` : ''}`
           : '—';
       const inv = `${numero(Math.max(0, f.disponible))}${f.faltante > 0 ? `<br><span style="color:${ROJO};font-size:12px;">faltan ${numero(f.faltante)} por surtir</span>` : ''}`;
+      const fisico =
+        f.fisico == null ? '—' : f.fisico <= 0 ? `<span style="color:${ROJO};font-weight:600;">${numero(f.fisico)}</span>` : numero(f.fisico);
       const pedir = conPedir
         ? `<td style="${TD}text-align:right;">${f.pedir > 0 ? numero(f.pedir) : '—'}</td><td style="${TD}text-align:right;">${f.pedir > 0 ? (f.sinCosto ? 'sin costo' : pesos(f.monto)) : '—'}</td>`
         : '';
       return (
         `<tr><td style="${TD}">${esc(f.nombre)}<br><span style="color:#777;font-size:12px;">${esc(f.sku)}</span></td><td style="${TD}">${proveedorCorreo(f)}</td>` +
-        `<td style="${TD}text-align:right;">${inv}</td><td style="${TD}text-align:right;">${diasCorreo(f)}</td><td style="${TD}">${camino}</td>${pedir}</tr>`
+        `<td style="${TD}text-align:right;">${fisico}</td><td style="${TD}text-align:right;">${inv}</td><td style="${TD}text-align:right;">${diasCorreo(f)}</td><td style="${TD}">${camino}</td>${pedir}</tr>`
       );
     })
     .join('');
@@ -142,9 +145,9 @@ export function correoAlerta(
       : '') +
     secciones +
     `<p style="margin-top:18px;"><a href="${url}">Ver la alerta en el portal</a></p>` +
-    `<p style="font-size:11px;color:#777;">Inventario = disponible para la venta de Zoho (contable menos comprometido) más 3PL. Agotado: inventario ≤ 0 · Por agotarse: menos de 7 días` +
+    `<p style="font-size:11px;color:#777;">Físico = lo recibido menos lo enviado en Zoho; es informativo. Contable disponible = contable de Zoho menos lo comprometido en órdenes de venta, más 3PL si está activo; con este se calculan los días y el nivel. Agotado: contable disponible ≤ 0 · Por agotarse: menos de 7 días` +
     (conPedir
-      ? ' · Pedir ya: inventario + en camino ≤ mínimo · Vigilar: a 7 días de venta del mínimo · Nuevos o sin venta: compra recurrente sin historial de venta, dado de alta en los últimos 30 días o agotado'
+      ? ' · Pedir ya: contable disponible + en camino ≤ mínimo · Vigilar: a 7 días de venta del mínimo · Nuevos o sin venta: compra recurrente sin historial de venta, dado de alta en los últimos 30 días o agotado'
       : '') +
     `. En camino cuenta solo OCs emitidas.</p></div>`;
   return { asunto, html };
