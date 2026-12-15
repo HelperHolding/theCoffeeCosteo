@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ArrowRight, ArrowLeft, Package } from 'lucide-react';
+import { ArrowRight, ArrowLeft } from 'lucide-react';
 import { BASE } from '@/lib/ruta';
 
 export const metadata: Metadata = {
@@ -11,13 +11,16 @@ export const metadata: Metadata = {
  * Selector de marca de helperholding.com/entrar (la puerta lo reescribe a /thecoffee/entrar). Cada opción lleva al
  * inicio de sesión de su app. Los enlaces son rutas de la puerta, por eso van con <a> y no con next/link (que les
  * agregaría el basePath del portal).
+ *
+ * Los logos van sobre un recuadro blanco en ambos temas (bg-[#fff]: el modo noche convierte .bg-white en superficie
+ * oscura y los logos se perdían). Comercializadora no tiene logo: va su nombre en negro.
  */
 const MARCAS: { nombre: string; detalle: string; href: string; logo?: { src: string; alto: string } }[] = [
   {
     nombre: 'The Coffee',
     detalle: 'Sucursales, ventas, costeo y CRM',
     href: '/thecoffee/login',
-    logo: { src: `${BASE}/the-coffee.png`, alto: 'h-10' },
+    logo: { src: `${BASE}/the-coffee.png`, alto: 'h-12' },
   },
   {
     nombre: 'Comercializadora',
@@ -34,7 +37,7 @@ const MARCAS: { nombre: string; detalle: string; href: string; logo?: { src: str
     nombre: 'Louis Crepe',
     detalle: 'Operación de sucursales',
     href: '/louiscrepe/ingresar',
-    logo: { src: `${BASE}/marcas/louis-crepe.png`, alto: 'h-7' },
+    logo: { src: `${BASE}/marcas/louis-crepe.svg`, alto: 'h-[18px]' },
   },
 ];
 
@@ -85,16 +88,18 @@ export default function Entrar() {
                   href={m.href}
                   className="group flex items-center gap-4 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-ink focus-visible:border-ink"
                 >
-                  <span className="grid h-14 w-24 shrink-0 place-items-center rounded-lg bg-white">
+                  <span className="grid h-14 w-28 shrink-0 place-items-center rounded-lg bg-[#fff] px-2">
                     {m.logo ? (
                       <img
                         src={m.logo.src}
                         alt=""
                         aria-hidden="true"
-                        className={`${m.logo.alto} w-auto max-w-[80px] object-contain mix-blend-multiply`}
+                        className={`${m.logo.alto} w-auto max-w-[96px] object-contain`}
                       />
                     ) : (
-                      <Package aria-hidden="true" className="size-6 text-ink" />
+                      <span aria-hidden="true" className="text-[11px] font-bold tracking-tight text-[#111]">
+                        {m.nombre}
+                      </span>
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
