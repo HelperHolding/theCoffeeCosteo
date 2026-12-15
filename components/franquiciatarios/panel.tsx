@@ -75,7 +75,7 @@ function Premio({
   lugar: number;
   className?: string;
 }) {
-  const [w, h] = tipo === 'medalla' ? [178, 288] : tipo === 'insignia' ? [155, 160] : [95, 96];
+  const [w, h] = tipo === 'medalla' ? [184, 288] : tipo === 'insignia' ? [155, 160] : [93, 96];
   return (
     <img
       src={`${PREMIOS}/${tipo}-${lugar}.png`}
@@ -1483,7 +1483,7 @@ function MatrizLugares({ datos }: { datos: DatosComparativa }) {
               key={n}
               src={`${PREMIOS}/ficha-${n}.png`}
               alt=""
-              width={95}
+              width={93}
               height={96}
               className="premio h-4 w-auto"
             />
@@ -1766,7 +1766,7 @@ export function ComparativaSucursales({ datos }: { datos: DatosComparativa }) {
             <img
               src={`${PREMIOS}/trofeo.png`}
               alt=""
-              width={201}
+              width={210}
               height={256}
               className="premio -my-2 h-16 w-auto"
             />
