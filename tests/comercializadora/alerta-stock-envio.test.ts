@@ -5,7 +5,7 @@ import { correrAlertaStock, type DepsAlerta } from '@/lib/comercializadora/alert
 import type { FilaAlerta } from '@/lib/comercializadora/alertaStock';
 
 const fila = (o: Partial<FilaAlerta>): FilaAlerta => ({
-  nivel: 'agotado', sku: 'A', nombre: 'Vaso', estatus: 'Compra Recurrente', proveedor: 'P', categoria: 'DES', disponible: 0, faltante: 0,
+  nivel: 'agotado', sku: 'A', nombre: 'Vaso', estatus: 'Compra Recurrente', proveedor: 'P', categoria: 'DES', disponible: 0, fisico: null, faltante: 0,
   ventaDiaria: 1, dias: 0, enCamino: 0, llega: null, llegaTarde: false, llegaAtrasada: false, minimo: 5, maximo: 10, bajoMinimo: true,
   pedir: 10, monto: 100, sinCosto: false, alta: null, nuevo: false, ...o,
 });

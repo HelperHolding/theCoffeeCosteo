@@ -10,7 +10,7 @@ import type { FilaAlerta } from '@/lib/comercializadora/alertaStock';
 
 const fila = (o: Partial<FilaAlerta>): FilaAlerta => ({
   nivel: 'agotado', sku: 'INS-DES-001', nombre: 'Vaso 12 oz', estatus: 'Compra Recurrente', proveedor: 'Prov A', categoria: 'DES',
-  disponible: -4, faltante: 4, ventaDiaria: 5, dias: 0, enCamino: 10, llega: '2026-12-10', llegaTarde: true, llegaAtrasada: false,
+  disponible: -4, fisico: null, faltante: 4, ventaDiaria: 5, dias: 0, enCamino: 10, llega: '2026-12-10', llegaTarde: true, llegaAtrasada: false,
   minimo: 50, maximo: 200, bajoMinimo: true, pedir: 194, monto: 1940, sinCosto: false, alta: null, nuevo: false, ...o,
 });
 const sinFiltros = { nivel: null, proveedor: null, categoria: null };

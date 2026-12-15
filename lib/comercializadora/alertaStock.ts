@@ -26,6 +26,8 @@ export type FilaAlerta = {
   proveedor: string;
   categoria: Categoria;
   disponible: number;
+  /** Físico de Zoho (recibido menos enviado), solo informativo: no cambia el nivel. null si Zoho no lo manda. */
+  fisico: number | null;
   faltante: number;
   ventaDiaria: number;
   dias: number;
@@ -100,6 +102,7 @@ export function alertaStock(
         proveedor: f.proveedor,
         categoria: categoriaSku(f.sku),
         disponible,
+        fisico: f.fisicoZoho ?? null,
         faltante: disponible < 0 ? -disponible : 0,
         ventaDiaria: 0,
         dias: 0,
@@ -146,6 +149,7 @@ export function alertaStock(
       proveedor: f.proveedor,
       categoria: categoriaSku(f.sku),
       disponible,
+      fisico: f.fisicoZoho ?? null,
       faltante: disponible < 0 ? -disponible : 0,
       ventaDiaria,
       dias,
