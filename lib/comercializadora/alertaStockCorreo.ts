@@ -148,7 +148,7 @@ export function correoAlerta(
       ? `<p style="background:#fbefd9;color:#96600f;padding:8px 10px;border-radius:6px;">${aviso}</p>`
       : '') +
     secciones +
-    `<p style="margin-top:18px;"><a href="${url}">Ver la alerta en el portal</a></p>` +
+    `<p style="margin:24px 0 0;"><a href="${url}" target="_blank" rel="noopener" style="display:inline-block;padding:10px 18px;background:#1b1b1b;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">Abrir alerta de stock</a></p>` +
     `<p style="margin-top:14px;font-size:10px;color:#999;">Físico: recibido menos enviado. Contable: menos lo comprometido; define días y nivel. Sin DODO.</p></div>`;
   return { asunto, html };
 }

@@ -32,7 +32,8 @@ export default async function CorreoAlertaPagina() {
             {c ? (
               <>
                 <p className="mb-2 text-sm">Asunto: <b>{c.asunto}</b></p>
-                <iframe title={`Correo de ${tipo}`} srcDoc={c.html} sandbox="" className="h-[640px] w-full rounded-xl border border-line bg-white" />
+                {/* Los permisos dejan que el botón del correo abra la pantalla en otra pestaña, con la sesión; sin ellos pedía iniciar sesión aquí dentro. */}
+                <iframe title={`Correo de ${tipo}`} srcDoc={c.html} sandbox="allow-popups allow-popups-to-escape-sandbox" className="h-[640px] w-full rounded-xl border border-line bg-white" />
               </>
             ) : (
               <p className="text-sm text-ink-2">Hoy no se mandaría: no hay nada urgente para esta lista.</p>
