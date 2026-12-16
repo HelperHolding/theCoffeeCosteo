@@ -73,7 +73,7 @@ const rpc: RpcProductoCiudad = {
       nombre: 'Latte',
       origen: 'desconocido',
       lineas: '1',
-      importe_cent: '1',
+      importe_cent: '1000',
       sucursales: '2',
     },
   ],
@@ -84,6 +84,7 @@ const rpc: RpcProductoCiudad = {
   lineas: [
     // Lo que se ve (1–2 dic) y la base (29–30 nov).
     { company_id: 513, fecha: '2026-12-01', origen: 'mostrador', lineas: 3, importe_cent: 18000 },
+    { company_id: 513, fecha: '2026-12-01', origen: 'desconocido', lineas: 1, importe_cent: 1000 },
     { company_id: 513, fecha: '2026-12-02', origen: 'rappi', lineas: 2, importe_cent: 20000 },
     { company_id: 514, fecha: '2026-12-02', origen: 'mostrador', lineas: 2, importe_cent: 12000 },
     { company_id: 513, fecha: '2026-11-29', origen: 'mostrador', lineas: 4, importe_cent: 25000 },
@@ -202,25 +203,25 @@ describe('vista del producto', () => {
   it('suma lo que se ve, compara solo las sucursales con todos los días y ordena por venta', () => {
     const v = vistaProducto(d, 'todos');
     expect(v.producto?.nombre).toBe('Latte');
-    expect([v.venta, v.unidades, v.conVenta, v.total]).toEqual([50000, 7, 2, 11]);
-    // 514 no tiene un día de la base: solo 513 compara (38,000 contra 25,000).
-    expect(v.cambio).toEqual({ venta: 0.52, unidades: 0.25, comparables: 1 });
+    expect([v.venta, v.unidades, v.conVenta, v.total, v.sinOrigen]).toEqual([51000, 8, 2, 11, 1000]);
+    // 514 no tiene un día de la base: solo 513 compara (39,000 contra 25,000). La venta sin origen cuenta en «Todo».
+    expect(v.cambio).toEqual({ venta: 0.56, unidades: 0.5, comparables: 1 });
     expect(v.lugar).toEqual({ n: 2, de: 2 });
-    expect(v.participacion).toBeCloseTo(50000 / 250000);
+    expect(v.participacion).toBeCloseTo(51000 / 251000);
     expect(v.porSucursal.slice(0, 2).map((s) => [s.companyId, s.venta, s.delta, s.incompleta])).toEqual([
-      [513, 38000, 0.52, false],
+      [513, 39000, 0.56, false],
       [514, 12000, null, true],
     ]);
     expect(v.porSucursal[2]).toMatchObject({ venta: 0, sinDatos: true });
     expect(v.porDia?.map((x) => [x.fecha, x.por])).toEqual([
-      ['2026-12-01', { mostrador: 18000 }],
+      ['2026-12-01', { mostrador: 18000, desconocido: 1000 }],
       ['2026-12-02', { rappi: 20000, mostrador: 12000 }],
     ]);
   });
 
-  it('el filtro de origen cambia la venta, la participación y el lugar; un origen desconocido no cuenta', () => {
+  it('el filtro de origen cambia la venta, la participación y el lugar; sin origen solo cuenta en «Todo»', () => {
     const v = vistaProducto(d, 'rappi');
-    expect([v.venta, v.unidades, v.conVenta]).toEqual([20000, 2, 1]);
+    expect([v.venta, v.unidades, v.conVenta, v.sinOrigen]).toEqual([20000, 2, 1, 0]);
     expect(v.lugar).toEqual({ n: 1, de: 1 });
     expect(v.participacion).toBe(1);
     expect(v.porOrigen).toEqual([{ origen: 'rappi', venta: 20000, unidades: 2 }]);

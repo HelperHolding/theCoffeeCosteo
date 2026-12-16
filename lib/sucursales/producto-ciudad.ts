@@ -8,7 +8,13 @@ import { sumarDias } from './tiempo';
  * «Venta por producto» del tablero de ciudad (migración 129): un producto en cada sucursal, de los productos que guarda
  * el corte. La ruta arma la respuesta y la vista la resume con el filtro de origen (puro: se prueba sin la base).
  */
+/** Orígenes con color (barras, leyenda y filtro). */
 export const ORIGENES_PRODUCTO: Origen[] = ['mostrador', 'app', 'rappi'];
+/**
+ * Orígenes de los datos: también «desconocido» (pedidos del POS sin el dato de origen), que cuenta en «Todo» como en
+ * «Lo más vendido» y el resto del tablero, pero no tiene barra ni filtro propio.
+ */
+const ORIGENES_DATOS: Origen[] = ['mostrador', 'app', 'rappi', 'desconocido'];
 
 /** Lo que devuelve sucursales_ciudad_producto. */
 export interface RpcProductoCiudad {
@@ -91,7 +97,7 @@ export function ventanasProducto(c: ConsultaTablero, hoy: string): VentanasProdu
   };
 }
 
-const esOrigen = (o: string): o is Origen => (ORIGENES_PRODUCTO as string[]).includes(o);
+const esOrigen = (o: string): o is Origen => (ORIGENES_DATOS as string[]).includes(o);
 
 export function armarProductoCiudad(
   rpc: RpcProductoCiudad,
@@ -148,7 +154,7 @@ export function armarProductoCiudad(
 }
 
 const total = (por: PorOrigenCifra, f: FiltroOrigen = 'todos'): Cifra =>
-  ORIGENES_PRODUCTO.reduce(
+  ORIGENES_DATOS.reduce(
     (a, o) =>
       f === 'todos' || f === o
         ? { lineas: a.lineas + (por[o]?.lineas ?? 0), cent: a.cent + (por[o]?.cent ?? 0) }
@@ -174,6 +180,8 @@ export interface VistaProducto {
   /** Cambio de las sucursales con todos los días guardados en las dos ventanas (null sin base). */
   cambio: { venta: number | null; unidades: number | null; comparables: number } | null;
   porOrigen: { origen: Origen; venta: number; unidades: number }[];
+  /** Venta sin el dato de origen (solo con «Todo»): cuenta en el total, sin barra propia. */
+  sinOrigen: number;
   porSucursal: {
     companyId: number;
     nombre: string;
@@ -277,5 +285,6 @@ export function vistaProducto(d: VentaProductoCiudad, f: FiltroOrigen): VistaPro
     }),
     porSucursal,
     porDia,
+    sinOrigen: suma(actuales.filter((l) => l.origen === 'desconocido')).cent,
   };
 }

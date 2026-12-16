@@ -18,11 +18,11 @@ const LLAMADA = 'select public.sucursales_ciudad_producto($1, $2, $3, $4, $5, $6
 type Prod = [string, string, string, Record<string, [number, number]>];
 const LATTE = (o: Record<string, [number, number]>): Prod => ['codigo:LAT', 'LAT', 'Latte', o];
 const MOKA = (o: Record<string, [number, number]>): Prod => ['codigo:MOK', 'MOK', 'Moka', o];
-const dia = (company: number, fecha: string, productos: Prod[], completa = true) =>
+const dia = (company: number, fecha: string, productos: Prod[], completa = true, corte = 86400) =>
   db.query(
     `insert into sucursales_resumen_dia (company_id, fecha, leido_en, corte_segundo, completa, origenes, horas, tramos, productos)
-     values ($1, $2, now(), 86400, $3, '{}', '{}', null, $4)`,
-    [company, fecha, completa, JSON.stringify(productos)],
+     values ($1, $2, now(), $5, $3, '{}', '{}', null, $4)`,
+    [company, fecha, completa, JSON.stringify(productos), corte],
   );
 
 interface Respuesta {
@@ -54,6 +54,8 @@ beforeAll(async () => {
   await dia(514, '2026-12-02', [MOKA({ mostrador: [1, 9000] })]);
   for (const f of ['2026-11-24', '2026-11-25']) await dia(513, f, [LATTE({ mostrador: [1, 6000] })]);
   await dia(514, '2026-11-24', [LATTE({ mostrador: [4, 24000] })]);
+  // Un día a medias (sin el corte de cierre): no cuenta para comparar.
+  await dia(514, '2026-11-25', [MOKA({ mostrador: [1, 9000] })], true, 43200);
   await dia(545, '2026-12-01', [LATTE({ mostrador: [99, 999900] })]);
 });
 afterAll(async () => db?.close());
@@ -115,6 +117,21 @@ describe('sucursales_ciudad_producto (migración 129)', () => {
       [513, 2, 2],
       [514, 2, 1],
     ]);
+  });
+
+  it('la lista de productos es la misma de «Lo más vendido» del tablero de la ciudad', async () => {
+    for (const [d, h] of [
+      ['2026-12-01', '2026-12-02'],
+      ['2026-11-24', '2026-12-02'],
+    ]) {
+      const r = await uno<Respuesta>(conModulo, LLAMADA, ['guadalajara', d, h, null, null, null, null, null]);
+      const periodo = await uno<{ productos: unknown[] }>(
+        conModulo,
+        'select public.sucursales_ciudad_tablero_periodo($1, $2, $3, $4) r',
+        ['guadalajara', [513, 514, 545], d, h],
+      );
+      expect(r.productos).toEqual(periodo.productos);
+    }
   });
 
   it('sin el módulo no hay sucursales; el periodo y la comparación se validan', async () => {

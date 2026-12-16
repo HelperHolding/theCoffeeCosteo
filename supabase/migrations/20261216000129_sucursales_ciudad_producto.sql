@@ -24,6 +24,7 @@ declare
   v integer[] := public.sucursales_ciudad_companias(p_ciudad);
   v_clave text := p_clave;
   v_comparar boolean := p_comp_desde is not null;
+  v_productos jsonb;
 begin
   if p_desde is null or p_hasta is null or p_desde > p_hasta or p_hasta - p_desde > 119 then
     raise exception 'Periodo inválido (máximo 120 días).';
@@ -39,42 +40,41 @@ begin
     raise exception 'Producto inválido.';
   end if;
 
-  if v_clave is null then
-    select p->>0 into v_clave
-    from public.sucursales_resumen_dia r, jsonb_array_elements(r.productos) p, jsonb_each(p->3) o
-    where r.company_id = any(v) and r.fecha between p_desde and p_hasta
-    group by 1 order by sum((o.value->>1)::bigint) desc, 1 limit 1;
-  end if;
+  -- Lo que se ve, por producto y origen (para buscar y para la participación): el mismo cálculo que «Lo más vendido»
+  -- (sucursales_tablero_periodo_base, migración 99), en una sola pasada. Sin clave, el producto de más importe.
+  with e as materialized (
+    select r.company_id, p
+    from public.sucursales_resumen_dia r, jsonb_array_elements(r.productos) p
+    where r.company_id = any(v) and r.fecha between p_desde and p_hasta),
+  x as (
+    select e.p->>0 clave, min(e.p->>1) codigo, mode() within group (order by e.p->>2) nombre, o.key origen,
+      sum((o.value->>0)::bigint) lineas, sum((o.value->>1)::bigint) importe_cent
+    from e, jsonb_each(e.p->3) o
+    group by 1, 4),
+  -- En cuántas sucursales se vendió, con cualquier origen.
+  n as (select e.p->>0 clave, count(distinct e.company_id) sucursales from e group by 1)
+  select coalesce(jsonb_agg(jsonb_build_object('clave', x.clave, 'codigo', x.codigo, 'nombre', x.nombre,
+        'origen', x.origen, 'lineas', x.lineas, 'importe_cent', x.importe_cent, 'sucursales', n.sucursales)
+        order by x.importe_cent desc, x.clave, x.origen), '[]'),
+    coalesce(v_clave, (select clave from x group by clave order by sum(importe_cent) desc, clave limit 1))
+  into v_productos, v_clave
+  from x join n using (clave);
 
   return jsonb_build_object(
     'clave', v_clave,
-    -- Lo que se ve, por producto y origen (para buscar y para la participación): igual que «Lo más vendido».
-    'productos', coalesce((select jsonb_agg(jsonb_build_object('clave', clave, 'codigo', codigo, 'nombre', nombre,
-        'origen', origen, 'lineas', lineas, 'importe_cent', importe_cent, 'sucursales', sucursales)
-        order by importe_cent desc, clave, origen)
-      from (
-        select x.*, n.sucursales
-        from (
-          select p->>0 clave, min(p->>1) codigo, mode() within group (order by p->>2) nombre, o.key origen,
-            sum((o.value->>0)::bigint) lineas, sum((o.value->>1)::bigint) importe_cent
-          from public.sucursales_resumen_dia r, jsonb_array_elements(r.productos) p, jsonb_each(p->3) o
-          where r.company_id = any(v) and r.fecha between p_desde and p_hasta
-          group by 1, 4) x
-        join (
-          select p->>0 clave, count(distinct r.company_id) sucursales
-          from public.sucursales_resumen_dia r, jsonb_array_elements(r.productos) p
-          where r.company_id = any(v) and r.fecha between p_desde and p_hasta
-          group by 1) n using (clave)) y), '[]'),
-    -- Días guardados por sucursal en cada ventana (sin renglón = sin datos, nunca cero).
+    'productos', v_productos,
+    -- Días guardados por sucursal (sin renglón = sin datos, nunca cero). Para comparar solo cuentan los días ya cerrados
+    -- (corte_segundo = 86400): el de ayer queda a medias hasta el corte de las 5:30.
     'dias', coalesce((select jsonb_agg(jsonb_build_object('company_id', c,
         'dias', (select count(*) from public.sucursales_resumen_dia r
           where r.company_id = c and r.fecha between p_desde and p_hasta),
         'incompletos', (select count(*) from public.sucursales_resumen_dia r
           where r.company_id = c and r.fecha between p_desde and p_hasta and not r.completa),
         'comp', case when v_comparar then (select count(*) from public.sucursales_resumen_dia r
-          where r.company_id = c and r.fecha between p_comp_desde and p_comp_hasta) end,
+          where r.company_id = c and r.fecha between p_comp_desde and p_comp_hasta and r.corte_segundo >= 86400) end,
         'base', case when v_comparar then (select count(*) from public.sucursales_resumen_dia r
-          where r.company_id = c and r.fecha between p_base_desde and p_base_hasta) end) order by c)
+          where r.company_id = c and r.fecha between p_base_desde and p_base_hasta and r.corte_segundo >= 86400) end)
+        order by c)
       from unnest(v) c), '[]'),
     -- El producto elegido por sucursal, día y origen en las tres ventanas.
     'lineas', coalesce((select jsonb_agg(jsonb_build_object('company_id', company_id, 'fecha', fecha,

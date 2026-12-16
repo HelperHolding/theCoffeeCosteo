@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { cn } from 'cn';
 import type { TableroMexico } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
@@ -69,20 +69,42 @@ export function VentaProducto({
   // Al cambiar de producto (mismas fechas) se deja ver el anterior, atenuado, mientras llega: la tarjeta no salta.
   const ultimo = useRef<{ fechas: string; d: VentaProductoCiudad } | null>(null);
   if (leido) ultimo.current = { fechas, d: leido };
-  const d = leido ?? (cargando && ultimo.current?.fechas === fechas ? ultimo.current.d : null);
+  const anterior = ultimo.current?.fechas === fechas ? ultimo.current.d : null;
+  const d = leido ?? (cargando ? anterior : null);
+  // La lista para buscar sigue a la mano aunque falle la lectura del producto elegido: se puede elegir otro.
+  const lista = leido ?? anterior;
+  // Sin elegir, la ruta abre en el más vendido; se fija para que la recarga cada 2 minutos no lo cambie sola.
+  useEffect(() => {
+    if (elegido || !leido?.clave) return;
+    const p = leido.productos.find((x) => x.clave === leido.clave);
+    if (p) alElegir({ clave: p.clave, nombre: p.nombre });
+  }, [elegido, leido, alElegir]);
   const v = useMemo(() => (d ? vistaProducto(d, origen) : null), [d, origen]);
   const opciones: OpcionProducto[] = useMemo(
     () =>
-      (d?.productos ?? []).map((p) => {
-        const cent = ORIGENES_PRODUCTO.reduce(
-          (a, o) => a + (origen === 'todos' || origen === o ? (p.por[o]?.cent ?? 0) : 0),
-          0,
-        );
-        return { clave: p.clave, nombre: p.nombre, codigo: p.codigo, detalle: dinero(cent, MXN, false) };
-      }),
-    [d, origen],
+      (lista?.productos ?? [])
+        .map((p) => ({
+          p,
+          // Con «Todo» también cuenta la venta sin el dato de origen, como en «Lo más vendido».
+          cent: Object.entries(p.por).reduce(
+            (a, [o, x]) => a + (origen === 'todos' || origen === o ? (x?.cent ?? 0) : 0),
+            0,
+          ),
+        }))
+        // Con un origen, solo lo vendido ahí y de más a menos (el orden de la ruta es con todos los orígenes).
+        .filter((x) => origen === 'todos' || x.cent > 0)
+        .sort((a, b) => b.cent - a.cent)
+        .map(({ p, cent }) => ({
+          clave: p.clave,
+          nombre: p.nombre,
+          codigo: p.codigo,
+          detalle: dinero(cent, MXN, false),
+        })),
+    [lista, origen],
   );
-  const nombre = v?.producto?.nombre ?? elegido?.nombre ?? null;
+  // Mientras llega el producto recién elegido, el buscador ya dice cuál es (los números atenuados son del anterior).
+  const claveBuscador = elegido?.clave ?? d?.clave ?? null;
+  const nombreBuscador = elegido?.nombre ?? v?.producto?.nombre ?? null;
   const filtro = origen === 'todos' ? '' : ` en ${etiquetaOrigen[origen]}`;
 
   return (
@@ -90,11 +112,11 @@ export function VentaProducto({
       titulo="Venta por producto"
       descripcion={`Busca un producto para ver cuánto se vendió ${momento.cuando}${filtro} en cada sucursal de ${ciudad.nombre}.`}
       acciones={
-        d && d.productos.length > 0 ? (
+        lista && lista.productos.length > 0 ? (
           <BuscadorProducto
             opciones={opciones}
-            elegido={d.clave}
-            nombreElegido={nombre}
+            elegido={claveBuscador}
+            nombreElegido={nombreBuscador}
             alElegir={(o) => alElegir({ clave: o.clave, nombre: o.nombre })}
           />
         ) : null
@@ -241,6 +263,9 @@ export function VentaProducto({
           <p className="text-xs text-muted-foreground">
             * {NOTA_LINEAS} Cada producto incluye sus personalizaciones.
             {d.modo === 'vivo' ? ' Hoy cuenta hasta el último corte (cada 10 minutos).' : ''}
+            {v.sinOrigen > 0
+              ? ` La venta incluye ${dinero(v.sinOrigen, MXN, false)} de pedidos sin el dato de origen, sin barra propia.`
+              : ''}
           </p>
         </div>
       )}
