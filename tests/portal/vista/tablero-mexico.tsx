@@ -28,6 +28,11 @@ import { diaLunes } from '../../../lib/sucursales/metricas';
 import type { Origen, PedidoNormal } from '../../../lib/sucursales/normalizar';
 import { leerConsulta, leerPeriodo, ventanasRango } from '../../../lib/sucursales/tablero-fechas';
 import {
+  armarProductoCiudad,
+  ventanasProducto,
+  type RpcProductoCiudad,
+} from '../../../lib/sucursales/producto-ciudad';
+import {
   armarCosteoCiudad,
   type CosteoCiudadRpc,
   type OrigenCosteo,
@@ -229,6 +234,41 @@ function rpcPeriodo(desde: string, hasta: string): RpcPeriodo {
   };
 }
 
+/** Lo mismo que sucursales_ciudad_producto (migración 129) sobre los renglones sintéticos. */
+function rpcProducto(
+  companias: number[],
+  desde: string,
+  hasta: string,
+  pedida: string | null,
+  c: { desde: string; hasta: string; baseDesde: string; baseHasta: string } | null,
+): RpcProductoCiudad {
+  const de = (a: string, b: string) => filas.filter((f) => companias.includes(f.company_id) && f.fecha >= a && f.fecha <= b);
+  const periodo = rpcPeriodo(desde, hasta);
+  const productos = periodo.productos;
+  const porImporte = new Map<string, number>();
+  for (const p of productos) porImporte.set(p.clave, (porImporte.get(p.clave) ?? 0) + p.importe_cent);
+  const clave = pedida ?? [...porImporte].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const lineas: RpcProductoCiudad['lineas'] = [];
+  for (const f of [...de(desde, hasta), ...(c ? de(c.baseDesde, c.baseHasta) : [])])
+    for (const [k, , , por] of f.productos)
+      if (k === clave)
+        for (const [o, [l, imp]] of Object.entries(por) as [Origen, [number, number]][])
+          lineas.push({ company_id: f.company_id, fecha: f.fecha, origen: o, lineas: l, importe_cent: imp });
+  const cuenta = (id: number, a: string, b: string) => de(a, b).filter((f) => f.company_id === id).length;
+  return {
+    clave,
+    productos,
+    dias: companias.map((id) => ({
+      company_id: id,
+      dias: cuenta(id, desde, hasta),
+      incompletos: de(desde, hasta).filter((f) => f.company_id === id && !f.completa).length,
+      comp: c ? cuenta(id, c.desde, c.hasta) : null,
+      base: c ? cuenta(id, c.baseDesde, c.baseHasta) : null,
+    })),
+    lineas,
+  };
+}
+
 /** Consumo nacional sintético: 20 insumos de 4 categorías, tres meses, una sucursal incompleta. */
 const MESES_CONSUMO = ['2026-10-01', '2026-09-01', '2026-08-01'];
 const INSUMOS_CONSUMO: [string, string, string, string, number | null, number][] = [
@@ -417,6 +457,22 @@ window.fetch = async (entrada, init) => {
   }
   // Rango de fechas de la ciudad (migración 128): el consumo de octubre repartido por día entre las de la ciudad, con
   // consumo por día desde el 1 de octubre (antes no hay) y una sucursal sin el último día.
+  // Venta por producto del tablero de ciudad (migración 129), con las mismas fechas que la ruta.
+  if (url.pathname === '/api/sucursales/producto-ciudad') {
+    await new Promise((r) => setTimeout(r, 250));
+    const consulta = leerConsulta(url.searchParams, sumarDias(hoy, -1), hoy);
+    if ('error' in consulta) return Response.json({ error: consulta.error }, { status: 400 });
+    const v = ventanasProducto(consulta, hoy);
+    const ciudad = sucursalesConfiguradas.filter((c) => c.ciudad === 'Guadalajara');
+    const rpc = rpcProducto(
+      ciudad.map((c) => c.companyId),
+      v.desde,
+      v.hasta,
+      url.searchParams.get('clave'),
+      v.comparacion,
+    );
+    return Response.json(armarProductoCiudad(rpc, v, ciudad, new Date().toISOString()));
+  }
   if (url.pathname === '/api/sucursales/consumo-nacional/rango') {
     await new Promise((r) => setTimeout(r, 250));
     const desde = url.searchParams.get('desde')!;

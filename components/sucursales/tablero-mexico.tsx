@@ -58,6 +58,7 @@ import { useLectura } from './use-lectura';
 import { useHojasReporte } from '@/components/portal/reporte-excel';
 import { filtrosTablero, hojasTablero } from './tablero-mexico-excel';
 import { CampoFecha } from './campo-fecha';
+import { VentaProducto, type ProductoElegido } from './venta-producto';
 
 const MXN = 'MXN';
 const SEMANAS = [4, 8, 12] as const;
@@ -158,6 +159,8 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
   const [origen, setOrigen] = useState<FiltroOrigen>('todos');
   const [modoMapa, setModoMapa] = useState<'venta' | 'cambio'>('venta');
   const [vista, setVista] = useState<Vista>({ modo: 'vivo' });
+  // El producto de «Venta por producto» (tablero de ciudad): vive aquí para no perderse al cambiar de fechas.
+  const [producto, setProducto] = useState<ProductoElegido | null>(null);
   // La última respuesta traía días en curso: se vuelve a leer aunque en el centro ya sean de ayer (otra zona no cierra).
   const [rangoAbierto, setRangoAbierto] = useState(false);
   const fechas =
@@ -274,6 +277,8 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
           alPeriodoRango={setPeriodoRango}
           modoMapa={modoMapa}
           alModoMapa={setModoMapa}
+          producto={producto}
+          alProducto={setProducto}
         />
       )}
     </div>
@@ -425,6 +430,8 @@ function Cuerpo({
   alPeriodoRango,
   modoMapa,
   alModoMapa,
+  producto,
+  alProducto,
 }: {
   ciudad?: CiudadTablero;
   datos: TableroMexico;
@@ -436,6 +443,8 @@ function Cuerpo({
   alPeriodoRango: (r: PeriodoRango) => void;
   modoMapa: 'venta' | 'cambio';
   alModoMapa: (m: 'venta' | 'cambio') => void;
+  producto: ProductoElegido | null;
+  alProducto: (p: ProductoElegido) => void;
 }) {
   const c = v.comparable;
   const origenes = ORIGENES.filter((o) => pasa(o, origen));
@@ -693,8 +702,22 @@ function Cuerpo({
         </Tarjeta>
       </div>
 
+      {/* 3b. Tablero de ciudad: un producto buscado, en cada sucursal (migración 129). */}
+      {ciudad && (
+        <div data-entra style={{ '--i': 3 } as React.CSSProperties}>
+          <VentaProducto
+            ciudad={ciudad}
+            datos={datos}
+            origen={origen}
+            momento={m}
+            elegido={producto}
+            alElegir={alProducto}
+          />
+        </div>
+      )}
+
       {/* 4. Cada sucursal: las 5 que más venden y cada ciudad con todas las suyas. */}
-      <div data-entra style={{ '--i': 3 } as React.CSSProperties}>
+      <div data-entra style={{ '--i': ciudad ? 4 : 3 } as React.CSSProperties}>
         <Tarjeta
           titulo={v.modo === 'vivo' ? 'Cómo va cada sucursal hoy' : `Cómo le fue a cada sucursal ${m.cuando}`}
           descripcion={
@@ -738,7 +761,7 @@ function Cuerpo({
       {/* 5. El periodo: semanas completas o un rango con fechas propias. */}
       <section
         data-entra
-        style={{ '--i': 4 } as React.CSSProperties}
+        style={{ '--i': ciudad ? 5 : 4 } as React.CSSProperties}
         aria-labelledby="mx-periodo"
         className="space-y-5"
       >
