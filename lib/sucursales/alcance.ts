@@ -20,6 +20,10 @@ export const esCiudadTablero = (x: string): x is ClaveCiudad => Object.hasOwn(CI
 export const sucursalesDeCiudad = (clave: ClaveCiudad): ConfigSucursal[] =>
   sucursalesConfiguradas.filter((s) => s.ciudad === CIUDADES_TABLERO[clave]);
 
+/** ¿La sucursal está en un tablero de ciudad? Solo esas guardan su consumo por día (migración 128). */
+export const esSucursalDeTablero = (cfg: Pick<ConfigSucursal, 'ciudad'>): boolean =>
+  (Object.values(CIUDADES_TABLERO) as string[]).includes(cfg.ciudad);
+
 export type Alcance =
   | { tipo: 'pais'; sucursales: ConfigSucursal[] }
   | { tipo: 'ciudad'; clave: ClaveCiudad; nombre: string; sucursales: ConfigSucursal[] };

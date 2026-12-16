@@ -282,6 +282,13 @@ export interface ConsumoNacional {
   sucursalesAnterior: number;
   /** Cuántas sucursales configuradas tiene el usuario: el denominador de las que ya se calcularon. */
   sucursalesEsperadas: number;
+  /**
+   * Solo con rango de fechas (tablero de ciudad, migración 128): el periodo, desde cuándo hay consumo por día y cuántos
+   * días tiene cada sucursal. El periodo anterior es el de la misma duración justo antes.
+   */
+  rango?: { desde: string; hasta: string; primerDia: string | null; dias: Record<number, number> };
+  /** Solo con rango: el desglose por sucursal ya viene en la respuesta (el mapa y la tabla no hacen otra lectura). */
+  desglose?: DesgloseConsumo['filas'];
 }
 export interface DesgloseConsumo {
   mes: string;

@@ -18,7 +18,12 @@ import {
   SEMANAS_TENDENCIA,
 } from '../../../lib/sucursales/ads';
 import { sucursalesConfiguradas as configuradas, type ConfigSucursal } from '../../../lib/sucursales/config';
-import { armarConsumoNacional, type RpcConsumoNacional } from '../../../lib/sucursales/consumo-nacional';
+import {
+  armarConsumoNacional,
+  armarConsumoRango,
+  type RpcConsumoNacional,
+  type RpcConsumoRango,
+} from '../../../lib/sucursales/consumo-nacional';
 import { diaLunes } from '../../../lib/sucursales/metricas';
 import type { Origen, PedidoNormal } from '../../../lib/sucursales/normalizar';
 import { leerConsulta, leerPeriodo, ventanasRango } from '../../../lib/sucursales/tablero-fechas';
@@ -36,7 +41,7 @@ import {
   type RpcHoy,
   type RpcPeriodo,
 } from '../../../lib/sucursales/resumen';
-import { enZona, sumarDias } from '../../../lib/sucursales/tiempo';
+import { diasEntre, enZona, sumarDias } from '../../../lib/sucursales/tiempo';
 
 /**
  * Tablero de México con DATOS SINTÉTICOS (?tablero-mexico[&semanas=4|8|12][&vacio=1]): resúmenes armados con
@@ -410,6 +415,71 @@ window.fetch = async (entrada, init) => {
       ),
     });
   }
+  // Rango de fechas de la ciudad (migración 128): el consumo de octubre repartido por día entre las de la ciudad, con
+  // consumo por día desde el 1 de octubre (antes no hay) y una sucursal sin el último día.
+  if (url.pathname === '/api/sucursales/consumo-nacional/rango') {
+    await new Promise((r) => setTimeout(r, 250));
+    const desde = url.searchParams.get('desde')!;
+    const hasta = url.searchParams.get('hasta')!;
+    const ciudad = sucursalesConfiguradas.filter((c) => c.ciudad === 'Guadalajara');
+    const PRIMER = '2026-10-01';
+    const diasCon = (d: string, h: string) => (h < PRIMER ? 0 : diasEntre(d < PRIMER ? PRIMER : d, h) + 1);
+    const n = diasEntre(desde, hasta) + 1;
+    const dias = diasCon(desde, hasta);
+    const peso = (c: ConfigSucursal) => PESOS_CONSUMO.get(c.companyId)! / sumaPesos;
+    const base = rpcConsumo(MESES_CONSUMO[0]);
+    const desglose = base.insumos.flatMap((i) =>
+      ciudad.map((c) => ({
+        company_id: c.companyId,
+        insumo_id: i.insumo_id,
+        origen: i.origen,
+        cantidad: Math.round(
+          ((Number(i.cantidad) * dias) / 31) *
+            peso(c) *
+            (c.companyId === 518 ? (dias - 1) / Math.max(dias, 1) : 1),
+        ),
+      })),
+    );
+    const suma = (xs: typeof desglose) =>
+      [
+        ...xs.reduce(
+          (m, x) =>
+            m.set(`${x.insumo_id}|${x.origen}`, (m.get(`${x.insumo_id}|${x.origen}`) ?? 0) + x.cantidad),
+          new Map<string, number>(),
+        ),
+      ].map(([k, cantidad]) => ({ insumo_id: k.split('|')[0], origen: k.split('|')[1] as Origen, cantidad }));
+    const totales = suma(desglose);
+    const conAnterior = diasCon(sumarDias(desde, -n), sumarDias(desde, -1)) === n && dias === n;
+    const comunes = desglose.filter((x) => x.company_id !== 518);
+    const rpc: RpcConsumoRango = {
+      meses: [],
+      primer_dia: PRIMER,
+      sucursales: dias
+        ? ciudad.map((c, i) => ({
+            ...base.sucursales.find((s) => s.company_id === c.companyId)!,
+            calculado_en: new Date().toISOString(),
+            completa: c.companyId !== 518 && dias === n,
+            dias: c.companyId === 518 ? dias - 1 : dias,
+            sin_receta: {
+              mostrador: [{ nombre: 'Sandwich del día', unidades: (3 + i) * dias, sinCodigo: false }],
+            },
+          }))
+        : [],
+      insumos: totales.map((t) => {
+        const [insumo, unidad, categoria, , presentacion] = INSUMOS_CONSUMO.find(
+          (x) => x[3] === t.insumo_id,
+        )!;
+        return { ...t, insumo, unidad, categoria, presentacion };
+      }),
+      desglose,
+      anterior: conAnterior
+        ? suma(comunes).map((x) => ({ ...x, cantidad: Math.round(x.cantidad * 0.94) }))
+        : [],
+      actual_comun: conAnterior ? suma(comunes) : [],
+      sucursales_anterior: conAnterior ? ciudad.length - 1 : 0,
+    };
+    return Response.json(armarConsumoRango(rpc, desde, hasta, ciudad, new Date().toISOString()));
+  }
   if (url.pathname === '/api/sucursales/consumo-nacional') {
     await new Promise((r) => setTimeout(r, 250));
     const generadoEn = new Date().toISOString();
@@ -587,7 +657,7 @@ export function VistaTableroGuadalajara() {
         <Encabezado
           area="Sucursales"
           titulo="Tablero Guadalajara"
-          descripcion={`La venta (se actualiza cada 10 minutos), el costeo y el consumo por mes y el nivel de servicio en Rappi de las ${sucursalesConfiguradas.length} sucursales de Guadalajara.`}
+          descripcion={`La venta (se actualiza cada 10 minutos), el costeo y el consumo por mes o por fechas y el nivel de servicio en Rappi de las ${sucursalesConfiguradas.length} sucursales de Guadalajara.`}
         />
         <VistasMexico
           vistaInicial={

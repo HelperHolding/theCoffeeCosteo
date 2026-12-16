@@ -28,7 +28,7 @@ export default async function TableroGuadalajara({
       <Encabezado
         area="Sucursales"
         titulo="Tablero Guadalajara"
-        descripcion={`La venta (se actualiza cada 10 minutos), ${puedeCostear ? 'el costeo y ' : ''}el consumo por mes y el nivel de servicio en Rappi de las ${lista.length} sucursales de Guadalajara.`}
+        descripcion={`La venta (se actualiza cada 10 minutos), ${puedeCostear ? 'el costeo y ' : ''}el consumo por mes o por fechas y el nivel de servicio en Rappi de las ${lista.length} sucursales de Guadalajara.`}
       />
       <VistasMexico
         vistaInicial={vista}

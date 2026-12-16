@@ -57,6 +57,7 @@ import { NOTA_LINEAS } from './en-vivo';
 import { useLectura } from './use-lectura';
 import { useHojasReporte } from '@/components/portal/reporte-excel';
 import { filtrosTablero, hojasTablero } from './tablero-mexico-excel';
+import { CampoFecha } from './campo-fecha';
 
 const MXN = 'MXN';
 const SEMANAS = [4, 8, 12] as const;
@@ -362,35 +363,6 @@ function SelectorFechas({ vista, alCambiar }: { vista: Vista; alCambiar: (v: Vis
         </span>
       )}
     </div>
-  );
-}
-
-function CampoFecha({
-  etiqueta,
-  valor,
-  min,
-  max,
-  alCambiar,
-}: {
-  etiqueta: string;
-  valor: string;
-  min: string;
-  max: string;
-  alCambiar: (fecha: string) => void;
-}) {
-  return (
-    <label className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-line-strong bg-surface pl-3 pr-2 text-sm shadow-card focus-within:ring-2 focus-within:ring-ink">
-      <span className="text-xs font-medium text-ink-2">{etiqueta}</span>
-      <input
-        type="date"
-        value={valor}
-        min={min}
-        max={max}
-        onChange={(e) => alCambiar(e.target.value)}
-        // Sin la caja de los campos del portal (borde, relleno, margen y ancho completo): la caja es la etiqueta.
-        className="m-0 h-auto w-auto rounded-none border-0 bg-transparent p-0 font-semibold tabular text-ink shadow-none outline-none hover:border-0 focus:shadow-none"
-      />
-    </label>
   );
 }
 

@@ -2,7 +2,7 @@ import type { FilaInsumo } from './consumo-nacional';
 import type { ConsumoNacional, DesgloseConsumo } from './contratos';
 import type { FiltroOrigen } from './metricas';
 
-/** Hojas del Excel de consumo nacional (docs/sucursales/17): el mes y el origen que se ven en pantalla. */
+/** Hojas del Excel de consumo nacional (docs/sucursales/17): el mes (o el rango) y el origen que se ven en pantalla. */
 export function hojasConsumo(a: {
   datos: ConsumoNacional;
   origen: FiltroOrigen;
@@ -18,7 +18,7 @@ export function hojasConsumo(a: {
       suma.set(k, (suma.get(k) ?? 0) + x.cantidad);
     }
   return {
-    nombreArchivo: `consumo-nacional-${a.datos.mes!.slice(0, 7)}-${a.origen}.xlsx`,
+    nombreArchivo: `consumo-nacional-${a.datos.rango ? `${a.datos.rango.desde}_${a.datos.rango.hasta}` : a.datos.mes!.slice(0, 7)}-${a.origen}.xlsx`,
     resumen: a.filas.map((f) => ({
       Categoría: f.categoria,
       Ingrediente: f.insumo,
@@ -27,7 +27,8 @@ export function hojasConsumo(a: {
       Presentación: f.presentacion ?? '',
       Presentaciones: f.presentaciones ?? '',
       // Porcentaje con un decimal (25 = +25 %), no la fracción.
-      'Vs mes anterior (%)': f.cambio === null ? '' : Math.round(f.cambio * 1000) / 10,
+      [a.datos.rango ? 'Vs periodo anterior (%)' : 'Vs mes anterior (%)']:
+        f.cambio === null ? '' : Math.round(f.cambio * 1000) / 10,
     })),
     porSucursal: [...suma]
       .filter(([, c]) => c > 0)
