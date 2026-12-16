@@ -113,6 +113,29 @@ export function guardarServicio(db: SupabaseClient): DependenciasMes['guardar'] 
   };
 }
 
+/**
+ * Guardado del consumo de UN día (migración 128): la fila es la de consumoMesSucursal con la fecha del día en `mes`.
+ * Solo las sucursales con tablero de ciudad; la base rechaza las demás. Con `senal`, se aborta al tiempo límite.
+ */
+export function guardarConsumoDiaServicio(db: SupabaseClient) {
+  return async (f: FilaConsumoMes, senal?: AbortSignal): Promise<number> => {
+    const q = db.rpc('sucursales_guardar_consumo_dia', {
+      p_fecha: f.mes,
+      p_company: f.companyId,
+      p_meta: {
+        completa: f.completa,
+        recetas_leidas_en: f.recetasLeidasEn,
+        cobertura: f.cobertura,
+        sin_receta: f.sinReceta,
+      },
+      p_insumos: f.insumos,
+    });
+    const r = await (senal ? q.abortSignal(senal) : q);
+    if (r.error) throw new Error(r.error.message);
+    return Number(r.data);
+  };
+}
+
 /** Costos actuales de Costeo por la función interna (solo service_role, migración 99), para el costeo del mes. */
 export async function costeoServicio(db: SupabaseClient): Promise<DatosCosteo | null> {
   const r = await db.rpc('sucursales_datos_costeo_datos');

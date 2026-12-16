@@ -82,6 +82,40 @@ export function armarConsumoNacional(
   };
 }
 
+/** Días que acepta sucursales_ciudad_consumo_rango (migración 128). */
+export const CONSUMO_RANGO_MAX_DIAS = 93;
+
+/** Rango de fechas de una ciudad (migración 128, sucursales_ciudad_consumo_rango): misma forma que el mes y algo más. */
+export interface RpcConsumoRango extends RpcConsumoNacional {
+  primer_dia: string | null;
+  sucursales: (RpcConsumoNacional['sucursales'][number] & { dias: number })[];
+  desglose: { company_id: number; insumo_id: string; origen: Origen; cantidad: number | string }[];
+}
+
+export function armarConsumoRango(
+  rpc: RpcConsumoRango,
+  desde: string,
+  hasta: string,
+  sucursales: ConfigSucursal[],
+  generadoEn: string,
+): ConsumoNacional {
+  return {
+    ...armarConsumoNacional(rpc, null, sucursales, generadoEn),
+    rango: {
+      desde,
+      hasta,
+      primerDia: rpc.primer_dia,
+      dias: Object.fromEntries(rpc.sucursales.map((s) => [s.company_id, Number(s.dias)])),
+    },
+    desglose: rpc.desglose.map((x) => ({
+      companyId: x.company_id,
+      insumoId: x.insumo_id,
+      origen: x.origen,
+      cantidad: Number(x.cantidad),
+    })),
+  };
+}
+
 export const sumarOrigen = (x: Partial<Record<Origen, number>>, f: FiltroOrigen) =>
   f === 'todos' ? Object.values(x).reduce((a: number, v) => a + (v ?? 0), 0) : (x[f] ?? 0);
 
