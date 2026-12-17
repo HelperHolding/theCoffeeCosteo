@@ -89,7 +89,7 @@ describe('sucursales_ciudad_producto (migración 129)', () => {
       comp: null,
       base: null,
     });
-    expect(r.dias).toHaveLength(11);
+    expect(r.dias).toHaveLength(12);
   });
 
   it('con clave y comparación trae el producto en las dos ventanas y los días guardados de cada una', async () => {

@@ -101,10 +101,10 @@ describe('sucursales de la ciudad', () => {
       `select company_id from sucursales_ciudades where ciudad = 'guadalajara' order by 1`,
     );
     expect(r.rows.map((x) => x.company_id)).toEqual([...GDL].sort((a, b) => a - b));
-    expect(GDL).toHaveLength(11);
+    expect(GDL).toHaveLength(12);
   });
 
-  it('con el módulo: las 11 de GDL aunque no tenga ninguna asignada; sin el módulo o por OAuth, ninguna', async () => {
+  it('con el módulo: las 12 de GDL aunque no tenga ninguna asignada; sin el módulo o por OAuth, ninguna', async () => {
     expect(await uno<number[]>(soloModulo, `select sucursales_ciudad_companias('guadalajara') r`)).toEqual(
       [...GDL].sort((a, b) => a - b),
     );

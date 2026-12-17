@@ -3,14 +3,14 @@ import { alcanceDe, rpcDelAlcance, sucursalesDeCiudad } from '../../lib/sucursal
 
 /** Alcance del tablero (docs/sucursales/19): México = las del usuario; ciudad = todas las de la ciudad. */
 describe('alcance del tablero', () => {
-  it('sin ciudad: las asignadas y configuradas; con Guadalajara: sus 11, aunque no tenga ninguna', () => {
+  it('sin ciudad: las asignadas y configuradas; con Guadalajara: sus 12, aunque no tenga ninguna', () => {
     const pais = alcanceDe(new URLSearchParams(''), [513, 545, 99999]);
     expect(pais).toMatchObject({ tipo: 'pais' });
     expect('sucursales' in pais && pais.sucursales.map((s) => s.companyId)).toEqual([513, 545]);
     const gdl = alcanceDe(new URLSearchParams('ciudad=guadalajara'), [545]);
     expect(gdl).toMatchObject({ tipo: 'ciudad', clave: 'guadalajara', nombre: 'Guadalajara' });
     expect('sucursales' in gdl && gdl.sucursales).toEqual(sucursalesDeCiudad('guadalajara'));
-    expect(sucursalesDeCiudad('guadalajara')).toHaveLength(11);
+    expect(sucursalesDeCiudad('guadalajara')).toHaveLength(12);
   });
 
   it('una ciudad sin tablero da 404 (ni siquiera «constructor»)', () => {
