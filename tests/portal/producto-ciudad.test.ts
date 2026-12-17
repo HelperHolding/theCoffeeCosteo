@@ -131,7 +131,7 @@ describe('ruta de venta por producto', () => {
       },
     ]);
     const d = await r.json();
-    expect(d.sucursales).toHaveLength(11);
+    expect(d.sucursales).toHaveLength(12);
     expect(d.productos.map((p: { clave: string }) => p.clave)).toEqual(['codigo:MOK', 'codigo:LAT']);
     sesion.rpc = null;
     expect((await pedir('ciudad=guadalajara')).status).toBe(503);
@@ -203,7 +203,7 @@ describe('vista del producto', () => {
   it('suma lo que se ve, compara solo las sucursales con todos los días y ordena por venta', () => {
     const v = vistaProducto(d, 'todos');
     expect(v.producto?.nombre).toBe('Latte');
-    expect([v.venta, v.unidades, v.conVenta, v.total, v.sinOrigen]).toEqual([51000, 8, 2, 11, 1000]);
+    expect([v.venta, v.unidades, v.conVenta, v.total, v.sinOrigen]).toEqual([51000, 8, 2, 12, 1000]);
     // 514 no tiene un día de la base: solo 513 compara (39,000 contra 25,000). La venta sin origen cuenta en «Todo».
     expect(v.cambio).toEqual({ venta: 0.56, unidades: 0.5, comparables: 1 });
     expect(v.lugar).toEqual({ n: 2, de: 2 });

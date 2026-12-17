@@ -191,4 +191,9 @@ describe('pestaña Rappi', () => {
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
     expect(sucursalInfo(configDe(778)!)).toMatchObject({ rappiPortal: false });
   });
+
+  it('Plaza Sania GDL: en Guadalajara solo con el POS (sin tiendas en el portal todavía)', () => {
+    expect(configDe(808)).toMatchObject({ ciudad: 'Guadalajara', rappi: false });
+    expect(sucursalInfo(configDe(808)!)).toMatchObject({ rappiPortal: false });
+  });
 });

@@ -72,6 +72,9 @@ const COORDENADAS: Record<number, Coordenadas> = {
   567: { lat: 20.67362, lon: -103.40487, precision: 'plaza' },
   // Blvd. Marcelino García Barragán 2077, Forum Tlaquepaque (municipio de Guadalajara, Prados del Nilo).
   631: { lat: 20.64799, lon: -103.3207, precision: 'plaza' },
+  // Plaza Sania, Av. Vallarta (Vallarta Poniente): centro del área «Plaza Sania» de OSM (way 493035825); el local
+  // dentro de la plaza no está en OSM.
+  808: { lat: 20.67527, lon: -103.39298, precision: 'plaza' },
 };
 
 /** Rappi no llega por la API del POS: se lee del portal de Rappi (docs/rappi-portal) y se suma a las ventas. */
@@ -331,6 +334,12 @@ const configuradas: ConfigSucursal[] = [
   delPos('San Juan de los Lagos')(778, 685, 'San Juan de los Lagos', 'San Juan de los Lagos'),
   conPortal(delPos('Puebla')(797, 708, 'Vía San Ángel Puebla', 'Atlixcáyotl')),
   conPortal(cdmx(800, 711, 'Parque las Antenas', 'Iztapalapa · La Esperanza')),
+  // Plaza Sania GDL (2026-12-17): abre ese día; franquicia que NO es de las propias de Guadalajara (franquiciatario
+  // Jorge Montelongo), así que el franquiciatario del grupo GDL no la recibe. lookerStoreId 722 = «The Coffee Plaza
+  // Sania GDL» en la API y apertura 722 «Plaza Sania GDL» del sitio viejo (el nombre igual enlaza sus pedidos de la
+  // Comercializadora; Zoho la llama igual). Sin tienda en el CRM todavía. Entra al Tablero Guadalajara (ciudad y
+  // sucursales_ciudades, migración 131) solo con el POS: sin tiendas en el portal de Rappi.
+  delPos('Guadalajara')(808, 722, 'Plaza Sania GDL', 'Vallarta Poniente · Av. Vallarta'),
 ];
 
 export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) =>

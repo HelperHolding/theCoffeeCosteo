@@ -328,3 +328,32 @@ productos (0 ¢).
 - **Accesos:** los mismos que en Costera Acapulco, para quien ve todas (`having count(*) >= 84`), con 778, 797 y 800.
 - **BI y metas:** el corte de la noche las da de alta en `bi_tiendas` y, desde el día siguiente, el cron de metas
   carga y reparte su meta de diciembre.
+
+## Plaza Sania GDL (2026-12-17)
+
+Abre el 17 de diciembre. Es la primera de Guadalajara que **no es de las propias**: es una franquicia de Jorge
+Montelongo.
+
+- **Identidad.** En la API es «The Coffee Plaza Sania GDL» (company 808, lookerStoreId 722). En el sitio viejo es la
+  apertura 722 «Plaza Sania GDL» y en Zoho se llama igual. Todavía no tiene tienda en el CRM.
+- **Su día de apertura:** 23 pedidos y $2,769 brutos hasta las 11:04, según el inventario de la API.
+- **En la plataforma.** Se dio de alta con `delPos('Guadalajara')`, solo con el POS, y queda en el Tablero Guadalajara por su
+  ciudad y por el renglón de `sucursales_ciudades` (migración 131). Su punto en el mapa es el centro de la plaza en OSM.
+  - En `bi_tiendas` entra como «Franquicia» por el corte, y así se queda: no va al filtro «Sucursales Propias».
+  - Mientras no tenga costos propios, su costeo usa la base de precios de la ciudad (Essentia, migración 112).
+- **Accesos.** No se le da al franquiciatario del grupo GDL. Sus cuentas propias de Franquiciatarios (franquiciatario,
+  gerente y baristas) se crean aparte. Las cuentas que ven todas reciben 808 con la consulta de siempre, ahora con
+  `having count(*) >= 87`.
+- **Cuentas de Franquiciatarios:** se crean con `scripts/franquiciatarios/invitar-cuentas.ts <personas.json> --company 808`.
+  - La lista de personas es un JSON local, fuera del repositorio.
+  - Sin `--aplicar` solo muestra el plan.
+  - Cada persona recibe la invitación y elige su contraseña.
+  - Con `--aplicar` se detiene si 808 todavía no está en main.
+  - Rechaza las cuentas que ven o vieron otras sucursales, las cuentas internas y las que tienen otros módulos o el
+    módulo en otro nivel.
+- **Rappi:** sin tiendas en el portal por ahora (n8n thecoffee, en solo lectura, 17-dic).
+- **Otras aperturas en la API sin alta** (inventario del 10 al 17 de diciembre): solo Kauma Cumbres MTY (805) tiene un
+  pedido (de prueba, el 15-dic). Las demás no tienen ni un pedido y se dan de alta cuando vendan:
+  - Guadalajara: Niños Héroes (826), Country (838), Clouthier (841) y Urban Center (848);
+  - resto de Jalisco: Plaza Vertika Cd. Guzmán (803) y Malecón Ocotlán (824);
+  - las de la lista anterior (802, 814, 823, 843, 847) y otras 29, más dos internas (Station TTG 539 y DEV 592).

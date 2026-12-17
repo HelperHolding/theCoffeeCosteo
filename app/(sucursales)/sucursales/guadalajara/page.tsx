@@ -8,7 +8,7 @@ import { VistasMexico, type Vista } from '@/components/sucursales/vistas-mexico'
 const VISTAS: Vista[] = ['costeo', 'consumo', 'servicio'];
 
 /**
- * Tablero Guadalajara (docs/sucursales/19): las 11 sucursales de la ciudad, completas, para todo usuario con el módulo
+ * Tablero Guadalajara (docs/sucursales/19): las 12 sucursales de la ciudad, completas, para todo usuario con el módulo
  * Sucursales (decisión de Carlos, 2026-11-27), con las secciones de una sucursal y el mapa de la ciudad. Costeo solo
  * con permiso (rol de Costeo o módulo sucursales_costeo); la base lo vuelve a exigir.
  */

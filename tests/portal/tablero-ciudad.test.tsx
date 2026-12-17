@@ -22,7 +22,7 @@ import { conCiudad } from '../../components/sucursales/ciudad-tablero';
 import { LIMITES_GDL } from '../../components/sucursales/mapa-guadalajara-limites';
 import { sucursalesDeCiudad } from '../../lib/sucursales/alcance';
 
-/** Tablero de ciudad (docs/sucursales/19): enlaces solo a lo asignado, la ciudad en la URL y el mapa con las 11. */
+/** Tablero de ciudad (docs/sucursales/19): enlaces solo a lo asignado, la ciudad en la URL y el mapa con las 12 (las 11 propias y Plaza Sania). */
 describe('tablero de ciudad', () => {
   it('enlaza solo las sucursales asignadas; sin proveedor (Tablero México) enlaza todas', () => {
     render(
@@ -59,9 +59,9 @@ describe('tablero de ciudad', () => {
     );
   });
 
-  it('las 11 sucursales tienen coordenadas dentro del área metropolitana de los límites del mapa', () => {
+  it('las 12 sucursales tienen coordenadas dentro del área metropolitana de los límites del mapa', () => {
     const gdl = sucursalesDeCiudad('guadalajara');
-    expect(gdl).toHaveLength(11);
+    expect(gdl).toHaveLength(12);
     const pts = LIMITES_GDL.features.flatMap((f) => f.geometry.coordinates.flat());
     const [lon0, lon1] = [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0]))];
     const [lat0, lat1] = [Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
