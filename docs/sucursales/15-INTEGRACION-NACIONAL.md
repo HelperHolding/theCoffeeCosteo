@@ -344,7 +344,14 @@ Montelongo.
 - **Accesos.** No se le da al franquiciatario del grupo GDL. Sus cuentas propias de Franquiciatarios (franquiciatario,
   gerente y baristas) se crean aparte. Las cuentas que ven todas reciben 808 con la consulta de siempre, ahora con
   `having count(*) >= 87`.
-- **Rappi:** sin tiendas en el portal por ahora.
+- **Cuentas de Franquiciatarios:** se crean con `scripts/franquiciatarios/invitar-cuentas.ts <personas.json> --company 808`.
+  - La lista de personas es un JSON local, fuera del repositorio.
+  - Sin `--aplicar` solo muestra el plan.
+  - Cada persona recibe la invitación y elige su contraseña.
+  - Con `--aplicar` se detiene si 808 todavía no está en main.
+  - Rechaza las cuentas que ven o vieron otras sucursales, las cuentas internas y las que tienen otros módulos o el
+    módulo en otro nivel.
+- **Rappi:** sin tiendas en el portal por ahora (n8n thecoffee, en solo lectura, 17-dic).
 - **Otras aperturas en la API sin alta** (inventario del 10 al 17 de diciembre): solo Kauma Cumbres MTY (805) tiene un
   pedido (de prueba, el 15-dic). Las demás no tienen ni un pedido y se dan de alta cuando vendan:
   - Guadalajara: Niños Héroes (826), Country (838), Clouthier (841) y Urban Center (848);
