@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  TIENDAS_FUERA,
   UMBRAL_FALTANTES_PCT,
   faltantesDe,
   sinDatos,
   textoFaltantes,
+  tiendasDeLaCuenta,
+  tiendasNuevas,
 } from '../../servicios/rappi-portal/aviso.mjs';
 
 // Qué va al correo del lector (docs/rappi-portal/02). El cierre del 2026-12-09 listaba 156 tienda-días que Rappi cuenta y
@@ -54,5 +57,39 @@ describe('Correo del lector de Rappi', () => {
       sinDatos('/partners-indicators/indicators/store/availability-monitoring/1930370915?country=MX', 500),
     ).toBe(false);
     expect(sinDatos('/api/rest-aliados-state-ms/store-status-detail/retrieve?country=MX', 204)).toBe(false);
+  });
+
+  // Aperturas del 2026-12-17 (Plaza Sania y otras 7): avisar cuando Rappi ligue su tienda a nuestra cuenta de Partners.
+  it('tiendas nuevas: las de la cuenta que el lector no lee, sin las copias ni las que no tienen sucursal', () => {
+    const familia = [
+      {
+        brand_id: 'MX575472',
+        brand_name: 'The Coffee',
+        stores: [
+          { id: 'MX1930213018', name: 'The Coffee Namóra', children: [] },
+          { id: 'MX1930455612', name: 'The Coffee Ventura (copy)' },
+          {
+            id: 'MX1939999999',
+            name: ' The Coffee Plaza Sania ',
+            children: [{ id: 'MX1939999998', name: 'Hija' }],
+          },
+        ],
+      },
+      {
+        brand_id: 'MX622404',
+        brand_name: 'The Coffee - Turbo',
+        stores: [{ id: 'MX1939999999', name: 'repetida' }],
+      },
+    ];
+    const cuenta = tiendasDeLaCuenta(familia);
+    expect(cuenta).toHaveLength(4);
+    expect(tiendasNuevas(cuenta, ['MX1930213018'])).toEqual([
+      { id: 'MX1939999999', nombre: 'The Coffee Plaza Sania', marca: 'The Coffee' },
+      { id: 'MX1939999998', nombre: 'Hija', marca: 'The Coffee' },
+    ]);
+    expect(tiendasNuevas(cuenta, ['MX1930213018', 'MX1939999999', 'MX1939999998'])).toEqual([]);
+    expect(Object.keys(TIENDAS_FUERA)).toHaveLength(5);
+    expect(tiendasDeLaCuenta(null)).toEqual([]);
+    expect(tiendasNuevas(undefined, [])).toEqual([]);
   });
 });
