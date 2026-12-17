@@ -1,4 +1,4 @@
-// P&L mensual de la sucursal (F5) y metas de venta: cálculo puro. Lo ven gerente, franquiciatario y admin.
+// P&L mensual de la sucursal (F5) y metas de venta: cálculo puro. Lo ven franquiciatario y admin (la gerencia no, 2026-12-17).
 // Fuentes: ventas del POS + Rappi (mismas funciones que Sucursales), compras a la Comercializadora (pedidos del sitio
 // viejo), caja chica, gastos fijos (Zoho «Gastos Sucursales» o captura de la gerencia) y metas de BI (Zoho).
 import { sumarDias } from './dia';

@@ -1,6 +1,6 @@
 import 'server-only';
 import { notFound } from 'next/navigation';
-import { esGestorFranq, sesionFranquiciatarios } from '../supabase/sesion';
+import { esGestorFranq, sesionFranquiciatarios, vePylFranq } from '../supabase/sesion';
 import { clienteServicio } from '../sucursales/corte-servidor';
 import { sucursalesDelFranquiciatario } from './panel/acceso';
 import { resolverFranq } from './servidor';
@@ -20,6 +20,13 @@ export async function contextoSucursal(params: Promise<{ companyId: string }>) {
 export async function contextoGestor(params: Promise<{ companyId: string }>) {
   const c = await contextoSucursal(params);
   if (!c.gestor) notFound();
+  return c;
+}
+
+/** P&L y metas: solo franquiciatario o admin; a la gerencia y a la cuenta de baristas les responden 404. */
+export async function contextoPyl(params: Promise<{ companyId: string }>) {
+  const c = await contextoSucursal(params);
+  if (!vePylFranq(c.rol)) notFound();
   return c;
 }
 

@@ -326,6 +326,16 @@ describe('menú «Mis sucursales»', () => {
     expect(titulos(gruposFranquicia(base))).toEqual(['Essentia', 'Gerencia', 'Sucursales']);
     expect(titulos(gruposFranquicia({ ...base, gestor: false, varias: false }))).toEqual(['Essentia']);
   });
+
+  it('P&L y metas: solo con pyl (franquiciatario o admin); la gerencia conserva el resto de su grupo', () => {
+    const gerencia = (f: Parameters<typeof gruposFranquicia>[0]) =>
+      gruposFranquicia(f)
+        .find((g) => g.titulo === 'Gerencia')!
+        .enlaces.map((e) => e.href);
+    expect(gerencia(base)).not.toContain('/franquiciatarios/514/pyl');
+    expect(gerencia(base)).toContain('/franquiciatarios/514/compras');
+    expect(gerencia({ ...base, pyl: true })).toContain('/franquiciatarios/514/pyl');
+  });
 });
 
 describe('correcciones de la revisión', () => {

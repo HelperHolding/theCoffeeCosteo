@@ -1,5 +1,5 @@
 import { BASE } from '@/lib/ruta';
-import { contextoGestor } from '@/lib/franquiciatarios/pagina';
+import { contextoPyl } from '@/lib/franquiciatarios/pagina';
 import { leerPyl } from '@/lib/franquiciatarios/pyl-servidor';
 import { hoyLocal } from '@/lib/sucursales/datos';
 import { Encabezado } from '@/components/portal/piezas';
@@ -7,7 +7,7 @@ import { PylFranq } from '@/components/franquiciatarios/pyl';
 
 export const dynamic = 'force-dynamic';
 
-/** P&L mensual y metas de venta: gerente, franquiciatario y admin (la cuenta de baristas recibe 404). */
+/** P&L mensual y metas de venta: franquiciatario y admin (la gerencia y la cuenta de baristas reciben 404). */
 export default async function PaginaPyl({
   params,
   searchParams,
@@ -15,7 +15,7 @@ export default async function PaginaPyl({
   params: Promise<{ companyId: string }>;
   searchParams: Promise<{ mes?: string }>;
 }) {
-  const c = await contextoGestor(params);
+  const c = await contextoPyl(params);
   const q = await searchParams;
   const actual = hoyLocal(c.cfg).fecha.slice(0, 7);
   const mes =

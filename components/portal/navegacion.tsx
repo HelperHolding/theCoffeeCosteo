@@ -73,12 +73,12 @@ type Enlace = {
 type Grupo = { titulo: string; enlaces: Enlace[] };
 export type Seccion = 'inicio' | IdModulo | 'soporte';
 /**
- * Sucursal abierta en Franquiciatarios. gestor = gerente, franquiciatario o admin del módulo; panel = franquiciatario
- * (o admin) con varias sucursales: lleva el grupo «Mis sucursales» (panel, rendimiento y comparativa). Sin sucursal
- * abierta ({ panel: true }) solo va ese grupo.
+ * Sucursal abierta en Franquiciatarios. gestor = gerente, franquiciatario o admin del módulo; pyl = franquiciatario o
+ * admin (el P&L no lo ve la gerencia); panel = franquiciatario (o admin) con varias sucursales: lleva el grupo «Mis
+ * sucursales» (panel, rendimiento y comparativa). Sin sucursal abierta ({ panel: true }) solo va ese grupo.
  */
 export type Franquicia =
-  | { companyId: number; nombre: string; gestor: boolean; varias: boolean; panel?: boolean }
+  | { companyId: number; nombre: string; gestor: boolean; varias: boolean; pyl?: boolean; panel?: boolean }
   | { panel: true };
 
 const grupoPanel: Grupo = {
@@ -124,7 +124,7 @@ export function gruposFranquicia(f: Franquicia): Grupo[] {
         { href: `${b}/proveedores`, nombre: 'Proveedores', icono: Store },
         { href: `${b}/inventario`, nombre: 'Inventario', icono: Boxes },
         { href: `${b}/existencias`, nombre: 'Existencias', icono: Scale },
-        { href: `${b}/pyl`, nombre: 'P&L y metas', icono: BarChart3 },
+        ...(f.pyl ? [{ href: `${b}/pyl`, nombre: 'P&L y metas', icono: BarChart3 }] : []),
         { href: `${b}/servicio`, nombre: 'Tiempo de preparación', icono: Timer },
         { href: `${b}/avisos`, nombre: 'Avisos e historial', icono: BellRing },
         { href: `${b}/equipo`, nombre: 'Baristas', icono: UsersRound },

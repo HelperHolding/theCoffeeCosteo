@@ -820,7 +820,13 @@ export function VistaFranquiciatarios() {
       franquicia={
         vista === 'sucursales'
           ? undefined
-          : { companyId: 514, nombre: 'Essentia', gestor, varias: tienda.rol === 'franquiciatario' }
+          : {
+              companyId: 514,
+              nombre: 'Essentia',
+              gestor,
+              pyl: tienda.rol === 'franquiciatario',
+              varias: tienda.rol === 'franquiciatario',
+            }
       }
     >
       {!GRABAR && (
