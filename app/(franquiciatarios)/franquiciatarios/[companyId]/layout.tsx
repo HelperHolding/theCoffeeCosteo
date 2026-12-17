@@ -1,4 +1,5 @@
 import { contextoSucursal, vistaFranquiciatario } from '@/lib/franquiciatarios/pagina';
+import { vePylFranq } from '@/lib/supabase/sesion';
 import { MarcoFranq } from '@/components/franquiciatarios/marco-franq';
 import { VerComo } from '@/components/franquiciatarios/ver-como';
 
@@ -19,6 +20,7 @@ export default async function SucursalLayout({
         companyId: c.companyId,
         nombre: c.cfg.nombre,
         gestor: c.gestor,
+        pyl: vePylFranq(c.rol),
         varias: c.sucursales.size > 1,
         // El mismo filtro que las páginas del grupo (para el admin, solo las de un franquiciatario activo).
         panel: (await vistaFranquiciatario(c)) !== null,

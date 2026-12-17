@@ -184,6 +184,8 @@ export async function sesionBi(redirigir = true) {
 /** Rol dentro del módulo Franquiciatarios en una sucursal. 'admin' = fila del módulo con nivel desarrollador. */
 export type RolFranq = 'admin' | 'franquiciatario' | 'gerente' | 'barista';
 export const esGestorFranq = (rol: RolFranq) => rol !== 'barista';
+/** P&L y metas: solo el franquiciatario y el admin (ni la gerencia ni la cuenta de baristas; Carlos, 2026-12-17). */
+export const vePylFranq = (rol: RolFranq) => rol === 'franquiciatario' || rol === 'admin';
 /** Vista previa del admin del módulo: con qué rol ve las pantallas (sus permisos en la base no cambian). */
 export const COOKIE_VER_COMO = 'franq_ver_como';
 export const ROLES_VISTA: RolFranq[] = ['admin', 'franquiciatario', 'gerente', 'barista'];
