@@ -46,7 +46,7 @@ import {
 } from './servicio.mjs';
 import { menuCompacto, tocaMenu } from './menu.mjs';
 import { MAX_DIAS_ADS, campanasDe, desempenoDia, inversionesDe, planAds } from './ads.mjs';
-import { faltantesDe, sinDatos, textoFaltantes } from './aviso.mjs';
+import { faltantesDe, sinDatos, textoFaltantes, tiendasDeLaCuenta, tiendasNuevas } from './aviso.mjs';
 
 const PORTAL = 'https://partners.rappi.com';
 const API = 'https://services.rappi.com/rests-partners-gateway/cauth';
@@ -572,7 +572,13 @@ async function leerAds(pagina, plan, inicio) {
       ].filter(Number.isFinite),
     }))
     .filter((m) => Number.isFinite(m.marca) && m.tiendas.length);
-  const salida = { momento: new Date().toISOString(), marcas: [], fallas };
+  // La lista de la cuenta también sirve para avisar de tiendas nuevas (aviso.mjs); no viaja a Supabase con Ads.
+  const salida = {
+    momento: new Date().toISOString(),
+    marcas: [],
+    fallas,
+    cuenta: tiendasDeLaCuenta(familia),
+  };
   if (!marcas.length) {
     fallas.push('sin marcas en la lista de la cuenta');
     return salida;
@@ -820,12 +826,17 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
     let resumenAds = '';
     if (ads) {
       try {
-        base.ads = await leerAds(pagina, ads, inicio);
+        const { cuenta, ...leidoAds } = await leerAds(pagina, ads, inicio);
+        base.ads = leidoAds;
+        const nuevas = tiendasNuevas(cuenta, TIENDAS);
+        if (nuevas.length) base.tiendas_nuevas = nuevas;
         const partes = base.ads.marcas.map(
           (m) =>
             `marca ${m.marca}: ${m.inversiones ? `${m.inversiones.filter((i) => i.estado === 'activa').length} inversiones activas` : 'inversiones sin leer'}, ${m.campanas ? `${m.campanas.length} campañas` : 'campañas sin leer'}, desempeño de ${m.desempeno.length} días`,
         );
         resumenAds = `Ads: ${partes.join('; ') || 'nada leído'}.`;
+        if (nuevas.length)
+          resumenAds += ` Tiendas en la cuenta que el lector no lee: ${nuevas.map((t) => `${t.nombre} (${t.id})`).join(', ')}.`;
         if (base.ads.fallas.length) {
           base.ads_error = `Ads con fallas: ${base.ads.fallas.slice(0, 5).join('; ')}${base.ads.fallas.length > 5 ? ` y ${base.ads.fallas.length - 5} más` : ''}.`;
           resumenAds += ` ${base.ads_error}`;

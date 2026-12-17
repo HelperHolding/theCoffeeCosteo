@@ -37,3 +37,37 @@ export const textoFaltantes = (f) =>
  */
 export const sinDatos = (ruta, status) =>
   status === 204 && /\/availability-monitoring\/\d+(\?|$)/.test(String(ruta));
+
+/**
+ * Tiendas de la cuenta que el lector no lee a propósito (revisado el 2026-12-17 con la lista brand/family/email):
+ * copias y duplicados que arma el portal, y tiendas que todavía no tienen sucursal en la API del POS.
+ */
+export const TIENDAS_FUERA = {
+  MX1930468098: 'The Coffee Aleden Puerta - Turbo (copy)',
+  MX1930427928: 'The Coffee - (Menú duplicado)',
+  MX1930455612: 'The Coffee Ventura (copy)',
+  MX1930494474: 'The Coffee Montes Urales CDMX (sin sucursal en la API)',
+  MX1930494482: 'The Coffee Colima CDMX (sin sucursal en la API)',
+};
+
+/** Tiendas de la lista de la cuenta (brand/family/email), con su marca: [{ id, nombre, marca }]. */
+export function tiendasDeLaCuenta(familia) {
+  const vistas = new Map();
+  for (const b of Array.isArray(familia) ? familia : [])
+    for (const s of b.stores ?? [])
+      for (const t of [s, ...(s.children ?? [])])
+        if (t?.id && !vistas.has(String(t.id)))
+          vistas.set(String(t.id), {
+            id: String(t.id),
+            nombre: String(t.name ?? '').trim(),
+            marca: String(b.brand_name ?? b.brand_id ?? '').trim(),
+          });
+  return [...vistas.values()];
+}
+
+/**
+ * Tiendas que aparecen en la cuenta y el lector no lee (ni están en TIENDAS_FUERA): las aperturas que Rappi liga a
+ * nuestro usuario de Partners. n8n avisa por correo una sola vez por tienda.
+ */
+export const tiendasNuevas = (cuenta, leidas, fuera = TIENDAS_FUERA) =>
+  (cuenta ?? []).filter((t) => !leidas.includes(t.id) && !(t.id in fuera));

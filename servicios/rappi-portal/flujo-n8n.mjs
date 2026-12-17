@@ -135,6 +135,15 @@ if (tipo === 'cierre' && (rec.length || sue.length || ser.length)) {
   st.sueltas = [];
   st.servicio = [];
 }
+// Tiendas nuevas en la lista de la cuenta de Partners (las trae la lectura de Ads, 7:27 y 19:27): un correo por tienda,
+// una sola vez. Para leerlas hace falta el alta (rappi_tiendas, RAPPI_TIENDAS y reposición), con el OK de Carlos.
+const nuevas = (lote?.tiendas_nuevas ?? []).filter((t) => !(st.tiendasAvisadas ?? []).includes(t.id));
+if (nuevas.length) {
+  st.tiendasAvisadas = [...(st.tiendasAvisadas ?? []), ...nuevas.map((t) => t.id)].slice(-200);
+  asunto = avisar ? asunto + ' y tienda nueva en el portal' : nuevas.length === 1 ? 'tienda nueva en el portal' : nuevas.length + ' tiendas nuevas en el portal';
+  mensaje = 'Apareció en la cuenta de Rappi Partners ' + (nuevas.length === 1 ? 'una tienda que' : nuevas.length + ' tiendas que') + ' el lector todavía no lee:\\n- ' + nuevas.map((t) => t.nombre + ' (' + t.id + ', marca ' + t.marca + ')').join('\\n- ') + '\\nPara leerla hace falta darla de alta (rappi_tiendas, RAPPI_TIENDAS y reposición de su historial).\\n\\n' + mensaje;
+  avisar = true;
+}
 return [{ json: { avisar, asunto, tipo, desde: lote?.desde ?? pedido.desde, hasta: lote?.hasta ?? pedido.hasta, estado, mensaje } }];`;
 
 const id = () => randomUUID();
@@ -247,7 +256,7 @@ const nodes = [
     {
       // El Nivel de servicio (docs/rappi-portal/08) viaja en el mismo lote y se guarda aparte («Guardar servicio»).
       jsCode: [
-        'const { servicio, servicio_error, menu, menu_error, ads, ads_error, ...lote } = $input.first().json.body;',
+        'const { servicio, servicio_error, menu, menu_error, ads, ads_error, tiendas_nuevas, ...lote } = $input.first().json.body;',
         'return [{ json: { cuerpo: JSON.stringify({ p_lote: lote }), servicio: JSON.stringify({ p: servicio ?? {} }), menu: JSON.stringify({ p: menu ?? null }), ads: JSON.stringify({ p: ads ?? null }) } }];',
       ].join('\n'),
     },
