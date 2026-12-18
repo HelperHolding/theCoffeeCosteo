@@ -12,8 +12,8 @@ const SIN_LECTURA = 'No se pudieron leer los pedidos. Intenta de nuevo en unos m
 /**
  * Pedidos de UNA sucursal en el sitio viejo, leídos con la llave de servicio (las vistas com_legado_* solo las lee
  * service_role). Quien llama ya autorizó al usuario para esta sucursal (contextoSucursal / franq_rol).
- * Candado: la apertura es el número de tienda (lookerStoreId) y solo se usa si su nombre en el sitio viejo coincide
- * con el de la sucursal; si no, no se lee nada (nunca pedidos de otra tienda).
+ * Candado: la apertura es el número de tienda (lookerStoreId, o `aperturaLegado` si la config lo da) y solo se usa
+ * si su nombre en el sitio viejo coincide con el de la sucursal; si no, no se lee nada (nunca pedidos de otra tienda).
  */
 export async function leerPedidosSucursal(
   cfg: ConfigSucursal,
@@ -23,7 +23,7 @@ export async function leerPedidosSucursal(
 ): Promise<LecturaPedidos> {
   const db = servicioLegado();
   if (!db) return { ok: false, error: SIN_LECTURA };
-  const apertura = String(cfg.lookerStoreId);
+  const apertura = String(cfg.aperturaLegado ?? cfg.lookerStoreId);
   try {
     const a = await db.from('com_legado_aperturas').select('id,sucursal').eq('id', apertura).maybeSingle();
     if (a.error) return { ok: false, error: SIN_LECTURA };

@@ -146,4 +146,15 @@ describe('leerPedidosSucursal · candado de apertura', () => {
     expect(r).toEqual({ ok: false, error: SIN_VINCULO });
     expect(filtros.some(([t]) => t === 'com_legado_pedidos')).toBe(false);
   });
+
+  it('Sonata Puebla usa su apertura del sitio viejo (714), no su número de tienda (715)', async () => {
+    const { leerPedidosSucursal } = await import('../../lib/franquiciatarios/pedidos-servidor');
+    estado.apertura = { id: '714', sucursal: 'Sonata Puebla' };
+    estado.pedidos = [fila(ID1, { apertura_id: '714' }), fila(ID2, { apertura_id: '715' })];
+    const r = await leerPedidosSucursal(configDe(802)!, AHORA);
+    expect(r.ok && r.apertura).toBe('714');
+    expect(r.ok && r.filas.map((f) => f.id)).toEqual([ID1]);
+    expect(filtros).toContainEqual(['com_legado_aperturas', 'id', '714']);
+    expect(filtros).toContainEqual(['com_legado_pedidos', 'apertura_id', '714']);
+  });
 });

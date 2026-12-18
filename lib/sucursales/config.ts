@@ -37,6 +37,11 @@ export interface ConfigSucursal {
   sonidoVenta?: string;
   /** Ubicación en el mapa del Tablero de ciudad (docs/sucursales/19). */
   coordenadas?: Coordenadas;
+  /**
+   * Número de apertura del sitio viejo (pedidos a la Comercializadora) cuando NO es el lookerStoreId. Casi siempre son
+   * iguales; Sonata Puebla es la excepción (API 715, sitio viejo 714). El candado de nombre se sigue aplicando.
+   */
+  aperturaLegado?: number;
 }
 
 /**
@@ -340,6 +345,21 @@ const configuradas: ConfigSucursal[] = [
   // Comercializadora; Zoho la llama igual). Sin tienda en el CRM todavía. Entra al Tablero Guadalajara (ciudad y
   // sucursales_ciudades, migración 131) solo con el POS: sin tiendas en el portal de Rappi.
   delPos('Guadalajara')(808, 722, 'Plaza Sania GDL', 'Vallarta Poniente · Av. Vallarta'),
+  // Aperturas del 17 y 18 de diciembre (2026-12-18, pedido de Carlos). Nombres como en el sitio viejo, que enlazan sus
+  // pedidos de la Comercializadora (Sonata con `aperturaLegado`). Sin tienda en el CRM. Validadas con
+  // validar-sucursal.ts: venta = suma por productos (0 ¢). Kauma y Romina abrieron con una inauguración por la tarde o
+  // la noche del 17; por eso el validador avisa el horario.
+  // Entran solo con el POS: ya están en el Partner de Rappi, y el portal se prende cuando n8n thecoffee pase sus tiendas.
+  // - Kauma Cumbres MTY: «The Coffee Kauma Cumbres MTY» y apertura 719. 48 pedidos el 17-dic (de las 18 a las 21 h). Su
+  //   pedido de prueba del 15-dic ($54) entra al historial con el corte de 8 días: se acepta (doc 15).
+  delPos('Monterrey', 'America/Monterrey')(805, 719, 'Kauma Cumbres MTY', 'Cumbres'),
+  // - Mercado Romina (Tabasco): «The Coffee Mercado Romina» y apertura 752. 43 pedidos el 17-dic (de las 20 a las 23 h);
+  //   la inauguración siguió hasta la 1 h del 18 (esos pedidos cuentan en el 18).
+  delPos('Villahermosa')(843, 752, 'Mercado Romina', 'Mercado Romina'),
+  // - Sonata Puebla: «The Coffee Sonata» (lookerStoreId 715; el sitio viejo la tiene como apertura 714 «Sonata Puebla»
+  //   y no hay apertura 715). Antes se llamaba «The Coffee Parque las Antenas» en la API (doc 02), igual que la 800.
+  //   Arrancó el 18-dic.
+  { ...delPos('Puebla')(802, 715, 'Sonata Puebla', 'Lomas de Angelópolis · Sonata'), aperturaLegado: 714 },
 ];
 
 export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) =>
