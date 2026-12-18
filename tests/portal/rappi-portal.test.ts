@@ -196,4 +196,11 @@ describe('pestaña Rappi', () => {
     expect(configDe(808)).toMatchObject({ ciudad: 'Guadalajara', rappi: false });
     expect(sucursalInfo(configDe(808)!)).toMatchObject({ rappiPortal: false });
   });
+
+  it('Kauma Cumbres MTY, Mercado Romina y Sonata Puebla: solo con el POS hasta tener sus tiendas del portal', () => {
+    expect(configDe(805)).toMatchObject({ ciudad: 'Monterrey', zona: 'America/Monterrey', rappi: false });
+    expect(configDe(843)).toMatchObject({ ciudad: 'Villahermosa', rappi: false });
+    expect(configDe(802)).toMatchObject({ ciudad: 'Puebla', lookerStoreId: 715, rappi: false });
+    for (const id of [805, 843, 802]) expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappiPortal: false });
+  });
 });

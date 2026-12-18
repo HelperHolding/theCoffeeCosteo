@@ -357,3 +357,31 @@ Montelongo.
   - Guadalajara: Niños Héroes (826), Country (838), Clouthier (841) y Urban Center (848);
   - resto de Jalisco: Plaza Vertika Cd. Guzmán (803) y Malecón Ocotlán (824);
   - las de la lista anterior (802, 814, 823, 843, 847) y otras 29, más dos internas (Station TTG 539 y DEV 592).
+
+## Aperturas del 17 y 18 de diciembre (2026-12-18)
+
+Carlos las pidió el 18-dic: empiezan a vender y ya están dadas de alta en nuestro Partner de Rappi. Las tres entran
+solo con el POS. Ninguna tiene tienda en el CRM. Sus nombres son los del sitio viejo, que enlazan sus pedidos de la
+Comercializadora.
+
+| Sucursal (company / lookerStoreId) | Ciudad | Zona | Día validado | Resultado |
+| --- | --- | --- | --- | --- |
+| Kauma Cumbres MTY (805 / 719) | Monterrey | `America/Monterrey` | 17-dic, cerrado | 48 pedidos · $10,308.00 · 0 ¢ |
+| Mercado Romina (843 / 752) | Villahermosa (Tabasco) | hora del centro | 17-dic, cerrado | 43 · $6,606.00 · 0 ¢ |
+| Sonata Puebla (802 / 715) | Puebla | hora del centro | 18-dic, hasta las 12 h | 22 · $3,218.00 · 0 ¢ |
+
+- **Validación** con `scripts/sucursales/validar-sucursal.ts`. La venta es igual a la suma por productos en las tres.
+  - El validador dice «REVISAR» solo por el horario del primer día. Kauma vendió el 17 de las 18 a las 21 h. Romina
+    vendió el 17 de las 20 a las 23 h, y la inauguración siguió hasta la 1 h del 18 (esos pedidos cuentan en el 18).
+    El 18, Romina abrió a las 11 h. Sonata abrió el 18 a las 11 h.
+  - Kauma tiene un pedido de prueba el 15-dic ($54), antes de abrir. El corte diario de 8 días lo va a guardar en el
+    historial y en el BI. Se acepta; si se quiere quitar, se borra a mano después del primer corte.
+- **Sonata:** en la API es «The Coffee Sonata», con lookerStoreId 715. Antes se llamaba «The Coffee Parque las Antenas»,
+  igual que la 800 (doc 02). En el sitio viejo es la apertura 714 «Sonata Puebla» y no existe una apertura 715. Por eso
+  su config trae `aperturaLegado: 714`, y sus pedidos de la Comercializadora se leen de la 714 con el mismo candado de
+  nombre.
+- **No confundir** con Paseo Tabasco (823 / 733) ni con Plaza San Agustín MTY (825 / 735): todavía no tienen pedidos.
+- **Rappi:** se le pidió a n8n thecoffee (18-dic) que las agregue al scrap y pase sus tiendas del Partner. Con eso se
+  prende `conPortal` en otro PR.
+- **Después del merge, con OK:** accesos de quien ve todas, ahora con `having count(*) >= 87`. A Sania (808) también
+  le falta este paso.
