@@ -337,6 +337,12 @@ Montelongo.
 - **Identidad.** En la API es «The Coffee Plaza Sania GDL» (company 808, lookerStoreId 722). En el sitio viejo es la
   apertura 722 «Plaza Sania GDL» y en Zoho se llama igual. Todavía no tiene tienda en el CRM.
 - **Su día de apertura:** 23 pedidos y $2,769 brutos hasta las 11:04, según el inventario de la API.
+- **Validación** con `scripts/sucursales/validar-sucursal.ts` y el 17 de diciembre (día cerrado, `America/Mexico_City`):
+  **APTA**. 86 pedidos por $11,094.00, ticket de $129. La venta es igual a la suma por productos (0 ¢ de diferencia).
+  Los pedidos van de las 8 a las 20 h, todos de mostrador (82 con tarjeta y 4 en efectivo), sin alertas.
+  - En producción, `sucursales_resumen_dia` del 17 da lo mismo (86 · $11,094.00) y `sucursales_ciudades` tiene las 12
+    de Guadalajara con 808 (lectura del 18-dic).
+  - El #324 se mergeó el 17-dic antes de esta validación, a pedido de Carlos, como demostración.
 - **En la plataforma.** Se dio de alta con `delPos('Guadalajara')`, solo con el POS, y queda en el Tablero Guadalajara por su
   ciudad y por el renglón de `sucursales_ciudades` (migración 131). Su punto en el mapa es el centro de la plaza en OSM.
   - En `bi_tiendas` entra como «Franquicia» por el corte, y así se queda: no va al filtro «Sucursales Propias».
