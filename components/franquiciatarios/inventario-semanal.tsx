@@ -25,7 +25,7 @@ const leer = (v: string | undefined) => {
 };
 
 /**
- * Inventario del domingo: TODOS los insumos activos en una sola captura, por categoría, en lugar de entrar a cada
+ * Inventario completo (a cualquier hora): TODOS los insumos activos en una sola captura, por categoría, en lugar de entrar a cada
  * uno. Se guarda como el conteo de apertura de hoy (franq_contar), así que es la nueva base de Existencias. Lo
  * capturado se guarda en el dispositivo mientras se cuenta (si se cierra la pantalla, sigue ahí).
  */
@@ -86,7 +86,6 @@ export function InventarioSemanal({
   const invalidos = numeros.filter((n) => n !== null && (!Number.isFinite(n) || n < 0)).length;
   const faltan = activos.length - contados - invalidos;
   const avance = activos.length ? contados / activos.length : 0;
-  const esDomingo = new Date(`${hoy}T12:00:00`).getDay() === 0;
 
   const irAlPrimeroVacio = () => {
     const i = activos.find((x) => leer(valores[x.id]) === null);
@@ -153,13 +152,12 @@ export function InventarioSemanal({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-lg">
-              <ClipboardCheck size={18} className="text-apertura" aria-hidden="true" /> Inventario del domingo
+              <ClipboardCheck size={18} className="text-apertura" aria-hidden="true" /> Inventario completo
             </h2>
             <p className="mt-1 max-w-prose text-sm text-ink-2">
               Hazlo a la hora que quieras: cada cantidad guarda la hora en que la escribiste y lo vendido
               antes ya no se descuenta. Escribe cada cantidad al momento de contarla. Queda como el conteo de
               hoy y es la nueva base de Existencias. Si de algo no hay, escribe 0.
-              {!esDomingo && ' Hoy no es domingo: guárdalo solo si de verdad se hizo el inventario hoy.'}
             </p>
           </div>
           <p className="text-right text-xs text-ink-2">

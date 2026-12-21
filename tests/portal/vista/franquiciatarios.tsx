@@ -22,7 +22,7 @@ import type {
 import { configDe } from '../../../lib/sucursales/config';
 import { construirTira, sinDatosSensibles } from '../../../lib/franquiciatarios/ventas';
 import { enZona, sumarDias } from '../../../lib/sucursales/tiempo';
-import { facturasArnes, restaurarEstado, sembrado, tienda } from './franq-acciones';
+import { facturasArnes, restaurarEstado, sembrado, SUCURSAL, tienda } from './franq-acciones';
 import { InventarioSemanal } from '../../../components/franquiciatarios/inventario-semanal';
 import { ultimoInventario } from '../../../lib/franquiciatarios/conteos';
 import type { FacturaVista } from '../../../lib/franquiciatarios/facturas';
@@ -76,7 +76,11 @@ import { armarValor, type CosteoInsumo } from '../../../lib/franquiciatarios/val
 import { costosInsumo } from './franq-acciones';
 import { armarComprasGestor } from '../../../lib/franquiciatarios/compras';
 import { armarTraspasos, porRecibir } from '../../../lib/franquiciatarios/traspasos';
-import { NuevoTraspaso, TraspasoPorRecibir, TraspasoTarjeta } from '../../../components/franquiciatarios/traspasos';
+import {
+  NuevoTraspaso,
+  TraspasoPorRecibir,
+  TraspasoTarjeta,
+} from '../../../components/franquiciatarios/traspasos';
 import { ClipboardCheck as IcoPorRecibir, History as IcoHistorial, Send as IcoEnviar } from 'lucide-react';
 
 /**
@@ -807,6 +811,11 @@ export function VistaFranquiciatarios() {
       roles: gestor ? 'Roles por posición' : 'Roles de hoy',
       recetas: 'Recetas',
       traspasos: 'Traspasos',
+      proveedores: 'Proveedores',
+      compras: 'Compras',
+      recepciones: 'Recepciones',
+      'inventario-semanal': 'Inventario',
+      valor: 'Inventario',
       servicio: 'Tiempo de preparación',
       sucursales: 'Mis sucursales',
     }[vista] ?? 'Hoy';
@@ -825,8 +834,8 @@ export function VistaFranquiciatarios() {
         vista === 'sucursales'
           ? undefined
           : {
-              companyId: 514,
-              nombre: 'Essentia',
+              companyId: SUCURSAL,
+              nombre: SUCURSAL === 514 ? 'Essentia' : (NOMBRE_GDL[SUCURSAL] ?? 'Essentia'),
               gestor,
               pyl: tienda.rol === 'franquiciatario',
               varias: tienda.rol === 'franquiciatario',
@@ -839,7 +848,13 @@ export function VistaFranquiciatarios() {
       )}
       {p.get('admin') === '1' && <VerComo rol={tienda.rol} />}
       <Encabezado
-        area={vista === 'sucursales' ? 'Operación' : 'Essentia'}
+        area={
+          vista === 'sucursales'
+            ? 'Operación'
+            : SUCURSAL === 514
+              ? 'Essentia'
+              : (NOMBRE_GDL[SUCURSAL] ?? 'Essentia')
+        }
         titulo={titulo}
         descripcion={
           descripcionFija ?? (
@@ -1486,8 +1501,11 @@ if (GRABAR)
   ).observe(document.body, { childList: true });
 
 // ── Recepciones, Compras y Proveedores (migración 109) con datos sintéticos ─────────────────────────────────────
+// En los videos (grabar) la barista de la entrada directa es una del equipo grabado.
+const BARISTA_109 = GRABAR ? 'Ana Torres' : 'Ana López';
 function sembrar109() {
-  if (estado === 'vacio') return;
+  // Con estado restaurado (grabar) ya viene sembrado: no se duplica al navegar.
+  if (estado === 'vacio' || tienda.proveedores.length) return;
   const prov = (id: number, nombre: string, contacto: string | null, telefono: string | null) =>
     tienda.proveedores.push({
       id,
@@ -1528,7 +1546,7 @@ function sembrar109() {
       fecha_esperada: sin ? null : sumarDias(tienda.dia, 1),
       nota: sin ? null : 'Dejar en bodega',
       barista_id: sin ? 1 : null,
-      nombre: sin ? 'Ana López' : tienda.perfil,
+      nombre: sin ? BARISTA_109 : tienda.perfil,
       registrado_por: 'g',
       registrado_en: `${sumarDias(tienda.dia, -dias)}T15:00:00Z`,
     });
@@ -1570,7 +1588,7 @@ function sembrar109() {
     completo: false,
     observacion: 'Llegaron 26 croissants',
     barista_id: 1,
-    nombre: 'Ana López',
+    nombre: BARISTA_109,
     registrado_por: 'cuenta',
     registrado_en: `${sumarDias(tienda.dia, -1)}T14:10:00Z`,
   });
@@ -1589,7 +1607,7 @@ function sembrar109() {
     completo: true,
     observacion: 'Llegó sin solicitud',
     barista_id: 1,
-    nombre: 'Ana López',
+    nombre: BARISTA_109,
     registrado_por: 'cuenta',
     registrado_en: `${tienda.dia}T13:05:00Z`,
   });
@@ -1597,6 +1615,7 @@ function sembrar109() {
 }
 sembrar109();
 sembrarTraspasos();
+if (GRABAR) sembrado();
 
 const comprasArnes = () =>
   armarComprasGestor({
@@ -1727,11 +1746,18 @@ function sembrarTraspasos() {
     });
   };
   // Por recibir: Namóra → Essentia.
-  traspaso(513, 514, 3, 'Gerente Namóra', [
-    { i: 0, c: 2, costo: 380 },
-    { i: 1, c: 6, costo: 24.5 },
-    { i: 2, c: 1, costo: 210 },
-  ], 'Lo lleva el chofer a mediodía');
+  traspaso(
+    513,
+    514,
+    3,
+    'Gerente Namóra',
+    [
+      { i: 0, c: 2, costo: 380 },
+      { i: 1, c: 6, costo: 24.5 },
+      { i: 2, c: 1, costo: 210 },
+    ],
+    'Lo lleva el chofer a mediodía',
+  );
   // Enviado y recibido con diferencia: Essentia → Rubén Darío.
   const env = traspaso(514, 532, 30, 'Gerente Essentia', [
     { i: 3, c: 12, costo: 18 },
@@ -1782,7 +1808,9 @@ function PestanasArnes({
             aria-current={activo ? 'page' : undefined}
             className={
               'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold ' +
-              (activo ? 'border-ink bg-ink text-white' : 'border-line-strong bg-surface text-ink-2 hover:text-ink')
+              (activo
+                ? 'border-ink bg-ink text-white'
+                : 'border-line-strong bg-surface text-ink-2 hover:text-ink')
             }
           >
             <Icono size={15} aria-hidden="true" />
@@ -1816,9 +1844,9 @@ function TraspasosArnes() {
     recibido: tienda.traspasoRecibido,
     resoluciones: tienda.traspasoResoluciones,
   });
-  const pendientes = porRecibir(vistas, 514);
-  const enviados = vistas.filter((t) => t.origen === 514);
-  const recibidos = vistas.filter((t) => t.destino === 514 && t.estado !== 'enviado');
+  const pendientes = porRecibir(vistas, SUCURSAL);
+  const enviados = vistas.filter((t) => t.origen === SUCURSAL);
+  const recibidos = vistas.filter((t) => t.destino === SUCURSAL && t.estado !== 'enviado');
   const transito = enviados.reduce((s, t) => s + t.pendientes, 0);
   const ex = existenciasArnes();
   return (
@@ -1831,19 +1859,35 @@ function TraspasosArnes() {
           ...(gestor ? [{ clave: 'nuevo', nombre: 'Nuevo traspaso', icono: IcoEnviar }] : []),
         ]}
       />
-      <p className="text-xs text-ink-2">Arnés: &sub=por-recibir | enviados | nuevo (en el portal, ?vista=).</p>
+      {!GRABAR && (
+        <p className="text-xs text-ink-2">
+          Arnés: &sub=por-recibir | enviados | nuevo (en el portal, ?vista=).
+        </p>
+      )}
       {sub === 'nuevo' && gestor ? (
         <NuevoTraspaso
-          companyId={514}
-          destinos={[384, 457, 459, 477, 513, 515, 518, 532, 567, 631]
+          companyId={SUCURSAL}
+          destinos={[384, 457, 459, 477, 513, 514, 515, 518, 532, 567, 631]
+            .filter((id) => id !== SUCURSAL)
             .map((id) => ({ id, nombre: NOMBRE_GDL[id] }))
             .sort((a, b) => a.nombre.localeCompare(b.nombre))}
-          articulos={ex.filas.map((f) => ({ id: f.insumoId, nombre: f.nombre, unidad: f.unidad, esperado: f.esperado }))}
+          articulos={ex.filas.map((f) => ({
+            id: f.insumoId,
+            nombre: f.nombre,
+            unidad: f.unidad,
+            esperado: f.esperado,
+          }))}
         />
       ) : sub === 'enviados' ? (
         <ul className="grid gap-3 lg:grid-cols-2">
           {enviados.map((t) => (
-            <TraspasoTarjeta key={t.id} companyId={514} t={t} otra={NOMBRE_GDL[t.destino]} gestor={gestor} />
+            <TraspasoTarjeta
+              key={t.id}
+              companyId={SUCURSAL}
+              t={t}
+              otra={NOMBRE_GDL[t.destino]}
+              gestor={gestor}
+            />
           ))}
         </ul>
       ) : (
@@ -1852,7 +1896,7 @@ function TraspasosArnes() {
           {pendientes.length ? (
             <ul className="space-y-3">
               {pendientes.map((t) => (
-                <TraspasoPorRecibir key={t.id} companyId={514} t={t} origen={NOMBRE_GDL[t.origen]} />
+                <TraspasoPorRecibir key={t.id} companyId={SUCURSAL} t={t} origen={NOMBRE_GDL[t.origen]} />
               ))}
             </ul>
           ) : (
@@ -1863,7 +1907,13 @@ function TraspasosArnes() {
               <h2 className="text-lg">Recibidos</h2>
               <ul className="grid gap-3 lg:grid-cols-2">
                 {recibidos.map((t) => (
-                  <TraspasoTarjeta key={t.id} companyId={514} t={t} otra={NOMBRE_GDL[t.origen]} gestor={gestor} />
+                  <TraspasoTarjeta
+                    key={t.id}
+                    companyId={SUCURSAL}
+                    t={t}
+                    otra={NOMBRE_GDL[t.origen]}
+                    gestor={gestor}
+                  />
                 ))}
               </ul>
             </>
@@ -1881,9 +1931,11 @@ function RecepcionesArnes() {
   const sub = p.get('sub') ?? 'por-recibir';
   return (
     <div className="space-y-6">
-      <p className="text-xs text-ink-2">
-        Arnés: &sub=por-recibir | sin-solicitud | recibido (en el portal son pestañas).
-      </p>
+      {!GRABAR && (
+        <p className="text-xs text-ink-2">
+          Arnés: &sub=por-recibir | sin-solicitud | recibido (en el portal son pestañas).
+        </p>
+      )}
       {sub === 'sin-solicitud' ? (
         <SinSolicitud
           companyId={514}
