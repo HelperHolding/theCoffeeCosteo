@@ -55,6 +55,7 @@ import {
   ArrowDownToLine,
   FileBarChart,
   MessageSquarePlus,
+  PlayCircle,
 } from 'lucide-react';
 import { modulos, type IdModulo } from '@/lib/portal/modulos';
 import { ESTILO_MODULO, ESTILO_SOPORTE } from './modulos-ui';
@@ -238,6 +239,7 @@ const gruposComercializadora: Grupo[] = [
     titulo: 'Operación',
     enlaces: [
       { href: '/comercializadora/inicio', nombre: 'Inicio', icono: LayoutDashboard },
+      { href: '/comercializadora/tutoriales', nombre: 'Tutoriales', icono: PlayCircle },
       { href: '/comercializadora/reporte-semanal', nombre: 'Reporte semanal', icono: FileBarChart },
       { href: '/comercializadora/compras', nombre: 'Compras', icono: PackageCheck },
       { href: '/comercializadora/envios', nombre: 'Envíos', icono: Send },
