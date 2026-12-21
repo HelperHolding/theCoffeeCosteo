@@ -32,3 +32,30 @@ describe('plan de compra', () => {
     expect(planCompra(s, { categoria: null, proveedor: 'No existe' }, '2026-11-26').filas).toEqual([]);
   });
 });
+
+describe('plan de compra · lead time por SKU', () => {
+  it('toma el lead time del mapa (Zoho / tabla / Configuración) y, si el SKU no está, el del plan', () => {
+    const s = S([grupo('Prov', [
+      fila({ sku: 'INS-CAF-001', sem: [1, 0] }),
+      fila({ sku: 'INS-DES-001', sem: [1, 0] }),
+      fila({ sku: 'CONT-1', sem: [1, 0], s: { lt: 60 } }),
+      fila({ sku: 'INS-BEB-009', sem: [1, 0] }),
+    ])]);
+    const lt = { 'INS-CAF-001': { dias: 12, omision: false }, 'INS-DES-001': { dias: 7, omision: true } };
+    const p = planCompra(s, { categoria: null, proveedor: null }, '2026-11-26', lt);
+    expect(Object.fromEntries(p.filas.map((f) => [f.sku, f.leadTime]))).toEqual({
+      'INS-CAF-001': { dias: 12, omision: false },
+      'INS-DES-001': { dias: 7, omision: true },
+      'CONT-1': { dias: 60, omision: false },
+      'INS-BEB-009': null,
+    });
+  });
+  it('textoLeadTime: días, marca de por omisión o guion', async () => {
+    const { textoLeadTime } = await import('@/lib/comercializadora/compras/plan');
+    expect(textoLeadTime({ dias: 1, omision: false })).toBe('1 día');
+    expect(textoLeadTime({ dias: 12, omision: false })).toBe('12 días');
+    expect(textoLeadTime({ dias: 7, omision: true })).toBe('7 días (por omisión)');
+    expect(textoLeadTime(null)).toBe('—');
+    expect(textoLeadTime(undefined)).toBe('—');
+  });
+});

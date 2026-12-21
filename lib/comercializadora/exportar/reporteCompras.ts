@@ -5,7 +5,7 @@ import { fechaCorta } from '@/lib/comercializadora/fechas';
 import { tarjetasIndicadores } from '@/lib/comercializadora/compras/indicadores';
 import { textoFiltros } from '@/lib/comercializadora/compras/filtros';
 import { COLORES_GRAFICA, graficaCompras } from '@/lib/comercializadora/compras/grafica';
-import type { PlanCompra } from '@/lib/comercializadora/compras/plan';
+import { textoLeadTime, type PlanCompra } from '@/lib/comercializadora/compras/plan';
 import type { TableroCompras } from '../../../supabase/functions/_shared/compras/tablero.ts';
 import { documento, esc, leyenda, nombreArchivo, seccion, tabla } from './html';
 
@@ -22,15 +22,16 @@ function plan(p: PlanCompra, t: TableroCompras): string {
   return `<div class="tarjetas">${tarjeta('Urgentes (menos de 5 días)', String(p.urgentes.n), pesos(p.urgentes.monto), 'mal')}`
     + `${tarjeta('Pronto (5 a 10 días)', String(p.pronto.n), pesos(p.pronto.monto))}${tarjeta('Insumos por llegar', String(t.porLlegar.length), pesos(porLlegar))}</div>`
     + (p.filas.length === 0 ? '<p>El plan no pide nada esta semana ni la próxima con estos filtros.</p>' : tabla(
-      ['Urgencia', 'Artículo', 'SKU', 'Proveedor', 'Decisión', 'Inventario', 'Días', 'Pedir esta', 'Costo esta', 'Pedir próxima', 'Costo próxima', 'Llega'],
+      ['Urgencia', 'Artículo', 'SKU', 'Proveedor', 'Decisión', 'Inventario', 'Días', 'Lead time', 'Pedir esta', 'Costo esta', 'Pedir próxima', 'Costo próxima', 'Llega'],
       p.filas.map((f) => [
         f.urgencia, f.nombre, f.sku, f.proveedor, f.decision,
         f.faltaSurtir > 0 ? `${numero(f.inventario)} (faltan ${numero(f.faltaSurtir)})` : numero(f.inventario),
         f.dias == null ? '—' : numero(Math.round(f.dias * 10) / 10),
+        textoLeadTime(f.leadTime),
         numero(f.pedir[0]), pesos(f.costo[0]), numero(f.pedir[1]), pesos(f.costo[1]),
         f.llega ? `${fechaCorta(f.llega)}${f.llegaVencida ? ' (vencida)' : ''}` : '—',
       ]),
-      { derecha: [5, 6, 7, 8, 9, 10] },
+      { derecha: [5, 6, 7, 8, 9, 10, 11] },
     ));
 }
 
@@ -50,7 +51,7 @@ export function htmlTableroCompras(t: TableroCompras, o: { plan: PlanCompra | nu
   );
   const porLlegar = tabla(
     ['Folio', 'Proveedor', 'Arribo', 'Estado', 'Monto', 'Artículos'],
-    t.porLlegar.map((x) => [x.folio, x.proveedor, fecha(x.arribo), x.estado, pesos(x.monto), x.articulos.map((a) => `${a.sku} · ${a.nombre} ×${numero(a.pendiente)}`).join('; ')]),
+    t.porLlegar.map((x) => [x.folio, x.proveedor, fecha(x.arribo), x.estado, pesos(x.monto), x.articulos.map((a) => `${a.sku} · ${a.nombre} ×${numero(a.pendiente)}${a.leadTime ? ` · LT ${textoLeadTime(a.leadTime)}` : ''}`).join('; ')]),
     { derecha: [4] },
   );
   const vieja = o.syncVieja

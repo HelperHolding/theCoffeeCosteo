@@ -10,6 +10,7 @@ function dbFalsa(tablas: Record<string, unknown[]>, log: unknown[] = []) {
       const q = {
         _t: t,
         select: () => q, order: () => q, eq: () => q, not: () => q, limit: () => Promise.resolve({ data: log, error: null }),
+        maybeSingle: () => Promise.resolve({ data: (tablas[t] ?? [])[0] ?? null, error: null }),
         range: (a: number, b: number) => Promise.resolve({ data: (tablas[t] ?? []).slice(a, b + 1), error: null }),
       };
       return q;
@@ -33,5 +34,29 @@ describe('lectura de compras', () => {
     expect(r.datos.recepciones).toHaveLength(1500);
     expect(r.datos.recepciones[0].monto).toBe(10);
     expect(r.ultimaSync).toBe('2026-11-26T10:00:00Z');
+  });
+});
+
+describe('lead time por SKU en compras', () => {
+  it('mapaLeadTimes: Zoho, si no la tabla, si no Configuración (marcado por omisión)', async () => {
+    const { mapaLeadTimes } = await import('@/lib/comercializadora/compras/datos');
+    expect(mapaLeadTimes(
+      [{ sku: 'A', zoho_lead_time: 15 }, { sku: 'B', zoho_lead_time: null }, { sku: 'C', zoho_lead_time: 0 }],
+      [{ sku: 'A', dias: 3 }, { sku: 'B', dias: 9 }, { sku: 'Z', dias: 4 }],
+      7,
+    )).toEqual({
+      A: { dias: 15, omision: false },
+      B: { dias: 9, omision: false },
+      C: { dias: 7, omision: true },
+      Z: { dias: 4, omision: false },
+    });
+  });
+  it('leerDatosCompras trae el lead time de cada SKU y el de Configuración', async () => {
+    const r = await leerDatosCompras(dbFalsa({
+      com_catalogo: [{ sku: 'A', nombre: 'Vaso', zoho_lead_time: null }, { sku: 'B', nombre: 'Tapa', zoho_lead_time: 5 }],
+      com_lead_times: [{ sku: 'A', dias: 10 }],
+      com_plan_config: [{ config: { compra: { lt_default: 8 } } }],
+    }));
+    expect(r.datos.leadTimes).toEqual({ A: { dias: 10, omision: false }, B: { dias: 5, omision: false } });
   });
 });
