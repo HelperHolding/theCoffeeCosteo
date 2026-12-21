@@ -44,7 +44,7 @@ export default async function PaginaInventario({
         actual={vista}
         items={[
           { clave: 'lista', nombre: 'Lista y conteos', icono: ClipboardList },
-          { clave: 'semanal', nombre: 'Inventario del domingo', icono: ClipboardCheck },
+          { clave: 'semanal', nombre: 'Inventario completo', icono: ClipboardCheck },
           { clave: 'valor', nombre: 'Valor y costeo', icono: Coins },
         ]}
       />

@@ -81,7 +81,7 @@ export function InventarioFranq({
   insumos: FranqInsumo[];
   columnas: ColumnaConteo[];
   filas: FilaHistorial[];
-  /** Último inventario completo (el del domingo), para el botón de arriba. */
+  /** Último inventario completo (a cualquier hora), para el botón de arriba. */
   ultimo?: InventarioCompleto | null;
 }) {
   const [busca, setBusca] = useState('');
@@ -96,7 +96,7 @@ export function InventarioFranq({
         <div className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-apertura/40 bg-linear-to-t from-apertura/15 to-surface p-4 pl-5 shadow-card sm:pl-6">
           <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-apertura" />
           <div className="min-w-0">
-            <p className="font-semibold text-ink">Inventario del domingo</p>
+            <p className="font-semibold text-ink">Inventario completo</p>
             <p className="text-sm text-ink-2">
               Cuenta los {activos.length} insumos en una sola pantalla, sin entrar a cada uno.
               {ultimo ? ` Último: ${diaCorto(ultimo.dia)} (${ultimo.insumos} insumos).` : ''}

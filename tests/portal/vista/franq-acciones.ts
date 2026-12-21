@@ -894,12 +894,17 @@ export async function registrarEntrada(d: {
 const PARAMS = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
 const GRABANDO = PARAMS.has('franquiciatarios') && PARAMS.has('grabar');
 const CLAVE = 'franq-video';
+/** &sucursal=532: el arnés se ve como otra sucursal de GDL (para filmar lo que recibe en Traspasos). */
+export const SUCURSAL = Number(PARAMS.get('sucursal')) || 514;
 if (GRABANDO && PARAMS.has('nuevo')) sessionStorage.removeItem(CLAVE);
 
 function guardarEstado() {
   if (!GRABANDO) return;
   const { rol: _rol, sinRed: _red, presentaciones, ...resto } = tienda;
-  sessionStorage.setItem(CLAVE, JSON.stringify({ ...resto, presentaciones: [...presentaciones], id }));
+  sessionStorage.setItem(
+    CLAVE,
+    JSON.stringify({ ...resto, presentaciones: [...presentaciones], id, facturas: facturasArnes }),
+  );
 }
 
 /** Restaura lo grabado hasta ahora; false si la pestaña empieza de cero (entonces el arnés siembra). */
@@ -907,8 +912,9 @@ export function restaurarEstado(): boolean {
   if (!GRABANDO) return false;
   const crudo = sessionStorage.getItem(CLAVE);
   if (!crudo) return false;
-  const { presentaciones, id: ultimo, ...resto } = JSON.parse(crudo);
+  const { presentaciones, id: ultimo, facturas, ...resto } = JSON.parse(crudo);
   Object.assign(tienda, resto, { presentaciones: new Map(presentaciones) });
+  facturasArnes.splice(0, facturasArnes.length, ...(facturas ?? []));
   id = ultimo;
   return true;
 }
@@ -1212,7 +1218,7 @@ export async function guardarCostoInsumo(_c: number, insumo: number, costo: numb
 }
 
 // ── Traspasos entre sucursales (reglas de la migración 133). La sucursal del arnés es Essentia (514). ─────────────
-const DESTINOS_GDL = [384, 457, 459, 477, 513, 515, 518, 532, 567, 631];
+const DESTINOS_GDL = [384, 457, 459, 477, 513, 514, 515, 518, 532, 567, 631].filter((x) => x !== SUCURSAL);
 const SOLO_TRASPASOS = 'Solo el gerente o el franquiciatario envían traspasos.';
 const entradaTraspaso = (
   q: { barista_id: number | null; nombre: string },
@@ -1248,7 +1254,8 @@ export async function enviarTraspaso(d: {
 }): Promise<Resultado> {
   await espera();
   if (!esGestor()) return { error: SOLO_TRASPASOS };
-  if (!DESTINOS_GDL.includes(Number(d.destino))) return { error: 'Solo se traspasa entre sucursales de Guadalajara.' };
+  if (!DESTINOS_GDL.includes(Number(d.destino)))
+    return { error: 'Solo se traspasa entre sucursales de Guadalajara.' };
   if (tienda.traspasos.some((t) => t.idempotencia === d.idempotencia)) return { ok: true };
   if (!d.lineas.length) return { error: 'Agrega de 1 a 100 artículos.' };
   const vistos = new Set<number>();
@@ -1274,7 +1281,7 @@ export async function enviarTraspaso(d: {
     const linea: FranqTraspasoLinea = {
       id: ++id,
       traspaso_id: t.id,
-      company_id: 514,
+      company_id: SUCURSAL,
       destino_id: t.destino_id,
       orden: i + 1,
       insumo_id: ins.id,
@@ -1293,7 +1300,7 @@ export async function enviarTraspaso(d: {
     const costo = costosInsumo.get(ins.id) ?? null;
     tienda.traspasoCostos.push({
       linea_id: linea.id,
-      company_id: 514,
+      company_id: SUCURSAL,
       destino_id: t.destino_id,
       costo_unitario: costo,
       fuente: costo === null ? 'sin-costo' : 'sucursal',
@@ -1313,25 +1320,31 @@ export async function recibirTraspaso(d: {
   const q = quien();
   if (typeof q === 'string') return { error: q };
   const t = tienda.traspasos.find((x) => x.id === d.traspaso);
-  if (!t || t.destino_id !== 514) return { error: 'Ese traspaso no es para esta sucursal.' };
-  if (tienda.traspasoCancelaciones.some((x) => x.traspaso_id === t.id)) return { error: 'Ese traspaso se canceló.' };
-  if (tienda.traspasoRecepciones.some((x) => x.traspaso_id === t.id)) return { error: 'Este traspaso ya se recibió.' };
+  if (!t || t.destino_id !== SUCURSAL) return { error: 'Ese traspaso no es para esta sucursal.' };
+  if (tienda.traspasoCancelaciones.some((x) => x.traspaso_id === t.id))
+    return { error: 'Ese traspaso se canceló.' };
+  if (tienda.traspasoRecepciones.some((x) => x.traspaso_id === t.id))
+    return { error: 'Este traspaso ya se recibió.' };
   const lineas = tienda.traspasoLineas.filter((l) => l.traspaso_id === t.id);
   let dif = false;
   for (const l of lineas) {
     const r = d.recibido.find((x) => x.linea === l.id)?.recibido;
-    if (r === undefined || !(r >= 0)) return { error: 'Escribe lo que llegó de cada renglón (0 si no llegó).' };
+    if (r === undefined || !(r >= 0))
+      return { error: 'Escribe lo que llegó de cada renglón (0 si no llegó).' };
     if (r > l.cantidad_destino)
-      return { error: `De «${l.nombre_destino}» llegó más de lo que se envió (${l.cantidad_destino}). Revisa la cantidad.` };
+      return {
+        error: `De «${l.nombre_destino}» llegó más de lo que se envió (${l.cantidad_destino}). Revisa la cantidad.`,
+      };
     if (r !== l.cantidad_destino) dif = true;
   }
-  if (dif && (d.observacion ?? '').trim().length < 3) return { error: 'Explica qué pasó con lo que llegó distinto.' };
+  if (dif && (d.observacion ?? '').trim().length < 3)
+    return { error: 'Explica qué pasó con lo que llegó distinto.' };
   const rec: FranqTraspasoRecepcion = {
     ...base(q),
     id: ++id,
     company_id: t.company_id,
     traspaso_id: t.id,
-    destino_id: 514,
+    destino_id: SUCURSAL,
     completo: !dif,
     observacion: dif ? (d.observacion ?? '').trim() : null,
   };
@@ -1342,7 +1355,7 @@ export async function recibirTraspaso(d: {
       recepcion_id: rec.id,
       linea_id: l.id,
       company_id: t.company_id,
-      destino_id: 514,
+      destino_id: SUCURSAL,
       recibido: r,
     });
     if (r > 0) entradaTraspaso(q, t.id, l.insumo_destino_id, r, null);
@@ -1354,16 +1367,17 @@ export async function recibirTraspaso(d: {
 export async function cancelarTraspaso(_c: number, traspaso: number, motivo: string): Promise<Resultado> {
   await espera();
   if (!esGestor()) return { error: SOLO_TRASPASOS };
-  const t = tienda.traspasos.find((x) => x.id === traspaso && x.company_id === 514);
+  const t = tienda.traspasos.find((x) => x.id === traspaso && x.company_id === SUCURSAL);
   if (!t) return { error: 'Ese traspaso no lo envió esta sucursal.' };
   if (tienda.traspasoRecepciones.some((x) => x.traspaso_id === t.id))
     return { error: 'Ese traspaso ya se recibió; no se cancela.' };
-  if (tienda.traspasoCancelaciones.some((x) => x.traspaso_id === t.id)) return { error: 'Ese traspaso ya estaba cancelado.' };
+  if (tienda.traspasoCancelaciones.some((x) => x.traspaso_id === t.id))
+    return { error: 'Ese traspaso ya estaba cancelado.' };
   if (motivo.trim().length < 3) return { error: 'Escribe por qué se cancela.' };
   const q = { barista_id: null, nombre: tienda.perfil };
   tienda.traspasoCancelaciones.push({
     traspaso_id: t.id,
-    company_id: 514,
+    company_id: SUCURSAL,
     destino_id: t.destino_id,
     motivo: motivo.trim(),
     nombre: q.nombre,
@@ -1384,17 +1398,18 @@ export async function resolverTraspaso(
 ): Promise<Resultado> {
   await espera();
   if (!esGestor()) return { error: 'Solo el gerente o el franquiciatario resuelven diferencias.' };
-  const l = tienda.traspasoLineas.find((x) => x.id === linea && x.company_id === 514);
+  const l = tienda.traspasoLineas.find((x) => x.id === linea && x.company_id === SUCURSAL);
   if (!l) return { error: 'Ese renglón no lo envió esta sucursal.' };
   const r = tienda.traspasoRecibido.find((x) => x.linea_id === linea);
   if (!r) return { error: 'Ese traspaso aún no se recibe.' };
-  if (tienda.traspasoResoluciones.some((x) => x.linea_id === linea)) return { error: 'Esa diferencia ya se resolvió.' };
+  if (tienda.traspasoResoluciones.some((x) => x.linea_id === linea))
+    return { error: 'Esa diferencia ya se resolvió.' };
   const transito = (l.cantidad_destino - r.recibido) / l.factor;
   if (transito <= 0) return { error: 'Ese renglón llegó completo.' };
   const q = { barista_id: null, nombre: tienda.perfil };
   tienda.traspasoResoluciones.push({
     linea_id: linea,
-    company_id: 514,
+    company_id: SUCURSAL,
     destino_id: l.destino_id,
     resultado,
     cantidad: transito,
@@ -1403,7 +1418,8 @@ export async function resolverTraspaso(
     registrado_por: 'cuenta',
     registrado_en: ahora(),
   });
-  if (resultado === 'regreso') entradaTraspaso(q, l.traspaso_id, l.insumo_id, transito, 'Regresó de un traspaso');
+  if (resultado === 'regreso')
+    entradaTraspaso(q, l.traspaso_id, l.insumo_id, transito, 'Regresó de un traspaso');
   avisar();
   return { ok: true };
 }

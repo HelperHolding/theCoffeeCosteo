@@ -14,7 +14,17 @@ function rutaFranq(href: string): string | null {
   q.set('grabar', '');
   q.set('rol', PF.get('rol') ?? 'barista');
   q.set('vista', m[1] ? (m[2] ?? 'hoy') : 'sucursales');
-  u.searchParams.forEach((v, k) => q.set(k, v));
+  if (PF.has('sucursal')) q.set('sucursal', PF.get('sucursal')!);
+  // Las pestañas del portal usan ?vista=; en el arnés son otra vista (inventario, compras) o &sub= (las demás).
+  const PESTANA: Record<string, Record<string, string>> = {
+    inventario: { lista: 'inventario', semanal: 'inventario-semanal', valor: 'valor' },
+    compras: { comercializadora: 'compras', proveedores: 'compras' },
+  };
+  u.searchParams.forEach((v, k) => {
+    if (k !== 'vista' || !m[2]) q.set(k, v);
+    else if (PESTANA[m[2]]) q.set('vista', PESTANA[m[2]][v] ?? m[2]);
+    else q.set('sub', v);
+  });
   return `/?${q.toString().replace(/=(&|$)/g, '$1')}`;
 }
 // ?ruta=/crm/pendientes simula la página (p. ej. para las sugerencias del agente); con ?grabar, Mis pendientes.
@@ -83,9 +93,13 @@ export default function Link(props: ComponentProps<'a'>) {
 export function cliente() {
   return {
     auth: {
-      getSession: async () => ({ data: { session: { user: { id: '63e994a6-5cbc-4605-b0d0-78bde4264890' } } } }),
+      getSession: async () => ({
+        data: { session: { user: { id: '63e994a6-5cbc-4605-b0d0-78bde4264890' } } },
+      }),
     },
-    storage: { from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }) }) },
+    storage: {
+      from: () => ({ upload: async () => ({ error: null }), remove: async () => ({ error: null }) }),
+    },
   };
 }
 export async function guardarReceta(_: unknown) {
