@@ -13,7 +13,7 @@ const base = (): Reporte => ({
     semanas: [{ lunes: '2026-11-16', total: 1193333.39, porTipo: { Ordinario: 1053000, 'Llenado de canal': 6000, Apertura: 134333.39 } }],
   } },
   surtido: { ok: true, datos: {
-    enviados: 71, conFaltante: 35, incidenciasTotal: 36, casos: { stock: 29, pickeo: 6, paqueteria: 1, otro: 0 },
+    pedidos: 97, enviados: 71, conFaltante: 35, incidenciasTotal: 36, casos: { stock: 29, pickeo: 6, paqueteria: 1, otro: 0 },
     fill: ind(0.507, 98, false), stock: ind(0.408, 1, false), pickeo: ind(0.915, 98, false), fisica: ind(0.014, 1, false),
     envio: { ...ind(1, 100, true), universo: 54, enMeta: 54, buckets: [8, 24, 22, 0], fuera: [] },
     incidencias: [{ ov: 'COM-OV-04809', sucursal: 'Marina Vallarta', cliente: 'MOP', origen: 'paqueteria', tipo: 'Derrame', resolucion: 'Resuelto' }],
@@ -81,6 +81,19 @@ describe('HTML del Reporte semanal', () => {
     expect(h2).toContain('Meta: 98% o más');
     expect(h2).toContain('Meta: 1% o menos');
     expect(h2).toContain('12 nov a 18 nov');
+  });
+  it('surtido sobre los pedidos facturados (los de Ventas); un reporte sin `pedidos` cae a los enviados', () => {
+    const opc = { excluidasSucursales: [], aviso: null };
+    const h = htmlReporteVentas(base(), opc);
+    expect(h).toContain('97 pedidos facturados en la semana · 71 enviados.');
+    expect(h).toContain('35 de 97 con faltante');
+    expect(h).toContain('Incidencias por origen: 36 (37.1% de los pedidos)');
+    const r = base();
+    if (!r.surtido.ok) throw new Error('surtido');
+    const { pedidos: _, ...viejo } = r.surtido.datos;
+    const h2 = htmlReporteVentas({ ...r, surtido: { ok: true, datos: viejo as typeof r.surtido.datos } }, opc);
+    expect(h2).toContain('71 pedidos enviados en la semana.');
+    expect(h2).toContain('35 de 71 con faltante');
   });
   it('nombre de archivo', () => {
     expect(archivoVentas('2026-11-16', 'pdf')).toBe('reporte-ventas-2026-11-16.pdf');

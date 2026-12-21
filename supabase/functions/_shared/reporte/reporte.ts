@@ -33,7 +33,7 @@ export function calcularReporte(l: Lectura, cfg: ConfigReporte, lunes: string, c
   return {
     lunes, fin: finSemana(lunes), corte, leidoEn,
     ventas: con([l.facturas], () => calcularVentas(d(l.facturas), cfg, lunes)),
-    surtido: con([l.ovs, l.paquetes], () => calcularSurtido(d(l.ovs), d(l.paquetes), cfg, lunes)),
+    surtido: con([l.ovs, l.paquetes, l.facturas], () => calcularSurtido(d(l.ovs), d(l.paquetes), d(l.facturas), cfg, lunes)),
     atencion: con([l.ovs, l.descripciones], () => calcularAtencion(d(l.ovs), d(l.descripciones), cfg, lunes)),
     notas: con([l.notas], () => calcularNotas(d(l.notas), lunes)),
     sucursales: con([l.pendientes], () => calcularSaldosSucursales(d(l.pendientes), cfg, corte)),
