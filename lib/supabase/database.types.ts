@@ -255,6 +255,13 @@ export interface Database {
       franq_compra_cancelaciones: Tabla<Franq.FranqCompraCancelacion>;
       franq_compra_recepciones: Tabla<Franq.FranqCompraRecepcion>;
       franq_compra_recibido: Tabla<Franq.FranqCompraRecibido>;
+      franq_traspasos: Tabla<Franq.FranqTraspaso>;
+      franq_traspaso_lineas: Tabla<Franq.FranqTraspasoLinea>;
+      franq_traspaso_costos: Tabla<Franq.FranqTraspasoCosto>;
+      franq_traspaso_cancelaciones: Tabla<Franq.FranqTraspasoCancelacion>;
+      franq_traspaso_recepciones: Tabla<Franq.FranqTraspasoRecepcion>;
+      franq_traspaso_recibido: Tabla<Franq.FranqTraspasoRecibido>;
+      franq_traspaso_resoluciones: Tabla<Franq.FranqTraspasoResolucion>;
       recetas: Tabla<Receta>;
       insumos: Tabla<Insumo>;
       proveedores: Tabla<Catalogo>;
@@ -295,6 +302,10 @@ export interface Database {
       crm_festivos: Tabla<Crm.Festivo>;
     };
     Views: {
+      franq_traspasos_abiertos: {
+        Row: { id: number; company_id: number; destino_id: number };
+        Relationships: [];
+      };
       v_resumen: { Row: Registro<Resumen>; Relationships: [] };
       v_alerta_producto_canal: { Row: Registro<Alerta>; Relationships: [] };
       v_costo_producto: {
@@ -341,6 +352,11 @@ export interface Database {
       franq_recibir_compra: Franq.FuncionesFranq['franq_recibir_compra'];
       franq_entrada_directa: Franq.FuncionesFranq['franq_entrada_directa'];
       franq_compras_recepcion: Franq.FuncionesFranq['franq_compras_recepcion'];
+      franq_traspaso_destinos: Franq.FuncionesFranq['franq_traspaso_destinos'];
+      franq_traspaso_enviar: Franq.FuncionesFranq['franq_traspaso_enviar'];
+      franq_traspaso_recibir: Franq.FuncionesFranq['franq_traspaso_recibir'];
+      franq_traspaso_cancelar: Franq.FuncionesFranq['franq_traspaso_cancelar'];
+      franq_traspaso_resolver: Franq.FuncionesFranq['franq_traspaso_resolver'];
       franq_sugerir_insumos: Franq.FuncionesFranq['franq_sugerir_insumos'];
       franq_insumo_guardar: Franq.FuncionesFranq['franq_insumo_guardar'];
       franq_insumo_costo_guardar: Franq.FuncionesFranq['franq_insumo_costo_guardar'];
