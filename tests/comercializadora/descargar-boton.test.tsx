@@ -57,4 +57,23 @@ describe('botón Descargar genérico', () => {
     clic.mockRestore();
     vi.unstubAllGlobals();
   });
+  it('el Excel se pide con formato=xlsx y se baja con el nombre del PDF en .xlsx; si falla, muestra el error', async () => {
+    const pedidos: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => { pedidos.push(u); return new Response(new Blob(['PK']), { status: 200 }); }));
+    vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() }));
+    let nombre = '';
+    const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { nombre = this.download; });
+    const { unmount } = render(<Descargar base="/comercializadora/compras/descargar?periodo=2026-11-16" archivoPdf="compras-2026-11-16-todas.pdf" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Excel' }));
+    await waitFor(() => expect(clic).toHaveBeenCalled());
+    expect(pedidos).toEqual(['/thecoffee/comercializadora/compras/descargar?periodo=2026-11-16&formato=xlsx']);
+    expect(nombre).toBe('compras-2026-11-16-todas.xlsx');
+    clic.mockRestore();
+    unmount();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Zoho no respondió', { status: 502 })));
+    render(<Descargar base="/comercializadora/compras/descargar" archivoPdf="compras.pdf" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Excel' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Zoho no respondió'));
+    vi.unstubAllGlobals();
+  });
 });

@@ -65,4 +65,14 @@ describe('ruta de descarga del tablero de compras', () => {
     const r = await GET(url('formato=html'));
     expect([r.status, await r.text()]).toEqual([500, 'No se pudieron leer los datos de Comercializadora. Intenta de nuevo.']);
   });
+  it('Excel: libro .xlsx con los filtros, sin pasar por Chromium', async () => {
+    leer.mockResolvedValue(conDatos);
+    const r = await GET(url('periodo=2026-11-16&categoria=CAF&formato=xlsx'));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('Content-Type')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(r.headers.get('Content-Disposition')).toBe('attachment; filename="compras-2026-11-16-caf.xlsx"');
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]); // «PK»: un .xlsx es un zip
+    expect(pdf).not.toHaveBeenCalled();
+  });
 });

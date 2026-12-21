@@ -84,7 +84,7 @@ export function barrasApiladas(cols: { etiqueta: string; total: string; partes: 
 export const leyenda = (series: { nombre: string; color: string }[]) =>
   `<p class="peq">${series.map((s) => `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 10px;vertical-align:middle;background:${esc(s.color)}"></span>${esc(s.nombre)}`).join('')}</p>`;
 
-export function nombreArchivo(partes: string[], ext: 'html' | 'pdf'): string {
+export function nombreArchivo(partes: string[], ext: 'html' | 'pdf' | 'xlsx'): string {
   const slug = partes.join('-').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return `${slug}.${ext}`;
 }

@@ -4,34 +4,39 @@ import { useState } from 'react';
 import { publica } from '@/lib/ruta';
 import { Download } from 'lucide-react';
 
+type Pedido = 'pdf' | 'xlsx';
+const FALLA: Record<Pedido, string> = { pdf: 'No se pudo generar el PDF.', xlsx: 'No se pudo generar el Excel.' };
+
 /**
- * «Descargar» HTML / PDF de un reporte. HTML: enlace directo. PDF: se pide con fetch para poder mostrar el error
- * y ofrecer el HTML si falla (spec §5). `base` es la ruta de descarga con sus filtros; aquí se agrega el formato.
+ * «Descargar» HTML / PDF / Excel de un reporte. HTML: enlace directo. PDF y Excel: se piden con fetch para poder
+ * mostrar el error y ofrecer el HTML si fallan (spec §5). `base` es la ruta de descarga con sus filtros; aquí se agrega
+ * el formato. El Excel se llama como el PDF, con extensión .xlsx.
  */
 export function Descargar({ base, archivoPdf }: { base: string; archivoPdf: string }) {
-  const con = (formato: 'html' | 'pdf') =>
+  const con = (formato: 'html' | Pedido) =>
     `${publica(base)}${base.includes('?') ? '&' : '?'}formato=${formato}`;
-  const [pendiente, setPendiente] = useState(false);
+  const archivo: Record<Pedido, string> = { pdf: archivoPdf, xlsx: archivoPdf.replace(/\.pdf$/, '') + '.xlsx' };
+  const [pendiente, setPendiente] = useState<Pedido | null>(null);
   const [error, setError] = useState<string | null>(null);
-  async function pdf() {
-    setPendiente(true);
+  async function bajar(formato: Pedido) {
+    setPendiente(formato);
     setError(null);
     try {
-      const r = await fetch(con('pdf'));
-      if (!r.ok) throw new Error((await r.text()) || 'No se pudo generar el PDF.');
+      const r = await fetch(con(formato));
+      if (!r.ok) throw new Error((await r.text()) || FALLA[formato]);
       const url = URL.createObjectURL(await r.blob());
       const a = document.createElement('a');
       a.href = url;
-      a.download = archivoPdf;
+      a.download = archivo[formato];
       document.body.appendChild(a);
       a.click();
       a.remove();
       // Safari y Firefox cancelan la descarga si el enlace se revoca en el mismo instante.
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo generar el PDF.');
+      setError(e instanceof Error ? e.message : FALLA[formato]);
     } finally {
-      setPendiente(false);
+      setPendiente(null);
     }
   }
   return (
@@ -40,8 +45,11 @@ export function Descargar({ base, archivoPdf }: { base: string; archivoPdf: stri
       <a href={con('html')} download className="font-semibold underline">
         HTML
       </a>
-      <button type="button" onClick={pdf} disabled={pendiente} className="font-semibold underline">
-        {pendiente ? 'Generando PDF…' : 'PDF'}
+      <button type="button" onClick={() => bajar('pdf')} disabled={pendiente !== null} className="font-semibold underline">
+        {pendiente === 'pdf' ? 'Generando PDF…' : 'PDF'}
+      </button>
+      <button type="button" onClick={() => bajar('xlsx')} disabled={pendiente !== null} className="font-semibold underline">
+        {pendiente === 'xlsx' ? 'Generando Excel…' : 'Excel'}
       </button>
       {error && (
         <span role="alert" className="text-bad">
