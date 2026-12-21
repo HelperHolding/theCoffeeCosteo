@@ -343,23 +343,27 @@ const configuradas: ConfigSucursal[] = [
   // Jorge Montelongo), así que el franquiciatario del grupo GDL no la recibe. lookerStoreId 722 = «The Coffee Plaza
   // Sania GDL» en la API y apertura 722 «Plaza Sania GDL» del sitio viejo (el nombre igual enlaza sus pedidos de la
   // Comercializadora; Zoho la llama igual). Sin tienda en el CRM todavía. Entra al Tablero Guadalajara (ciudad y
-  // sucursales_ciudades, migración 131) solo con el POS: sin tiendas en el portal de Rappi.
-  delPos('Guadalajara')(808, 722, 'Plaza Sania GDL', 'Vallarta Poniente · Av. Vallarta'),
+  // sucursales_ciudades, migración 131). Rappi del portal desde la migración 132 (2026-12-21): «The Coffee Sania»
+  // (MX1930507040, sin Turbo), primer pedido el 19-dic.
+  conPortal(delPos('Guadalajara')(808, 722, 'Plaza Sania GDL', 'Vallarta Poniente · Av. Vallarta')),
   // Aperturas del 17 y 18 de diciembre (2026-12-18, pedido de Carlos). Nombres como en el sitio viejo, que enlazan sus
   // pedidos de la Comercializadora (Sonata con `aperturaLegado`). Sin tienda en el CRM. Validadas con
   // validar-sucursal.ts: venta = suma por productos (0 ¢). Kauma y Romina abrieron con una inauguración por la tarde o
   // la noche del 17; por eso el validador avisa el horario.
-  // Entran solo con el POS: ya están en el Partner de Rappi, y el portal se prende cuando n8n thecoffee pase sus tiendas.
+  // Rappi del portal desde la migración 132 (2026-12-21; Rappi las ligó a nuestra cuenta ese día), sin Turbo.
   // - Kauma Cumbres MTY: «The Coffee Kauma Cumbres MTY» y apertura 719. 48 pedidos el 17-dic (de las 18 a las 21 h). Su
   //   pedido de prueba del 15-dic ($54) entra al historial con el corte de 8 días: se acepta (doc 15).
-  delPos('Monterrey', 'America/Monterrey')(805, 719, 'Kauma Cumbres MTY', 'Cumbres'),
+  //   Rappi: «The Coffee - Kauma Cumbres» (MX1930510938), sin pedidos al 21-dic.
+  conPortal(delPos('Monterrey', 'America/Monterrey')(805, 719, 'Kauma Cumbres MTY', 'Cumbres')),
   // - Mercado Romina (Tabasco): «The Coffee Mercado Romina» y apertura 752. 43 pedidos el 17-dic (de las 20 a las 23 h);
   //   la inauguración siguió hasta la 1 h del 18 (esos pedidos cuentan en el 18).
-  delPos('Villahermosa')(843, 752, 'Mercado Romina', 'Mercado Romina'),
+  //   Rappi: «The Coffee Mercado Romina» (MX1930510865), primer pedido el 18-dic.
+  conPortal(delPos('Villahermosa')(843, 752, 'Mercado Romina', 'Mercado Romina')),
   // - Sonata Puebla: «The Coffee Sonata» (lookerStoreId 715; el sitio viejo la tiene como apertura 714 «Sonata Puebla»
   //   y no hay apertura 715). Antes se llamaba «The Coffee Parque las Antenas» en la API (doc 02), igual que la 800.
   //   Arrancó el 18-dic.
-  { ...delPos('Puebla')(802, 715, 'Sonata Puebla', 'Lomas de Angelópolis · Sonata'), aperturaLegado: 714 },
+  //   Rappi: «The Coffee Sonata» (MX1930508887), primer pedido el 20-dic.
+  conPortal({ ...delPos('Puebla')(802, 715, 'Sonata Puebla', 'Lomas de Angelópolis · Sonata'), aperturaLegado: 714 }),
 ];
 
 export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) =>
