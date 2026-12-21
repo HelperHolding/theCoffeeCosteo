@@ -11,7 +11,7 @@ import type { SaldoCliente, SaldosExternos, SaldosSucursales } from '../../../su
 import { finSemana } from '../../../supabase/functions/_shared/reporte/fechas.ts';
 import { barrasApiladas, crudo, documento, esc, leyenda, nombreArchivo, seccion, tabla } from './html';
 
-export const archivoVentas = (semana: string, ext: 'html' | 'pdf') => nombreArchivo(['reporte-ventas', semana], ext);
+export const archivoVentas = (semana: string, ext: 'html' | 'pdf' | 'xlsx') => nombreArchivo(['reporte-ventas', semana], ext);
 
 const pct = (x: number | null, d = 1) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`);
 // Solo símbolos que tiene Open Sans, la única fuente de Chromium en Vercel: nada de ▲ ▼ ≥ ≤ →.

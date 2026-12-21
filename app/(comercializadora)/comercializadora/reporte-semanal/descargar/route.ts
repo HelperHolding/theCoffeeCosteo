@@ -6,6 +6,8 @@ import { com } from '@/lib/comercializadora/consultas';
 import { normalizarConfigReporte } from '../../../../../supabase/functions/_shared/reporte/config.ts';
 import { archivoVentas, htmlReporteVentas } from '@/lib/comercializadora/exportar/reporteVentas';
 import { htmlAPdf, MENSAJE_FALLA_PDF } from '@/lib/comercializadora/exportar/pdf';
+import { libroXlsx } from '@/lib/comercializadora/exportar/excel';
+import { hojasReporteVentas } from '@/lib/comercializadora/exportar/excelVentas';
 import { parametrosDescarga, respuestaArchivo, respuestaError } from '@/lib/comercializadora/exportar/descarga';
 
 export const runtime = 'nodejs';
@@ -26,10 +28,12 @@ export async function GET(req: Request) {
     com(db).from('com_reporte_config').select('config').eq('id', 1).maybeSingle(),
   ]);
   if (!r.ok) return respuestaError(502, r.error);
-  const html = htmlReporteVentas(r.reporte, {
+  const opc = {
     excluidasSucursales: normalizarConfigReporte(cfgR.data?.config).excluir_saldos_sucursales,
     aviso: r.aviso,
-  });
+  };
+  if (formato === 'xlsx') return respuestaArchivo(libroXlsx(hojasReporteVentas(r.reporte, opc)), archivoVentas(semana, 'xlsx'), 'xlsx');
+  const html = htmlReporteVentas(r.reporte, opc);
   if (formato === 'html') return respuestaArchivo(html, archivoVentas(semana, 'html'), 'html');
   try {
     return respuestaArchivo(await htmlAPdf(html), archivoVentas(semana, 'pdf'), 'pdf');
