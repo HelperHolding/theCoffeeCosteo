@@ -77,10 +77,11 @@ describe('Excel del tablero de compras', () => {
       { zoho_po_id: 'P1', sku: 'INS-CAF-001', nombre: 'Café grano', pendiente: 5 },
       { zoho_po_id: 'P1', sku: 'INS-CAF-002', nombre: 'Café molido', pendiente: 2 },
     ],
+    leadTimes: { 'INS-CAF-001': { dias: 12, omision: false }, 'INS-CAF-002': { dias: 7, omision: true } },
   };
   const t = armarTablero(datos, { periodo: '2026-11-16', categoria: 'CAF', proveedor: null, comprador: null }, '2026-11-26');
   const plan: PlanCompra = {
-    filas: [{ urgencia: 'Urgente', sku: 'INS-CAF-001', nombre: 'Café grano', proveedor: 'Prov A', categoria: 'CAF', decision: 'PEDIR', inventario: 3, faltaSurtir: 0, dias: 2.345, pedir: [10, 0], costo: [1500, 0], llega: null, llegaVencida: false }],
+    filas: [{ urgencia: 'Urgente', sku: 'INS-CAF-001', nombre: 'Café grano', proveedor: 'Prov A', categoria: 'CAF', decision: 'PEDIR', inventario: 3, faltaSurtir: 0, dias: 2.345, pedir: [10, 0], costo: [1500, 0], llega: null, llegaVencida: false, leadTime: { dias: 12, omision: false } }],
     urgentes: { n: 1, monto: 1500 }, pronto: { n: 0, monto: 0 }, faltan: 1500,
   };
   const opc = { plan, errorPlan: null, leidoEn: '2026-11-26T18:00:00Z', ultimaSync: '2026-11-26T17:52:00Z' };
@@ -98,10 +99,10 @@ describe('Excel del tablero de compras', () => {
     expect(f.at(-1)).toEqual(['Faltan por comprar (plan de compra, esta semana)', 1500]);
   });
   it('plan de compra con números; OCs por llegar con una fila por artículo', () => {
-    expect(filas(wb, 'Plan de compra')[1]).toEqual(['Urgente', 'Café grano', 'INS-CAF-001', 'Prov A', 'CAF', 'PEDIR', 3, 0, 2.3, 10, 1500, 0, 0, undefined, '']);
+    expect(filas(wb, 'Plan de compra')[1]).toEqual(['Urgente', 'Café grano', 'INS-CAF-001', 'Prov A', 'CAF', 'PEDIR', 3, 0, 2.3, 12, '', 10, 1500, 0, 0, undefined, '']);
     expect(filas(wb, 'OCs por llegar').slice(1)).toEqual([
-      ['COM-OC-1', 'Prov A', '2026-11-30', 'En plazo', 1000, 'INS-CAF-001', 'Café grano', 5],
-      ['COM-OC-1', 'Prov A', '2026-11-30', 'En plazo', 1000, 'INS-CAF-002', 'Café molido', 2],
+      ['COM-OC-1', 'Prov A', '2026-11-30', 'En plazo', 1000, 'INS-CAF-001', 'Café grano', 5, 12, ''],
+      ['COM-OC-1', 'Prov A', '2026-11-30', 'En plazo', 1000, 'INS-CAF-002', 'Café molido', 2, 7, 'Sí'],
     ]);
   });
   it('sin plan: la hoja dice por qué', () => {

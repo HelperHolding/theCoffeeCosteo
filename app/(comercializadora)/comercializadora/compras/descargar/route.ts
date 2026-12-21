@@ -42,7 +42,7 @@ export async function GET(req: Request) {
   let plan = null, errorPlan = motor.ok ? null : motor.error;
   if (motor.ok) {
     try {
-      plan = planCompra(motor.S, t.filtros, hoy);
+      plan = planCompra(motor.S, t.filtros, hoy, datos.leadTimes);
     } catch {
       errorPlan = 'No se pudo armar el plan con los datos del plan de abastos.';
     }

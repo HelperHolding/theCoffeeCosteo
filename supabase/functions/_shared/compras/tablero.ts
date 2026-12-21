@@ -9,7 +9,9 @@ export type OcT = Pick<FilaOc, "zoho_po_id" | "folio" | "proveedor" | "comprador
 export type RecT = { zoho_po_id: string; fecha: string; monto: number; por_categoria: PorCategoria };
 export type VentaT = { semana: string; venta_total_ci: number; por_categoria_ci: PorCategoria };
 export type LineaAbierta = { zoho_po_id: string; sku: string; nombre: string; pendiente: number };
-export type DatosCompras = { ocs: OcT[]; recepciones: RecT[]; ventas: VentaT[]; lineas: LineaAbierta[] };
+/** Lead time teórico de un SKU en días; `omision` = no está capturado y se usó el de Configuración. */
+export type LeadTimeSku = { dias: number; omision: boolean };
+export type DatosCompras = { ocs: OcT[]; recepciones: RecT[]; ventas: VentaT[]; lineas: LineaAbierta[]; leadTimes?: Record<string, LeadTimeSku> };
 export type Periodo = { clave: string; tipo: "semana" | "mes"; etiqueta: string; lunes: string[]; ini: string; fin: string };
 export type Semaforo = "ok" | "cerca" | "fuera";
 export type Indicadores = {
@@ -20,7 +22,7 @@ export type Indicadores = {
   mayor: { proveedor: string; monto: number } | null;
 };
 export type FilaProveedor = { proveedor: string; ocs: number; monto: number; registro: number; recibidas: number; aTiempo: number; atrasadas: number; pendVencidas: number; pendEnPlazo: number; lead: number | null };
-export type OcPorLlegar = { folio: string; proveedor: string; arribo: string | null; estado: "Vencida" | "En plazo" | "Sin fecha"; monto: number; articulos: { sku: string; nombre: string; pendiente: number }[] };
+export type OcPorLlegar = { folio: string; proveedor: string; arribo: string | null; estado: "Vencida" | "En plazo" | "Sin fecha"; monto: number; articulos: { sku: string; nombre: string; pendiente: number; leadTime?: LeadTimeSku | null }[] };
 export type PuntoSerie = { semana: string; venta: number; compras: number; presupuesto: number };
 export type TableroCompras = {
   periodo: Periodo; anterior: Periodo; filtros: FiltrosCompras; hoy: string;
@@ -167,7 +169,8 @@ export function porLlegar(d: DatosCompras, f: FiltrosCompras, hoy: string): OcPo
       folio: o.folio, proveedor: o.proveedor, arribo: o.arribo,
       estado: !o.arribo ? "Sin fecha" : o.arribo < hoy ? "Vencida" : "En plazo",
       monto: montoCat(o.por_categoria, o.monto_ins, f.categoria),
-      articulos: (lineas.get(o.zoho_po_id) ?? []).map(({ sku, nombre, pendiente }) => ({ sku, nombre, pendiente })),
+      articulos: (lineas.get(o.zoho_po_id) ?? []).map(({ sku, nombre, pendiente }) =>
+        d.leadTimes ? { sku, nombre, pendiente, leadTime: d.leadTimes[sku] ?? null } : { sku, nombre, pendiente }),
     }))
     .sort((a, b) => (a.arribo ?? "9999").localeCompare(b.arribo ?? "9999") || a.folio.localeCompare(b.folio));
 }

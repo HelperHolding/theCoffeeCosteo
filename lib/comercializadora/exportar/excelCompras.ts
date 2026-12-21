@@ -64,13 +64,13 @@ export function hojasTableroCompras(
     ? {
         nombre: 'Plan de compra',
         filas: [
-          ['Urgencia', 'Artículo', 'SKU', 'Proveedor', 'Categoría', 'Decisión', 'Inventario', 'Falta surtir', 'Días que alcanza', 'Pedir esta semana', 'Costo esta semana', 'Pedir próxima', 'Costo próxima', 'Llega', 'Llegada vencida'],
+          ['Urgencia', 'Artículo', 'SKU', 'Proveedor', 'Categoría', 'Decisión', 'Inventario', 'Falta surtir', 'Días que alcanza', 'Lead time (días)', 'Lead time por omisión', 'Pedir esta semana', 'Costo esta semana', 'Pedir próxima', 'Costo próxima', 'Llega', 'Llegada vencida'],
           ...o.plan.filas.map((f) => [
             f.urgencia, f.nombre, f.sku, f.proveedor, f.categoria, f.decision, f.inventario, f.faltaSurtir,
-            f.dias == null ? null : Math.round(f.dias * 10) / 10, f.pedir[0], f.costo[0], f.pedir[1], f.costo[1], f.llega, f.llegaVencida ? 'Sí' : '',
+            f.dias == null ? null : Math.round(f.dias * 10) / 10, f.leadTime?.dias ?? null, f.leadTime?.omision ? 'Sí' : '', f.pedir[0], f.costo[0], f.pedir[1], f.costo[1], f.llega, f.llegaVencida ? 'Sí' : '',
           ]),
         ],
-        formatos: { 6: 'decimal', 7: 'decimal', 8: 'decimal', 9: 'decimal', 10: 'pesos', 11: 'decimal', 12: 'pesos' },
+        formatos: { 6: 'decimal', 7: 'decimal', 8: 'decimal', 9: 'entero', 11: 'decimal', 12: 'pesos', 13: 'decimal', 14: 'pesos' },
       }
     : hojaError('Plan de compra', `No se pudo calcular el plan de compra: ${o.errorPlan ?? ''}`);
 
@@ -87,14 +87,14 @@ export function hojasTableroCompras(
   const porLlegar: HojaExcel = {
     nombre: 'OCs por llegar',
     filas: [
-      ['Folio', 'Proveedor', 'Arribo', 'Estado', 'Monto OC', 'SKU', 'Artículo', 'Pendiente'],
+      ['Folio', 'Proveedor', 'Arribo', 'Estado', 'Monto OC', 'SKU', 'Artículo', 'Pendiente', 'Lead time (días)', 'Lead time por omisión'],
       ...t.porLlegar.flatMap((x) =>
         x.articulos.length
-          ? x.articulos.map((a) => [x.folio, x.proveedor, x.arribo, x.estado, x.monto, a.sku, a.nombre, a.pendiente])
-          : [[x.folio, x.proveedor, x.arribo, x.estado, x.monto, null, null, null]],
+          ? x.articulos.map((a) => [x.folio, x.proveedor, x.arribo, x.estado, x.monto, a.sku, a.nombre, a.pendiente, a.leadTime?.dias ?? null, a.leadTime?.omision ? 'Sí' : ''])
+          : [[x.folio, x.proveedor, x.arribo, x.estado, x.monto, null, null, null, null, null]],
       ),
     ],
-    formatos: { 4: 'pesos', 7: 'decimal' },
+    formatos: { 4: 'pesos', 7: 'decimal', 8: 'entero' },
   };
 
   return [general, indicadores, evolucion, plan, proveedores, porLlegar];
