@@ -49,6 +49,8 @@ Deno.test("paridad: calidad de surtido con los datos del 23 nov (spec §7, punto
   // Difieren de 71/33/34 (29/4/1) y de 55/54 del reporte a mano solo por OV-04803 y OV-04814 (spec §7 punto 3:
   // el reporte a mano contó el reenvío como envío; la regla del portal toma el primer paquete, del 14 nov).
   assertEquals([s.enviados, s.conFaltante, s.incidenciasTotal], [69, 31, 32]);
+  if (!r23.ventas.ok) throw new Error(r23.ventas.error);
+  assertEquals(s.pedidos, r23.ventas.datos.pedidos);
   assertEquals(s.casos, { stock: 27, pickeo: 4, paqueteria: 1, otro: 0 });
   assertEquals([s.envio.universo, s.envio.enMeta], [54, 54]);
   // Foto del comportamiento actual; diferencia con [8, 25, 21, 1] sin folio identificado (spec §7 punto 4).
@@ -61,6 +63,8 @@ Deno.test("paridad: calidad de surtido con la captura del 25 nov (spec §7, punt
   // Los paquetes posteriores al domingo ya no cuentan (el punto 2 lo resuelve la regla). Universo y stock igualan
   // al reporte a mano (71, 29); pickeo +2 y faltante +2 son las incidencias capturadas después (punto 1).
   assertEquals([s.enviados, s.conFaltante, s.incidenciasTotal], [71, 35, 36]);
+  // Base de los porcentajes: los mismos pedidos facturados que Ventas.
+  assertEquals(s.pedidos, 97);
   assertEquals(s.casos, { stock: 29, pickeo: 6, paqueteria: 1, otro: 0 });
   assertEquals([s.envio.universo, s.envio.enMeta, s.envio.buckets], [54, 54, [8, 24, 22, 0]]);
 });
