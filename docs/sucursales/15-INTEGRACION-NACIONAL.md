@@ -351,9 +351,52 @@ Montelongo.
   - Con `--aplicar` se detiene si 808 todavía no está en main.
   - Rechaza las cuentas que ven o vieron otras sucursales, las cuentas internas y las que tienen otros módulos o el
     módulo en otro nivel.
-- **Rappi:** sin tiendas en el portal por ahora (n8n thecoffee, en solo lectura, 17-dic).
+- **Rappi:** sin tiendas en el portal el 17-dic. Desde el 21-dic tiene tienda MX1930507040 (ver «Aperturas del 17 y 18
+  de diciembre»).
 - **Otras aperturas en la API sin alta** (inventario del 10 al 17 de diciembre): solo Kauma Cumbres MTY (805) tiene un
   pedido (de prueba, el 15-dic). Las demás no tienen ni un pedido y se dan de alta cuando vendan:
   - Guadalajara: Niños Héroes (826), Country (838), Clouthier (841) y Urban Center (848);
   - resto de Jalisco: Plaza Vertika Cd. Guzmán (803) y Malecón Ocotlán (824);
   - las de la lista anterior (802, 814, 823, 843, 847) y otras 29, más dos internas (Station TTG 539 y DEV 592).
+
+## Aperturas del 17 y 18 de diciembre (2026-12-18)
+
+Carlos las pidió el 18-dic: empiezan a vender y ya están dadas de alta en nuestro Partner de Rappi. Las tres entran con
+el POS y con Rappi del portal (ver abajo). Ninguna tiene tienda en el CRM. Sus nombres son los del sitio viejo, que
+enlazan sus pedidos de la Comercializadora.
+
+| Sucursal (company / lookerStoreId) | Ciudad | Zona | Día validado | Resultado |
+| --- | --- | --- | --- | --- |
+| Kauma Cumbres MTY (805 / 719) | Monterrey | `America/Monterrey` | 17-dic, cerrado | 48 pedidos · $10,308.00 · 0 ¢ |
+| Mercado Romina (843 / 752) | Villahermosa (Tabasco) | hora del centro | 17-dic, cerrado | 43 · $6,606.00 · 0 ¢ |
+| Sonata Puebla (802 / 715) | Puebla | hora del centro | 18-dic, hasta las 12 h | 22 · $3,218.00 · 0 ¢ |
+
+- **Validación** con `scripts/sucursales/validar-sucursal.ts`. La venta es igual a la suma por productos en las tres.
+  - El validador dice «REVISAR» solo por el horario del primer día. Kauma vendió el 17 de las 18 a las 21 h. Romina
+    vendió el 17 de las 20 a las 23 h, y la inauguración siguió hasta la 1 h del 18 (esos pedidos cuentan en el 18).
+    El 18, Romina abrió a las 11 h. Sonata abrió el 18 a las 11 h.
+  - Kauma tiene un pedido de prueba el 15-dic ($54), antes de abrir. El corte diario de 8 días lo va a guardar en el
+    historial y en el BI. Se acepta; si se quiere quitar, se borra a mano después del primer corte.
+- **Sonata:** en la API es «The Coffee Sonata», con lookerStoreId 715. Antes se llamaba «The Coffee Parque las Antenas»,
+  igual que la 800 (doc 02). En el sitio viejo es la apertura 714 «Sonata Puebla» y no existe una apertura 715. Por eso
+  su config trae `aperturaLegado: 714`, y sus pedidos de la Comercializadora se leen de la 714 con el mismo candado de
+  nombre.
+- **No confundir** con Paseo Tabasco (823 / 733) ni con Plaza San Agustín MTY (825 / 735): todavía no tienen pedidos.
+- **Rappi del portal (21-dic):** Rappi ligó las cuatro aperturas, Sania incluida, a nuestra cuenta de Partners. Todas
+  son de la marca The Coffee (575472), canal normal y sin Turbo. n8n thecoffee da de alta sus tiendas en
+  `rappi_tiendas` con la migración 132 (PR #329); este PR les prende `conPortal`.
+
+  | Sucursal | Tienda de Rappi | Primer pedido |
+  | --- | --- | --- |
+  | Plaza Sania GDL (808) | MX1930507040 «The Coffee Sania» | 19-dic |
+  | Kauma Cumbres MTY (805) | MX1930510938 «The Coffee - Kauma Cumbres» | ninguno al 21-dic |
+  | Mercado Romina (843) | MX1930510865 «The Coffee Mercado Romina» | 18-dic |
+  | Sonata Puebla (802) | MX1930508887 «The Coffee Sonata» | 20-dic |
+
+  - **Orden:** primero el merge del #329 y la 132 en producción, y RAPPI_TIENDAS en el servidor del lector. Luego se
+    repone el historial desde el 18-dic. Después va este PR y el recorte del Tablero (`scripts/sucursales/corte.ts
+    --companias 808,805,843,802` desde el 18-dic), cuadrado contra `rappi_pedidos`.
+  - Paseo Tabasco (823, MX1930511182) y Guadalupe Inn (MX1930510458) ya aparecen en la cuenta, pero sin pedidos. Se dan
+    de alta cuando vendan.
+- **Después del merge, con OK:** accesos de quien ve todas, ahora con `having count(*) >= 87`. A Sania (808) también
+  le falta este paso.

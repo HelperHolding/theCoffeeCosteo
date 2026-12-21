@@ -192,8 +192,12 @@ describe('pestaña Rappi', () => {
     expect(sucursalInfo(configDe(778)!)).toMatchObject({ rappiPortal: false });
   });
 
-  it('Plaza Sania GDL: en Guadalajara solo con el POS (sin tiendas en el portal todavía)', () => {
-    expect(configDe(808)).toMatchObject({ ciudad: 'Guadalajara', rappi: false });
-    expect(sucursalInfo(configDe(808)!)).toMatchObject({ rappiPortal: false });
+  it('aperturas de diciembre (Sania, Kauma Cumbres, Mercado Romina y Sonata) con el portal desde la migración 132', () => {
+    expect(configDe(808)).toMatchObject({ ciudad: 'Guadalajara', rappi: false, rappiPortal: true });
+    expect(configDe(805)).toMatchObject({ ciudad: 'Monterrey', zona: 'America/Monterrey', rappiPortal: true });
+    expect(configDe(843)).toMatchObject({ ciudad: 'Villahermosa', rappiPortal: true });
+    expect(configDe(802)).toMatchObject({ ciudad: 'Puebla', lookerStoreId: 715, aperturaLegado: 714, rappiPortal: true });
+    for (const id of [808, 805, 843, 802])
+      expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
   });
 });
