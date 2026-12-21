@@ -75,10 +75,19 @@ export type Seccion = 'inicio' | IdModulo | 'soporte';
 /**
  * Sucursal abierta en Franquiciatarios. gestor = gerente, franquiciatario o admin del módulo; pyl = franquiciatario o
  * admin (el P&L no lo ve la gerencia); panel = franquiciatario (o admin) con varias sucursales: lleva el grupo «Mis
- * sucursales» (panel, rendimiento y comparativa). Sin sucursal abierta ({ panel: true }) solo va ese grupo.
+ * sucursales» (panel, rendimiento y comparativa); traspasos = la sucursal traspasa con otras (franq_traspaso_grupos,
+ * hoy solo las de GDL). Sin sucursal abierta ({ panel: true }) solo va ese grupo.
  */
 export type Franquicia =
-  | { companyId: number; nombre: string; gestor: boolean; varias: boolean; pyl?: boolean; panel?: boolean }
+  | {
+      companyId: number;
+      nombre: string;
+      gestor: boolean;
+      varias: boolean;
+      pyl?: boolean;
+      panel?: boolean;
+      traspasos?: boolean;
+    }
   | { panel: true };
 
 const grupoPanel: Grupo = {
@@ -109,6 +118,7 @@ export function gruposFranquicia(f: Franquicia): Grupo[] {
         { href: `${b}/tira`, nombre: 'Tira de venta', icono: ReceiptText },
         { href: `${b}/conteo`, nombre: 'Conteo de insumos', icono: ClipboardList },
         { href: `${b}/recepciones`, nombre: 'Recepciones', icono: ArrowDownToLine },
+        ...(f.traspasos ? [{ href: `${b}/traspasos`, nombre: 'Traspasos', icono: ArrowLeftRight }] : []),
         { href: `${b}/caja`, nombre: 'Caja', icono: Banknote },
         { href: `${b}/mermas`, nombre: 'Mermas', icono: Trash2 },
         { href: `${b}/roles`, nombre: 'Roles', icono: Users },

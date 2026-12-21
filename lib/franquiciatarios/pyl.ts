@@ -67,6 +67,9 @@ export interface EntradaPyl {
   comisionRappi: number;
   /** Compras del mes con IVA (pesos): pedidos a la Comercializadora + lo recibido de proveedores. */
   compras: number;
+  /** Traspasos del mes con IVA (pesos), lo recibido × costo fijado al enviar (migración 133). */
+  traspasosRecibidos?: number;
+  traspasosEnviados?: number;
   cajaChica: number;
   fijos: FijoVigente[];
 }
@@ -90,6 +93,8 @@ export interface Pyl {
 }
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
+const pesosNota = (x: number) =>
+  x.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
 
 /**
  * Estado de resultados del mes. Todo en pesos y SIN IVA salvo la primera línea (venta con IVA) y el punto de
@@ -103,7 +108,11 @@ export function armarPyl(e: EntradaPyl): Pyl {
   const netas = sinIva(venta);
   const comisiones = sinIva((e.ventaRappiCent / 100) * e.comisionRappi + e.comisionPosCent / 100);
   const compras = sinIva(e.compras);
-  const bruto = netas - comisiones - compras;
+  // Neto: lo recibido de otras sucursales es costo; lo enviado (y recibido allá) se le quita a esta.
+  const tRec = e.traspasosRecibidos ?? 0;
+  const tEnv = e.traspasosEnviados ?? 0;
+  const traspasos = sinIva(tRec - tEnv);
+  const bruto = netas - comisiones - compras - traspasos;
   const contribucion = bruto - e.cajaChica;
   const fijos = e.fijos.reduce((s, f) => s + f.monto, 0);
   const utilidad = contribucion - fijos;
@@ -156,6 +165,19 @@ export function armarPyl(e: EntradaPyl): Pyl {
       false,
       'Comercializadora (pedidos del mes) y proveedores (lo recibido en el mes), sin IVA',
     ),
+    ...(tRec || tEnv
+      ? [
+          // Neto: si envió más de lo que recibió, baja el costo; se muestra en positivo como ingreso para no leer «− −».
+          L(
+            'traspasos',
+            traspasos < 0 ? 'Traspasos entre sucursales (neto enviado)' : 'Traspasos entre sucursales',
+            Math.abs(traspasos),
+            traspasos < 0 ? 'ingreso' : 'costo',
+            false,
+            `Recibido ${pesosNota(sinIva(tRec))} − enviado ${pesosNota(sinIva(tEnv))}, a costo de la que envía, sin IVA`,
+          ),
+        ]
+      : []),
     L('bruto', 'Margen bruto', bruto, 'subtotal'),
     L('caja', 'Caja chica', e.cajaChica, 'costo', false, 'Gastos vigentes del mes'),
     L('contribucion', 'Contribución', contribucion, 'subtotal'),

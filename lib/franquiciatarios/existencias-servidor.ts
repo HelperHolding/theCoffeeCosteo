@@ -113,13 +113,20 @@ async function presentacionesDe(insumos: FranqInsumo[]): Promise<Map<string, num
 export async function leerExistencias(db: Db, cfg: ConfigSucursal): Promise<ExistenciasSucursal | null> {
   const hoy = diaOperacion();
   const desde = sumarDias(hoy, -(DIAS_EXISTENCIAS - 1));
-  const [insumos, conteos, entradas, mermas] = await Promise.all([
+  const [insumos, conteos, entradas, mermas, salidas] = await Promise.all([
     db.from('franq_insumos').select('*').eq('company_id', cfg.companyId),
     db.from('franq_conteos').select('*').eq('company_id', cfg.companyId).gte('dia', desde),
     db.from('franq_entradas').select('*').eq('company_id', cfg.companyId).gte('dia', desde).order('id'),
     db.from('franq_mermas').select('*').eq('company_id', cfg.companyId).gte('dia', desde).order('id'),
+    // Traspasos enviados (migración 133): salen al enviar. Un día de colchón: el día de operación empieza a las 4 am.
+    db
+      .from('franq_traspaso_lineas')
+      .select('insumo_id,cantidad,registrado_en')
+      .eq('company_id', cfg.companyId)
+      .gte('registrado_en', sumarDias(desde, -1))
+      .order('id'),
   ]);
-  if (insumos.error || conteos.error || entradas.error || mermas.error) return null;
+  if (insumos.error || conteos.error || entradas.error || mermas.error || salidas.error) return null;
   const lista = insumos.data ?? [];
   const [presentaciones, c] = await Promise.all([
     presentacionesDe(lista),
@@ -133,6 +140,7 @@ export async function leerExistencias(db: Db, cfg: ConfigSucursal): Promise<Exis
       conteos: conteos.data ?? [],
       entradas: entradas.data ?? [],
       mermas: mermas.data ?? [],
+      salidas: salidas.data ?? [],
       consumo: c.consumo,
       antes: c.antes,
       presentaciones,

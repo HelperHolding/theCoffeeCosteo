@@ -977,3 +977,113 @@ export async function entradaDirecta(datos: {
     (id) => ({ tipo: 'compra', id: Number(id) }),
   );
 }
+
+// ─── Traspasos entre sucursales (migración 133) ─────────────────────────────────────────────────────────────────
+const SOLO_GESTOR_TRASPASOS = 'Solo el gerente o el franquiciatario envían traspasos y resuelven diferencias.';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Envía un traspaso a otra sucursal del grupo (gerencia). `idempotencia` la genera la pantalla una vez por envío:
+ * un doble toque o un reintento sin red devuelve el mismo traspaso.
+ */
+export async function enviarTraspaso(datos: {
+  companyId: number;
+  destino: number;
+  lineas: { insumo: number; cantidad: number; destino?: number | null }[];
+  nota?: string | null;
+  idempotencia: string;
+}): Promise<Resultado> {
+  const c = await contexto(datos.companyId);
+  if (!c || !esGestorFranq(c.rol)) return { error: SOLO_GESTOR_TRASPASOS };
+  const lineas = Array.isArray(datos.lineas) ? datos.lineas : [];
+  if (!lineas.length || lineas.length > 100) return { error: 'Agrega de 1 a 100 artículos.' };
+  if (
+    lineas.some(
+      (l) =>
+        !Number.isSafeInteger(Number(l?.insumo)) ||
+        !(Number(l?.cantidad) > 0 && Number(l.cantidad) <= 100000) ||
+        (l.destino !== null && l.destino !== undefined && !Number.isSafeInteger(Number(l.destino))),
+    )
+  )
+    return { error: 'Revisa los artículos: cada uno lleva una cantidad mayor que 0.' };
+  if (!UUID.test(String(datos.idempotencia ?? ''))) return { error: 'Vuelve a abrir el traspaso e intenta de nuevo.' };
+  const disp = await dispositivo();
+  return ejecutar(() =>
+    c.db.rpc('franq_traspaso_enviar', {
+      p_company: datos.companyId,
+      p_destino: Number(datos.destino),
+      p_lineas: lineas.map((l) => ({
+        insumo: Number(l.insumo),
+        cantidad: Number(l.cantidad),
+        ...(l.destino ? { destino: Number(l.destino) } : {}),
+      })),
+      p_nota: texto(datos.nota, 500),
+      p_idempotencia: String(datos.idempotencia),
+      p_dispositivo: disp,
+    }),
+  );
+}
+
+/** Confirma lo que llegó de un traspaso (cualquier rol de la sucursal que recibe; el barista declara quién es). */
+export async function recibirTraspaso(datos: {
+  companyId: number;
+  traspaso: number;
+  recibido: { linea: number; recibido: number }[];
+  observacion?: string | null;
+}): Promise<Resultado> {
+  const c = await contexto(datos.companyId);
+  if (!c) return { error: SIN_ACCESO };
+  const b = await barista(datos.companyId, c.rol);
+  if (c.rol === 'barista' && !b) return { error: 'Elige tu nombre antes de registrar.' };
+  const rec = Array.isArray(datos.recibido) ? datos.recibido : [];
+  if (!rec.length || rec.some((x) => !Number.isFinite(Number(x?.recibido)) || Number(x.recibido) < 0))
+    return { error: 'Revisa las cantidades recibidas.' };
+  const disp = await dispositivo();
+  return ejecutar(() =>
+    c.db.rpc('franq_traspaso_recibir', {
+      p_company: datos.companyId,
+      p_traspaso: Number(datos.traspaso),
+      p_recibido: rec.map((x) => ({ linea: Number(x.linea), recibido: Number(x.recibido) })),
+      p_observacion: texto(datos.observacion, 1000),
+      p_barista: b,
+      p_dispositivo: disp,
+    }),
+  );
+}
+
+/** Cancela un traspaso aún no recibido (gerencia de la que envía): lo enviado regresa a su inventario. */
+export async function cancelarTraspaso(companyId: number, traspaso: number, motivo: string): Promise<Resultado> {
+  const c = await contexto(companyId);
+  if (!c || !esGestorFranq(c.rol)) return { error: SOLO_GESTOR_TRASPASOS };
+  const disp = await dispositivo();
+  return ejecutar(() =>
+    c.db.rpc('franq_traspaso_cancelar', {
+      p_company: companyId,
+      p_traspaso: Number(traspaso),
+      p_motivo: String(motivo ?? '').slice(0, 300),
+      p_dispositivo: disp,
+    }),
+  );
+}
+
+/** Resuelve lo que quedó en tránsito de un renglón (gerencia de la que envía): regresó o se perdió. */
+export async function resolverTraspaso(
+  companyId: number,
+  linea: number,
+  resultado: 'regreso' | 'perdida',
+  nota?: string | null,
+): Promise<Resultado> {
+  const c = await contexto(companyId);
+  if (!c || !esGestorFranq(c.rol)) return { error: SOLO_GESTOR_TRASPASOS };
+  if (resultado !== 'regreso' && resultado !== 'perdida') return { error: 'Elige si regresó o se perdió.' };
+  const disp = await dispositivo();
+  return ejecutar(() =>
+    c.db.rpc('franq_traspaso_resolver', {
+      p_company: companyId,
+      p_linea: Number(linea),
+      p_resultado: resultado,
+      p_nota: texto(nota, 300),
+      p_dispositivo: disp,
+    }),
+  );
+}

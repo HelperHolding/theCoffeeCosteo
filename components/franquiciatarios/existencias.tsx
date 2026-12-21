@@ -2,6 +2,7 @@
 import { useState, useTransition } from 'react';
 import {
   ArrowDownToLine,
+  ArrowLeftRight,
   Boxes,
   CircleAlert,
   CircleCheck,
@@ -31,6 +32,7 @@ const ORIGEN: Record<OrigenEntrada, { nombre: string; tono: Tono; icono: LucideI
   pedido: { nombre: 'Pedido a la Comercializadora', tono: 'pedidos', icono: Truck },
   proveedor: { nombre: 'Otro proveedor', tono: 'apertura', icono: PackageCheck },
   compra: { nombre: 'Compra a proveedor', tono: 'durante', icono: PackageCheck },
+  traspaso: { nombre: 'Traspaso entre sucursales', tono: 'pedidos', icono: ArrowLeftRight },
 };
 
 function useAccion() {
@@ -249,7 +251,8 @@ function Lista({
               insumo={porId.get(e.insumo_id)}
               // Lo de hoy de otro proveedor lo anula cualquiera; lo de un pedido o una compra y lo de otro día, la
               // gerencia con motivo.
-              editable={gestor || (e.dia === hoy && e.origen === 'proveedor')}
+              // Las de un traspaso se manejan desde Traspasos (migración 133).
+              editable={e.origen !== 'traspaso' && (gestor || (e.dia === hoy && e.origen === 'proveedor'))}
               pideMotivo={e.dia !== hoy || e.origen !== 'proveedor'}
               hoy={hoy}
             />
@@ -438,11 +441,11 @@ export function ExistenciasFranq({
           Existencia esperada por insumo
         </h2>
         <p className="text-sm text-ink-2">
-          Último conteo de apertura + entradas − consumo por recetas − mermas. Se compara con el siguiente
-          conteo.
+          Último conteo de apertura + entradas − consumo por recetas − mermas − traspasos enviados. Se compara
+          con el siguiente conteo.
         </p>
         <div className="overflow-x-auto rounded-3xl border border-line bg-surface shadow-card">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[860px] text-sm">
             <thead className="bg-surface-2/60 text-left text-xs text-ink-2">
               <tr>
                 <th className="px-4 py-2.5 font-semibold">Insumo</th>
@@ -450,6 +453,7 @@ export function ExistenciasFranq({
                 <th className="px-3 py-2.5 text-right font-semibold">+ Entradas</th>
                 <th className="px-3 py-2.5 text-right font-semibold">− Consumo</th>
                 <th className="px-3 py-2.5 text-right font-semibold">− Mermas</th>
+                <th className="px-3 py-2.5 text-right font-semibold">− Traspasos</th>
                 <th className="px-3 py-2.5 text-right font-semibold">= Esperado hoy</th>
                 <th className="px-4 py-2.5 text-right font-semibold">Diferencia del conteo</th>
               </tr>
@@ -488,6 +492,7 @@ export function ExistenciasFranq({
                     )}
                   </td>
                   <td className="px-3 py-2.5 text-right tabular">{f.base ? `−${num(f.mermas)}` : '—'}</td>
+                  <td className="px-3 py-2.5 text-right tabular">{f.base ? `−${num(f.salidas)}` : '—'}</td>
                   <td className="px-3 py-2.5 text-right font-display text-base font-black tabular">
                     {f.esperado === null ? (
                       '—'

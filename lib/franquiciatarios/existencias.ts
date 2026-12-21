@@ -221,11 +221,20 @@ export interface FilaExistencia {
   base: ConteoBase | null;
   entradas: number;
   mermas: number;
+  /** Enviado a otra sucursal por traspaso (migración 133): sale al enviar, como las mermas, sin serlo. */
+  salidas: number;
   /** Consumo teórico desde el conteo; null si el insumo no viene de Costeo o no se pudo calcular. */
   consumo: number | null;
-  /** base + entradas − consumo − mermas; null sin base o sin consumo. */
+  /** base + entradas − consumo − mermas − salidas; null sin base o sin consumo. */
   esperado: number | null;
   conciliacion: Conciliacion | null;
+}
+
+/** Renglón enviado por traspaso, en la unidad de conteo de la sucursal que envía (franq_traspaso_lineas). */
+export interface SalidaTraspaso {
+  insumo_id: number;
+  cantidad: number;
+  registrado_en: string;
 }
 
 /** Consumo teórico por día de operación: insumo de Costeo → cantidad en unidad base. */
@@ -334,6 +343,8 @@ export function armarExistencias(a: {
   conteos: FranqConteo[];
   entradas: FranqEntrada[];
   mermas: FranqMerma[];
+  /** Traspasos enviados (salen al enviar; si se cancelan, regresan como entrada a la hora de cancelar). */
+  salidas?: SalidaTraspaso[];
   /** null si el consumo teórico no se pudo calcular. */
   consumo: ConsumoPorDia | null;
   /** Lo vendido antes de la hora de cada conteo (ver ConsumoAntes); sin él, cada conteo cuenta desde el inicio de su día. */
@@ -349,6 +360,7 @@ export function armarExistencias(a: {
   // Días con consumo (los de la ventana de ventas), en orden: el acumulado se arma sobre ellos.
   const diasConsumo = a.consumo ? [...a.consumo.keys()].sort() : [];
   const mermas = vigentesMerma(a.mermas);
+  const salidas = a.salidas ?? [];
 
   return [...a.insumos]
     .filter((i) => i.activo)
@@ -391,6 +403,7 @@ export function armarExistencias(a: {
         base: null,
         entradas: 0,
         mermas: 0,
+        salidas: 0,
         consumo: null,
         esperado: null,
         conciliacion: null,
@@ -401,6 +414,7 @@ export function armarExistencias(a: {
       const enBase = momentoConteo(base);
       const ent = sumaEntre(entradas, enBase, null);
       const mer = sumaEntre(mermas, enBase, null);
+      const sal = sumaEntre(salidas, enBase, null);
       const hastaBase = hasta(base);
       // Lo vendido antes de contar ya no estaba en el anaquel: no se descuenta otra vez.
       const con =
@@ -416,6 +430,7 @@ export function armarExistencias(a: {
             Number(previo.cantidad) +
             sumaEntre(entradas, enPrevio, enBase) -
             sumaEntre(mermas, enPrevio, enBase) -
+            sumaEntre(salidas, enPrevio, enBase) -
             c;
           conciliacion = {
             dia: base.dia,
@@ -436,8 +451,9 @@ export function armarExistencias(a: {
         },
         entradas: redondear(ent),
         mermas: redondear(mer),
+        salidas: redondear(sal),
         consumo: con === null ? null : redondear(con),
-        esperado: con === null ? null : redondear(Number(base.cantidad) + ent - con - mer),
+        esperado: con === null ? null : redondear(Number(base.cantidad) + ent - con - mer - sal),
         conciliacion,
       };
     });

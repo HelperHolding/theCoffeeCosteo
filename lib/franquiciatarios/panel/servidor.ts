@@ -7,6 +7,7 @@ import { enZona, sumarDias } from '../../sucursales/tiempo';
 import type { CosteoResumen } from '../../sucursales/costeo';
 import { armarDia, diaOperacion, plantillaVigente } from '../dia';
 import type { Db } from '../servidor';
+import { leerTraspasos } from '../traspasos-servidor';
 import { leerDesde, periodoDe, type EntradaVista, type OperacionSucursal, type RappiDia } from './calculos';
 import { UMBRALES, type ClavePeriodo, type SucursalBase } from './tipos';
 
@@ -51,7 +52,7 @@ async function leerOperacion(
   diaHoy: string,
 ): Promise<OperacionSucursal[]> {
   const desdeOp = [desde, sumarDias(hoy, -(UMBRALES.diasPlataforma - 1))].sort()[0];
-  const [plantillas, checklists, conteos, incidencias] = await Promise.all([
+  const [plantillas, checklists, conteos, incidencias, traspasos] = await Promise.all([
     db.from('franq_plantillas').select('id,company_id,version,vigente'),
     todas<{ id: number; company_id: number; dia: string; seccion: string; seccion_id: number }>(
       'los checklists',
@@ -74,7 +75,17 @@ async function leerOperacion(
         .range(a, b),
     ),
     db.from('franq_incidencias').select('*').in('company_id', ids).eq('dia', diaHoy),
+    // Traspasos (migración 133): sin costos; si no se pueden leer, el panel sigue sin ese hallazgo.
+    leerTraspasos(db, ids, { hoy: diaHoy, costos: false }).catch(() => null),
   ]);
+  const traspasosDe = (id: number) => {
+    if (!traspasos) return undefined;
+    const ayer = sumarDias(diaHoy, -1);
+    return {
+      transito: traspasos.filter((t) => t.origen === id).reduce((s, t) => s + t.pendientes, 0),
+      sinRecibir: traspasos.filter((t) => t.destino === id && t.estado === 'enviado' && t.dia < ayer).length,
+    };
+  };
   if (plantillas.error || incidencias.error)
     throw new Error('No se pudo leer el checklist. Intenta de nuevo.');
   const chIds = checklists.map((c) => c.id);
@@ -189,6 +200,7 @@ async function leerOperacion(
       checklist: dias.filter((d) => d !== diaHoy).map((dia) => ({ dia, avance: avance(dia) })),
       conteos: conteoDias,
       hoy: hoyOp,
+      traspasos: traspasosDe(id),
     };
   });
 }

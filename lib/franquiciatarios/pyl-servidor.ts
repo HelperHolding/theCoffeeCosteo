@@ -10,6 +10,8 @@ import { leerPedidosSucursal } from './pedidos-servidor';
 import { armarPedidos } from './pedidos';
 import { leerComprasGestor } from './compras-servidor';
 import { comprasProveedoresPeriodo } from './compras';
+import { leerTraspasos } from './traspasos-servidor';
+import { traspasosPeriodo } from './traspasos';
 import { gastosVigentes } from './caja';
 import { armarPyl, fijosVigentes, lunesDe, metasDe, type FijoVigente, type Metas, type Pyl } from './pyl';
 import type { FranqGasto } from './tipos';
@@ -113,6 +115,21 @@ export async function leerPyl(db: Db, cfg: ConfigSucursal, mes: string): Promise
       );
   }
 
+  // Traspasos entre sucursales (migración 133): lo recibido en el mes × costo fijado al enviar.
+  let traspasosRecibidos = 0;
+  let traspasosEnviados = 0;
+  const traspasos = await leerTraspasos(db, cfg.companyId, { hoy, desde: sumarDias(desde, -60), costos: true });
+  if (traspasos === null) avisos.push('No se pudieron leer los traspasos.');
+  else {
+    const t = traspasosPeriodo(traspasos, cfg.companyId, desde, hasta);
+    traspasosRecibidos = t.recibidos;
+    traspasosEnviados = t.enviados;
+    if (t.sinCosto)
+      avisos.push(
+        `${t.sinCosto} ${t.sinCosto === 1 ? 'renglón de traspaso' : 'renglones de traspaso'} sin costo en Costeo: no suman al P&L.`,
+      );
+  }
+
   const iva = Number(params?.[0].data?.iva ?? 0.16);
   const comisionRappi = Number(params?.[1].data?.comision_pct ?? 0.18);
   const vigentesFijos = fijosVigentes(fijos.data ?? []);
@@ -147,6 +164,8 @@ export async function leerPyl(db: Db, cfg: ConfigSucursal, mes: string): Promise
       iva,
       comisionRappi,
       compras: comprasMonto,
+      traspasosRecibidos,
+      traspasosEnviados,
       cajaChica: gastosVigentes((gastos.data ?? []) as FranqGasto[]).reduce(
         (s, g) => s + Number(g.monto ?? 0),
         0,

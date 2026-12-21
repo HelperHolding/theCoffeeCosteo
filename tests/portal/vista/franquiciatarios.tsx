@@ -75,6 +75,9 @@ import { ValorInventarioFranq } from '../../../components/franquiciatarios/valor
 import { armarValor, type CosteoInsumo } from '../../../lib/franquiciatarios/valor';
 import { costosInsumo } from './franq-acciones';
 import { armarComprasGestor } from '../../../lib/franquiciatarios/compras';
+import { armarTraspasos, porRecibir } from '../../../lib/franquiciatarios/traspasos';
+import { NuevoTraspaso, TraspasoPorRecibir, TraspasoTarjeta } from '../../../components/franquiciatarios/traspasos';
+import { ClipboardCheck as IcoPorRecibir, History as IcoHistorial, Send as IcoEnviar } from 'lucide-react';
 
 /**
  * Franquiciatarios con DATOS SINTÉTICOS (sin Auth ni base): las acciones corren contra un estado en memoria con las
@@ -803,6 +806,7 @@ export function VistaFranquiciatarios() {
       mermas: 'Mermas',
       roles: gestor ? 'Roles por posición' : 'Roles de hoy',
       recetas: 'Recetas',
+      traspasos: 'Traspasos',
       servicio: 'Tiempo de preparación',
       sucursales: 'Mis sucursales',
     }[vista] ?? 'Hoy';
@@ -826,6 +830,7 @@ export function VistaFranquiciatarios() {
               gestor,
               pyl: tienda.rol === 'franquiciatario',
               varias: tienda.rol === 'franquiciatario',
+              traspasos: true,
             }
       }
     >
@@ -878,6 +883,8 @@ export function VistaFranquiciatarios() {
         <ValorInventarioFranq companyId={514} datos={valorArnes()} />
       ) : vista === 'recepciones' ? (
         <RecepcionesArnes />
+      ) : vista === 'traspasos' ? (
+        <TraspasosArnes />
       ) : vista === 'compras' ? (
         <ComprasArnes />
       ) : vista === 'proveedores' ? (
@@ -1203,6 +1210,7 @@ function existenciasArnes() {
         conteos: tienda.conteos,
         entradas: tienda.entradas,
         mermas: tienda.mermas,
+        salidas: tienda.traspasoLineas.filter((l) => l.company_id === 514),
         consumo: r.consumo.dias ? consumo : null,
         presentaciones: tienda.presentaciones,
         hoy: tienda.dia,
@@ -1231,6 +1239,7 @@ function existenciasArnes() {
       conteos: tienda.conteos,
       entradas: tienda.entradas,
       mermas: tienda.mermas,
+      salidas: tienda.traspasoLineas.filter((l) => l.company_id === 514),
       consumo,
       presentaciones: tienda.presentaciones,
       hoy: tienda.dia,
@@ -1587,6 +1596,7 @@ function sembrar109() {
   tienda.compraRecibido.push({ recepcion_id: 8202, linea_id: 8131, company_id: 514, recibido: 4 });
 }
 sembrar109();
+sembrarTraspasos();
 
 const comprasArnes = () =>
   armarComprasGestor({
@@ -1641,6 +1651,226 @@ function InventarioSemanalArnes() {
       anteriores={anteriores}
       ultimo={ultimoInventario(tienda.insumos, vigentes)}
     />
+  );
+}
+
+// ── Traspasos (migración 133): Essentia recibe uno de Namóra y envió a Rubén Darío (con diferencia) y a Gran Plaza ──
+const NOMBRE_GDL: Record<number, string> = {
+  384: 'Ventura',
+  457: 'Aleden',
+  459: 'Legacy',
+  477: 'Granja',
+  513: 'Namóra',
+  514: 'Essentia',
+  515: 'Chapu 67',
+  518: 'Calle Ottawa',
+  532: 'Rubén Darío',
+  567: 'Gran Plaza',
+  631: 'Forum Tlaquepaque',
+};
+function sembrarTraspasos() {
+  if (estado === 'vacio' || tienda.traspasos.length || tienda.insumos.length < 4) return;
+  const ins = tienda.insumos.filter((i) => i.activo);
+  const hace = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  let n = 70000;
+  const traspaso = (
+    origen: number,
+    destino: number,
+    horas: number,
+    nombre: string,
+    renglones: { i: number; c: number; costo: number | null }[],
+    nota: string | null = null,
+  ) => {
+    const t = {
+      id: ++n,
+      company_id: origen,
+      destino_id: destino,
+      dia: sumarDias(tienda.dia, -Math.floor(horas / 24)),
+      nota,
+      idempotencia: `00000000-0000-4000-8000-0000000${n}`,
+      nombre,
+      registrado_por: 'cuenta',
+      registrado_en: hace(horas),
+      sesion: null,
+      dispositivo: null,
+    };
+    tienda.traspasos.push(t as never);
+    return renglones.map((r, k) => {
+      const x = ins[r.i];
+      const l = {
+        id: ++n,
+        traspaso_id: t.id,
+        company_id: origen,
+        destino_id: destino,
+        orden: k + 1,
+        insumo_id: origen === 514 ? x.id : 80000 + x.id,
+        insumo_destino_id: destino === 514 ? x.id : 90000 + x.id,
+        nombre: x.nombre,
+        unidad: x.unidad,
+        nombre_destino: x.nombre,
+        unidad_destino: x.unidad,
+        cantidad: r.c,
+        factor: 1,
+        cantidad_destino: r.c,
+        alta_destino: false,
+        registrado_en: t.registrado_en,
+      };
+      tienda.traspasoLineas.push(l);
+      tienda.traspasoCostos.push({
+        linea_id: l.id,
+        company_id: origen,
+        destino_id: destino,
+        costo_unitario: r.costo,
+        fuente: r.costo === null ? 'sin-costo' : 'sucursal',
+      });
+      return l;
+    });
+  };
+  // Por recibir: Namóra → Essentia.
+  traspaso(513, 514, 3, 'Gerente Namóra', [
+    { i: 0, c: 2, costo: 380 },
+    { i: 1, c: 6, costo: 24.5 },
+    { i: 2, c: 1, costo: 210 },
+  ], 'Lo lleva el chofer a mediodía');
+  // Enviado y recibido con diferencia: Essentia → Rubén Darío.
+  const env = traspaso(514, 532, 30, 'Gerente Essentia', [
+    { i: 3, c: 12, costo: 18 },
+    { i: 1, c: 4, costo: 24.5 },
+  ]);
+  const rec = ++n;
+  tienda.traspasoRecepciones.push({
+    id: rec,
+    traspaso_id: env[0].traspaso_id,
+    company_id: 514,
+    destino_id: 532,
+    completo: false,
+    observacion: 'Llegaron 2 piezas aplastadas; no se recibieron',
+    barista_id: null,
+    nombre: 'Gerente Rubén Darío',
+    registrado_por: 'cuenta',
+    registrado_en: hace(26),
+  });
+  tienda.traspasoRecibido.push(
+    { recepcion_id: rec, linea_id: env[0].id, company_id: 514, destino_id: 532, recibido: 10 },
+    { recepcion_id: rec, linea_id: env[1].id, company_id: 514, destino_id: 532, recibido: 4 },
+  );
+  // En camino: Essentia → Gran Plaza.
+  traspaso(514, 567, 2, 'Gerente Essentia', [{ i: 2, c: 1, costo: 210 }]);
+}
+
+/** Las mismas pestañas del portal, con enlaces del arnés (&sub=) en lugar de ?vista=. */
+function PestanasArnes({
+  actual,
+  items,
+}: {
+  actual: string;
+  items: { clave: string; nombre: string; icono: typeof IcoEnviar; cuenta?: number }[];
+}) {
+  const url = (clave: string) => {
+    const q = new URLSearchParams(window.location.search);
+    q.set('sub', clave);
+    return `?${q.toString().replace('franquiciatarios=', 'franquiciatarios')}`;
+  };
+  return (
+    <nav aria-label="Vistas" className="flex flex-wrap gap-1.5">
+      {items.map(({ clave, nombre, icono: Icono, cuenta }) => {
+        const activo = clave === actual;
+        return (
+          <a
+            key={clave}
+            href={url(clave)}
+            aria-current={activo ? 'page' : undefined}
+            className={
+              'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold ' +
+              (activo ? 'border-ink bg-ink text-white' : 'border-line-strong bg-surface text-ink-2 hover:text-ink')
+            }
+          >
+            <Icono size={15} aria-hidden="true" />
+            {nombre}
+            {cuenta !== undefined && cuenta > 0 && (
+              <span
+                className={
+                  'grid min-w-5 place-items-center rounded-full px-1.5 text-xs tabular ' +
+                  (activo ? 'bg-surface text-ink' : 'bg-warn-soft text-warn')
+                }
+              >
+                {cuenta}
+              </span>
+            )}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+function TraspasosArnes() {
+  const gestor = tienda.rol !== 'barista';
+  const sub = p.get('sub') ?? 'por-recibir';
+  const vistas = armarTraspasos({
+    traspasos: tienda.traspasos,
+    lineas: tienda.traspasoLineas,
+    costos: gestor ? tienda.traspasoCostos : null,
+    cancelaciones: tienda.traspasoCancelaciones,
+    recepciones: tienda.traspasoRecepciones,
+    recibido: tienda.traspasoRecibido,
+    resoluciones: tienda.traspasoResoluciones,
+  });
+  const pendientes = porRecibir(vistas, 514);
+  const enviados = vistas.filter((t) => t.origen === 514);
+  const recibidos = vistas.filter((t) => t.destino === 514 && t.estado !== 'enviado');
+  const transito = enviados.reduce((s, t) => s + t.pendientes, 0);
+  const ex = existenciasArnes();
+  return (
+    <div className="space-y-5">
+      <PestanasArnes
+        actual={sub}
+        items={[
+          { clave: 'por-recibir', nombre: 'Por recibir', icono: IcoPorRecibir, cuenta: pendientes.length },
+          { clave: 'enviados', nombre: 'Enviados', icono: IcoHistorial, cuenta: transito },
+          ...(gestor ? [{ clave: 'nuevo', nombre: 'Nuevo traspaso', icono: IcoEnviar }] : []),
+        ]}
+      />
+      <p className="text-xs text-ink-2">Arnés: &sub=por-recibir | enviados | nuevo (en el portal, ?vista=).</p>
+      {sub === 'nuevo' && gestor ? (
+        <NuevoTraspaso
+          companyId={514}
+          destinos={[384, 457, 459, 477, 513, 515, 518, 532, 567, 631]
+            .map((id) => ({ id, nombre: NOMBRE_GDL[id] }))
+            .sort((a, b) => a.nombre.localeCompare(b.nombre))}
+          articulos={ex.filas.map((f) => ({ id: f.insumoId, nombre: f.nombre, unidad: f.unidad, esperado: f.esperado }))}
+        />
+      ) : sub === 'enviados' ? (
+        <ul className="grid gap-3 lg:grid-cols-2">
+          {enviados.map((t) => (
+            <TraspasoTarjeta key={t.id} companyId={514} t={t} otra={NOMBRE_GDL[t.destino]} gestor={gestor} />
+          ))}
+        </ul>
+      ) : (
+        <div className="space-y-6">
+          <h2 className="text-lg">Por recibir</h2>
+          {pendientes.length ? (
+            <ul className="space-y-3">
+              {pendientes.map((t) => (
+                <TraspasoPorRecibir key={t.id} companyId={514} t={t} origen={NOMBRE_GDL[t.origen]} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No hay traspasos por recibir.</p>
+          )}
+          {recibidos.length > 0 && (
+            <>
+              <h2 className="text-lg">Recibidos</h2>
+              <ul className="grid gap-3 lg:grid-cols-2">
+                {recibidos.map((t) => (
+                  <TraspasoTarjeta key={t.id} companyId={514} t={t} otra={NOMBRE_GDL[t.origen]} gestor={gestor} />
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

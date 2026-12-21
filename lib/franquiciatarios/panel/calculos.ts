@@ -68,6 +68,8 @@ export interface OperacionSucursal {
   conteos: string[];
   /** Día en curso: «No» vigentes + incidencias, avance (0–1) y fases; null si aún no empieza. */
   hoy: { avisos: number; avance: number; secciones?: SeccionHoy[] } | null;
+  /** Traspasos (migración 133): renglones enviados con diferencia sin resolver y traspasos por recibir de hace más de un día. */
+  traspasos?: { transito: number; sinRecibir: number };
 }
 
 export interface EntradaVista {
@@ -701,6 +703,32 @@ export function armarHallazgos(e: EntradaVista): Hallazgo[] {
       const op = ix.oper.get(s.companyId);
       if (!op || !usaPlataforma(op.ultimoRegistro, diaOp)) return null;
       return op.conteos.includes(ayerOp) ? null : { dato: 'sin conteo', seccion: 'conteo' };
+    },
+  );
+  agregar(
+    {
+      id: 'traspaso-transito',
+      severidad: 'media',
+      titulo: 'Traspasos con diferencias sin resolver',
+      detalle: 'Llegó menos de lo enviado: la sucursal que envió marca si regresó o se perdió.',
+      fuente: 'Traspasos entre sucursales',
+    },
+    (s) => {
+      const n = ix.oper.get(s.companyId)?.traspasos?.transito ?? 0;
+      return n > 0 ? { dato: `${n} ${n === 1 ? 'renglón' : 'renglones'}`, seccion: 'traspasos?vista=enviados' } : null;
+    },
+  );
+  agregar(
+    {
+      id: 'traspaso-sin-recibir',
+      severidad: 'media',
+      titulo: 'Traspasos sin recibir',
+      detalle: 'Se enviaron hace más de un día y la sucursal que recibe no los ha confirmado.',
+      fuente: 'Traspasos entre sucursales',
+    },
+    (s) => {
+      const n = ix.oper.get(s.companyId)?.traspasos?.sinRecibir ?? 0;
+      return n > 0 ? { dato: `${n} por recibir`, seccion: 'traspasos' } : null;
     },
   );
   agregar(
