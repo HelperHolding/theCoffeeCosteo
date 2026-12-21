@@ -13,10 +13,11 @@ const datos = (): DatosCompras => ({
   recepciones: [],
   ventas: [{ semana: '2026-11-16', venta_total_ci: 4000, por_categoria_ci: { CAF: 4000 } }],
   lineas: [{ zoho_po_id: 'P0', sku: 'INS-CAF-001', nombre: 'Café <grano>', pendiente: 5 }],
+  leadTimes: { 'INS-CAF-001': { dias: 9, omision: false } },
 });
 const t = armarTablero(datos(), { periodo: '2026-11-16', categoria: null, proveedor: null, comprador: null }, '2026-11-26');
 const plan: PlanCompra = {
-  filas: Array.from({ length: 100 }, (_, i) => ({ urgencia: 'Normal' as const, sku: `INS-CAF-${i}`, nombre: `Art ${i}`, proveedor: 'Prov 1', categoria: 'CAF' as const, decision: 'PEDIR', inventario: 1, faltaSurtir: 0, dias: 12, pedir: [1, 0] as [number, number], costo: [10, 0] as [number, number], llega: null, llegaVencida: false })),
+  filas: Array.from({ length: 100 }, (_, i) => ({ urgencia: 'Normal' as const, sku: `INS-CAF-${i}`, nombre: `Art ${i}`, proveedor: 'Prov 1', categoria: 'CAF' as const, decision: 'PEDIR', inventario: 1, faltaSurtir: 0, dias: 12, pedir: [1, 0] as [number, number], costo: [10, 0] as [number, number], llega: null, llegaVencida: false, leadTime: i === 0 ? { dias: 7, omision: true } : { dias: 12, omision: false } })),
   urgentes: { n: 0, monto: 0 }, pronto: { n: 0, monto: 0 }, faltan: 1000,
 };
 const opts = { plan, errorPlan: null, leidoEn: '2026-11-26T18:00:00Z', ultimaSync: '2026-11-26T17:52:00Z' };
@@ -37,6 +38,13 @@ describe('descarga del tablero de compras', () => {
     const h = htmlTableroCompras(t, opts);
     expect(h).toContain('COM-OC-59');
     expect(h).toContain('INS-CAF-99');
+  });
+  it('lead time por artículo en el plan y en las OCs por llegar', () => {
+    const h = htmlTableroCompras(t, opts);
+    expect(h).toContain('<th>Lead time</th>');
+    expect(h).toContain('7 días (por omisión)');
+    expect(h).toContain('12 días');
+    expect(h).toContain('×5 · LT 9 días');
   });
   it('escapa el texto que viene de Zoho', () => {
     const h = htmlTableroCompras(t, opts);

@@ -1,6 +1,7 @@
 // components/comercializadora/compras/detalle.tsx
 import { pesos, numero } from '@/lib/comercializadora/formato';
 import { fechaCorta } from '@/lib/comercializadora/fechas';
+import { textoLeadTime } from '@/lib/comercializadora/compras/plan';
 import type { TableroCompras } from '../../../supabase/functions/_shared/compras/tablero.ts';
 
 export function DetalleCompras({ t }: { t: TableroCompras }) {
@@ -28,7 +29,7 @@ export function DetalleCompras({ t }: { t: TableroCompras }) {
           <li key={o.folio} className="rounded-xl border border-line p-3 text-sm">
             <div className="flex flex-wrap gap-x-3"><b>{o.folio}</b><span>{o.proveedor}</span><span>{o.arribo ? `Arribo ${fechaCorta(o.arribo)}` : 'Sin fecha de arribo'}</span>
               <span className={o.estado === 'Vencida' ? 'font-semibold text-bad' : 'text-ink-2'}>{o.estado}</span><span className="ml-auto">{pesos(o.monto)}</span></div>
-            {o.articulos.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{o.articulos.map((a) => `${a.sku} · ${a.nombre} ×${numero(a.pendiente)}`).join('; ')}</p>}
+            {o.articulos.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{o.articulos.map((a) => `${a.sku} · ${a.nombre} ×${numero(a.pendiente)}${a.leadTime ? ` · LT ${textoLeadTime(a.leadTime)}` : ''}`).join('; ')}</p>}
           </li>
         ))}</ul>
       </details>

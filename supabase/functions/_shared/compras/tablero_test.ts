@@ -162,3 +162,12 @@ Deno.test("paridad: OCs por proveedor 16–22 nov suman 20 OCs y 2 de registro; 
   assertEquals(Math.round(p.reduce((a, x) => a + x.monto, 0)), 1643942);
   assertEquals(p.reduce((a, x) => a + x.registro, 0), 2);
 });
+
+Deno.test("porLlegar: cada artículo lleva su lead time si los datos lo traen", () => {
+  const base = { ocs: [{ zoho_po_id: "P1", folio: "OC-1", proveedor: "Prov", comprador: "X", emision: "2026-11-01", arribo: "2026-12-30", estado: "issued", received_status: "", monto_ins: 10, por_categoria: {}, es_registro: false }], recepciones: [], ventas: [],
+    lineas: [{ zoho_po_id: "P1", sku: "A", nombre: "Vaso", pendiente: 5 }, { zoho_po_id: "P1", sku: "B", nombre: "Tapa", pendiente: 2 }] } as unknown as DatosCompras;
+  const f = { periodo: "", categoria: null, proveedor: null, comprador: null };
+  assertEquals(porLlegar(base, f, "2026-12-01")[0].articulos, [{ sku: "A", nombre: "Vaso", pendiente: 5 }, { sku: "B", nombre: "Tapa", pendiente: 2 }]);
+  const con = { ...base, leadTimes: { A: { dias: 9, omision: false } } };
+  assertEquals(porLlegar(con, f, "2026-12-01")[0].articulos.map((a) => a.leadTime), [{ dias: 9, omision: false }, null]);
+});
