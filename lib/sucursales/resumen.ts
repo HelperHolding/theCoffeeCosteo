@@ -1,4 +1,4 @@
-import type { ConfigSucursal } from './config';
+import { abiertaDesde, type ConfigSucursal } from './config';
 import { productos, type CatalogoNombres, type FiltroOrigen } from './metricas';
 import type { Origen, PedidoNormal } from './normalizar';
 import type { TableroMexico } from './contratos';
@@ -304,8 +304,11 @@ export function armarHoy(rpc: RpcHoy, sucursales: ConfigSucursal[]): TableroHoy 
     // Tramos completos: la comparación llega al inicio del tramo en curso, igual en los dos días. Dos días cerrados
     // se comparan completos, con todos sus totales.
     const k = hoy ? Math.floor(hoy.corte_segundo / TRAMO_SEGUNDOS) : 0;
+    // Si la semana pasada aún no abría, sin cambio: su cero no es una base.
     const comparable =
-      hoy && base && cerrado(hoy) && cerrado(base)
+      base && !abiertaDesde(cfg, base.fecha)
+        ? null
+        : hoy && base && cerrado(hoy) && cerrado(base)
         ? { hoy: c, base: cifrasDe(base.origenes) }
         : hoy?.tramos && base?.tramos
           ? { hoy: hastaTramo(hoy.tramos, k), base: hastaTramo(base.tramos, k) }
@@ -429,7 +432,7 @@ export function armarRango(
         completa: true,
         corteSegundo: null,
         hoy,
-        comparable: base && c ? { hoy: c.get(cfg.companyId) ?? {}, base } : null,
+        comparable: base && c && abiertaDesde(cfg, previo.desde) ? { hoy: c.get(cfg.companyId) ?? {}, base } : null,
         comparadoA: null,
       };
     }),
