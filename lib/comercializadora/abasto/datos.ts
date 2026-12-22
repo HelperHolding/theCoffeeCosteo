@@ -10,7 +10,7 @@ export async function leerEstatusSku(db: unknown): Promise<Record<string, string
   return Object.fromEntries(filas.map((f) => [f.sku, f.zoho_estatus || f.estatus || null]));
 }
 
-/** Historial de líneas de OC y lo recibido por SKU (migración 135). Las OCs aún no releídas no traen líneas. */
+/** Historial de líneas de OC y lo recibido por SKU (migración 136). Las OCs aún no releídas no traen líneas. */
 export async function leerHistorialOc(db: unknown): Promise<HistorialOc> {
   const [ocs, recs] = await Promise.all([
     leerTodoCom<{ zoho_po_id: string; lineas: LineaOcSku[] | null }>(db, 'com_compras_oc', 'zoho_po_id,lineas', 'zoho_po_id'),

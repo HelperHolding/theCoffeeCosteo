@@ -90,7 +90,7 @@ respuesta (sin llamadas nuevas para esos casos):
 
 `leerDatosCompras` (OCs, recepciones, ventas, lead times, líneas abiertas) más el **historial de OCs**:
 - `com_zoho_oc_lineas` solo guarda las OCs abiertas (zoho-sync borra las recibidas): no sirve para semanas pasadas.
-- Migración 135: `com_compras_oc.lineas` (`[{sku, cantidad, recibida}]`, todas las OCs) y `com_compras_recepcion.skus`
+- Migración 136: `com_compras_oc.lineas` (`[{sku, cantidad, recibida}]`, todas las OCs) y `com_compras_recepcion.skus`
   (`{sku: cantidad}` por recepción), escritas por `zoho-compras-sync`, que ya lee el detalle de cada OC. La migración reinicia la
   marca para releer todas las OCs desde `INICIO_OCS` (20 por corrida).
 - Mientras una OC no se relee (`lineas` null), se usa su línea abierta como antes.
