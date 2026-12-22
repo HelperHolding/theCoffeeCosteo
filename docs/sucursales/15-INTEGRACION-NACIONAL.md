@@ -404,5 +404,19 @@ enlazan sus pedidos de la Comercializadora.
     --companias 808,805,843,802` desde el 18-dic), cuadrado contra `rappi_pedidos`.
   - Paseo Tabasco (823, MX1930511182) y Guadalupe Inn (MX1930510458) ya aparecen en la cuenta, pero sin pedidos. Se dan
     de alta cuando vendan.
-- **Después del merge, con OK:** accesos de quien ve todas, ahora con `having count(*) >= 87`. A Sania (808) también
-  le falta este paso.
+- **Accesos (hecho el 21-dic, con OK de Carlos):** las 12 cuentas que veían todas pasaron de 87 a 91 sucursales, Sania
+  incluida.
+
+## Paseo Tabasco (2026-12-22)
+
+Abre el 22-dic (pedido de Carlos). Es la segunda de Villahermosa y otra tienda que Mercado Romina (843).
+
+- **Identidad:** company 823, lookerStoreId 733, «The Coffee Paseo Tabasco» en la API. En el sitio viejo es la apertura
+  733 «Paseo Tabasco», con el mismo nombre, así que sus pedidos de la Comercializadora se enlazan solos. Hora del centro.
+- **Validación:** al darla de alta no tenía ningún pedido en el POS. Falta correr `validar-sucursal.ts --company 823
+  --jestor 733` con su primer día cerrado.
+- **Rappi:** tienda MX1930511182, canal normal y sin Turbo, en pausa y sin pedidos el 22-dic. Su renglón de
+  `rappi_tiendas` es la migración 139 (PR #344).
+- **Orden:** aplicar la 139, subir RAPPI_TIENDAS a 123 y después este PR. Con el merge, el corte de cada 10 minutos la
+  empieza a leer y la da de alta en `bi_tiendas`.
+- **Después del merge, con OK:** accesos de quien ve las 91.

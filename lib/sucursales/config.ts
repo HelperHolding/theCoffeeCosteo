@@ -364,6 +364,11 @@ const configuradas: ConfigSucursal[] = [
   //   Arrancó el 18-dic.
   //   Rappi: «The Coffee Sonata» (MX1930508887), primer pedido el 20-dic.
   conPortal({ ...delPos('Puebla')(802, 715, 'Sonata Puebla', 'Lomas de Angelópolis · Sonata'), aperturaLegado: 714 }),
+  // Paseo Tabasco (Villahermosa), abre el 22-dic-2026 (pedido de Carlos ese día): «The Coffee Paseo Tabasco» en la API
+  // (lookerStoreId 733) y apertura 733 «Paseo Tabasco» del sitio viejo, que enlaza sus pedidos de la Comercializadora.
+  // Es otra tienda que Mercado Romina (843). Sin tienda en el CRM. Rappi del portal desde la migración 139:
+  // «The Coffee Paseo Tabasco» (MX1930511182, sin Turbo).
+  conPortal(delPos('Villahermosa')(823, 733, 'Paseo Tabasco', 'Paseo Tabasco')),
 ];
 
 export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) =>
