@@ -21,7 +21,7 @@ Deno.test("usarCache: 15 minutos, sin forzar y posterior al último cambio de co
 const ok = <T>(datos: T) => ({ ok: true as const, datos });
 const mal = (error: string) => ({ ok: false as const, error });
 const lect = (o: Record<string, unknown> = {}) =>
-  ({ facturas: ok([]), paquetes: ok([]), ovs: ok([]), descripciones: ok({}), notas: ok([]), pendientes: ok([]), ...o }) as unknown as Lectura;
+  ({ facturas: ok([]), paquetes: ok([]), ovs: ok([]), descripciones: ok({}), lineas: ok({}), notas: ok([]), pendientes: ok([]), ...o }) as unknown as Lectura;
 // deno-lint-ignore no-explicit-any
 const cacheFila = { datos: {} as any, leido_en: "2026-11-24T11:45:00Z" };
 const ahora2 = new Date("2026-11-24T12:00:00Z");
@@ -42,7 +42,7 @@ Deno.test("decidirLectura: una fuente falla sin caché da reporte parcial sin gu
 });
 
 Deno.test("decidirLectura: todas fallan sin caché es error; con caché usa la caché", () => {
-  const l = lect({ facturas: mal("a"), paquetes: mal("b"), ovs: mal("c"), descripciones: mal("d"), notas: mal("e"), pendientes: mal("f") });
+  const l = lect({ facturas: mal("a"), paquetes: mal("b"), ovs: mal("c"), descripciones: mal("d"), lineas: mal("e"), notas: mal("e"), pendientes: mal("f") });
   assertEquals(decidirLectura(l, null, ahora2), { usar: "error", error: "a" });
   assertEquals(decidirLectura(l, cacheFila, ahora2), { usar: "cache", aviso: "Datos de hace 15 min; a" });
 });

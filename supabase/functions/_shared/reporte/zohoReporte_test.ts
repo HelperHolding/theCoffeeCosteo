@@ -73,3 +73,28 @@ Deno.test("leerZoho: un detalle de OV que falla deja descripción vacía y la se
   assertEquals(l.descripciones.ok && l.descripciones.datos, { "1": "d1", "2": "", "3": "d3", "4": "d4", "5": "d5", "6": "d6" });
   assertEquals(pausas, [500]); // 6 detalles = 2 lotes de 4: una pausa entre ellos
 });
+
+Deno.test("leerZoho: un solo detalle por OV da descripción y líneas; suma las OVs de stock de la semana que no son de atención", async () => {
+  const detalles: string[] = [];
+  const fetchFn = (url: string | URL | Request) => {
+    const u = new URL(String(url));
+    if (u.pathname.endsWith("/token")) return Promise.resolve(new Response(JSON.stringify({ access_token: "t", expires_in: 3600 })));
+    const j = (b: unknown) => Promise.resolve(new Response(JSON.stringify({ code: 0, ...b as object, page_context: { has_more_page: false } })));
+    if (u.pathname.endsWith("/salesorders")) return j({ salesorders: [
+      // De la semana anterior, enviada esta semana y ya resuelta: no es caso de atención, sí cuenta en el surtido.
+      { salesorder_id: "7", salesorder_number: "COM-OV-04721", date: "2026-11-06", customer_name: "X", cf_tipo_de_incidencia: "Sin Stock - Pedido Incompleto", cf_resoluci_n: "Resuelto", status: "invoiced" },
+    ] });
+    if (u.pathname.endsWith("/packages")) return j({ packages: [{ salesorder_number: "COM-OV-04721", date: "2026-11-10", shipment_date: "2026-11-10" }] });
+    if (u.pathname.includes("/salesorders/")) {
+      detalles.push(u.pathname.split("/").pop()!);
+      return j({ salesorder: { custom_fields: [{ api_name: "cf_descripci_n_incidencia", value: "Caja de manga" }],
+        line_items: [{ sku: "INS-DES-024", name: "MANGAS", quantity: 2, quantity_packed: 1, rate: 400 }] } });
+    }
+    return j({ invoices: [] });
+  };
+  const z = new ZohoClient({ clientId: "c", clientSecret: "s", refreshToken: "r", orgId: "o", fetchFn: fetchFn as typeof fetch, sleep: () => Promise.resolve(), soloLectura: true });
+  const l = await leerZoho(z, configReporteDef(), "2026-11-09");
+  assertEquals(detalles, ["7"]);
+  assertEquals(l.lineas, { ok: true, datos: { "7": [{ sku: "INS-DES-024", nombre: "MANGAS", pedido: 2, enviado: 1, precio: 400 }] } });
+  assertEquals(l.descripciones, { ok: true, datos: { "7": "Caja de manga" } });
+});

@@ -17,7 +17,7 @@ const cfg = { ...configReporteDef(), creditos_activos: [
 // deno-lint-ignore no-explicit-any
 const calcular = (ovsCrudos: any[], paquetesCrudos: any[]) => calcularReporte({
   facturas: ok(d.facturas.map(aFactura)), paquetes: ok(paquetesCrudos.map(aPaquete)), ovs: ok(ovsCrudos.map(aOv)),
-  descripciones: ok(d.descripciones ?? {}), notas: ok(d.notas.map(aNota)), pendientes: ok((d.pendientes ?? []).map(aFactura)),
+  descripciones: ok(d.descripciones ?? {}), lineas: ok({}), notas: ok(d.notas.map(aNota)), pendientes: ok((d.pendientes ?? []).map(aFactura)),
 }, cfg, "2026-11-16", "2026-11-23", d.capturado, null);
 
 // Captura tal cual (25 nov).
