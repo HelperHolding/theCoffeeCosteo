@@ -288,7 +288,8 @@ async function leerVentas(
       }
     >('Rappi', (a, b) =>
       servicio
-        .from('rappi_servicio_dia')
+        // Vista (migración 140): los días antes de activarse en Rappi van sin disponibilidad, no en 0 %.
+        .from('rappi_servicio_activo')
         .select(`${COLUMNAS_RAPPI},rappi_tiendas!inner(company_id)`)
         .in('rappi_tiendas.company_id', ids)
         .eq('rappi_tiendas.activa', true)

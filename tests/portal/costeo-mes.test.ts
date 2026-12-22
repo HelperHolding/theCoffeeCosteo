@@ -89,13 +89,17 @@ describe('costeo de un mes de una sucursal', () => {
     };
     await calcularMes({ mes: '2026-10-01', sucursales: [configDe(513)!], datos: consumo, deps });
     expect(consumos).toHaveLength(1);
-    await calcularMes({
+    // Los costos se leen por sucursal (los de su ciudad); una sin costos no se guarda y no detiene a las demás.
+    const pedidas: number[] = [];
+    const r = await calcularMes({
       mes: '2026-10-01',
-      sucursales: [configDe(513)!, configDe(514)!],
+      sucursales: [configDe(513)!, configDe(384)!, configDe(514)!],
       datos: consumo,
-      costeo,
+      costeo: async (cfg) => (pedidas.push(cfg.companyId), cfg.companyId === 384 ? null : costeo),
       deps: { ...deps, guardarCosteo: async (f) => void costeos.push(f) },
     });
+    expect(pedidas).toEqual([513, 384, 514]);
+    expect(r.fallidas.map((f) => f.companyId)).toEqual([384]);
     expect(costeos.map((f) => f.companyId)).toEqual([513, 514]);
     expect(consumos).toHaveLength(3);
   });

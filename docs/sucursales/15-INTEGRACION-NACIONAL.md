@@ -420,3 +420,19 @@ Abre el 22-dic (pedido de Carlos). Es la segunda de Villahermosa y otra tienda q
 - **Orden:** aplicar la 139, subir RAPPI_TIENDAS a 123 y después este PR. Con el merge, el corte de cada 10 minutos la
   empieza a leer y la da de alta en `bi_tiendas`.
 - **Después del merge, con OK:** accesos de quien ve las 91.
+
+## Aperturas y números (migración 140)
+
+Una sucursal que aún no abría no cuenta como cero. La fecha es la de su primer día con venta normal, y va en dos
+lugares: `apertura` en `lib/sucursales/config.ts` y `bi_tiendas.fecha_apertura`.
+
+- **Rappi:** los días antes de activarse en Rappi no entran a la disponibilidad (vista `rappi_servicio_activo`). Una
+  tienda que nunca se ha activado sigue en 0 % hasta que se decida (520, 608 y 610 Turbo).
+- **Consumo:** contra el periodo anterior solo van sucursales que ya habían abierto al empezarlo; «x de y» no espera a
+  las que abrieron después.
+- **Metas:** desde el día real de apertura. Si Zoho trae fecha, la meta se reparte completa desde ese día; si no, cada
+  día conserva su meta de mes completo.
+- **Costeo mensual:** con los costos de cada sucursal (Guadalajara usa los de Essentia), como su página.
+
+En cada alta nueva: `apertura` en la config, `bi_tiendas.fecha_apertura`, reponer las ventas desde el primer pedido con
+`corte.ts` (el corte diario solo relee 7 días), `rappi_tiendas` y `perfil_sucursales`.
