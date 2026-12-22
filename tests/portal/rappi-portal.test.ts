@@ -200,4 +200,14 @@ describe('pestaña Rappi', () => {
     for (const id of [808, 805, 843, 802])
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
   });
+
+  it('Paseo Tabasco (Villahermosa) con el portal desde la migración 139, aparte de Mercado Romina', () => {
+    expect(configDe(823)).toMatchObject({
+      lookerStoreId: 733,
+      nombre: 'Paseo Tabasco',
+      ciudad: 'Villahermosa',
+      rappiPortal: true,
+    });
+    expect(sucursalInfo(configDe(823)!)).toMatchObject({ rappi: true, rappiPortal: true });
+  });
 });
