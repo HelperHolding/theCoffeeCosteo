@@ -76,8 +76,9 @@ export default async function AbastoPagina({ searchParams }: { searchParams: Pro
         <ChoqueVista ch={armarChoque(x.faltantes.datos, compras.datos, estatus)} />
       )}
       <p className="mt-8 border-t border-line pt-4 text-center text-xs text-muted-foreground">
-        Faltante = lo pedido menos lo empacado o enviado en las OVs con incidencia «Sin stock» de la semana. Venta no surtida sin IVA, al precio de la línea.
-        OC que lo cubría: emitida antes del surtido y todavía pendiente ese día (la recepción se conoce por OC, no por línea). Causa, en este orden:
+        Faltante = lo pedido menos lo que salió en los paquetes enviados hasta el domingo, en las OVs con incidencia «Sin stock» de la semana
+        (las reposiciones posteriores no cuentan). Venta no surtida sin IVA, al precio de la línea.
+        OC que lo cubría: emitida antes del surtido y con ese artículo todavía pendiente ese día (pedido menos lo recibido hasta esa fecha). Causa, en este orden:
         proveedor atrasado (su llegada ya había pasado), se pidió tarde (llegaba después), fuera del plan (no es Compra Recurrente), no se pidió.
       </p>
     </>
