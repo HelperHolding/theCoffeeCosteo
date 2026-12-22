@@ -97,6 +97,20 @@ describe('disponibilidad de Rappi', () => {
     expect(v.map((x) => (x.d === null ? null : Number(x.d)))).toEqual([null, 0]);
   });
 
+  it('una prueba en Rappi antes de abrir no la activa: los días abierta y aún apagada van sin dato', async () => {
+    await db.query(`update bi_tiendas set fecha_apertura = '2026-12-15' where company_id = 805`);
+    try {
+      const v = await servicio(
+        `select disponibilidad d from rappi_servicio_activo where rappi_tienda_id = $1 order by fecha`,
+        [tNueva],
+      );
+      // Prueba el 14, abre el 15 y se activa en Rappi hasta el 17.
+      expect(v.map((x) => (x.d === null ? null : Number(x.d)))).toEqual([null, null, null, 90]);
+    } finally {
+      await db.query(`update bi_tiendas set fecha_apertura = '2026-12-17' where company_id = 805`);
+    }
+  });
+
   it('por sucursal: esos días llegan sin dato, no en cero', async () => {
     const r = await comoUsuario(
       db,

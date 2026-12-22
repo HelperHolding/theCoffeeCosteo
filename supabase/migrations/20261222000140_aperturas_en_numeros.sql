@@ -8,11 +8,11 @@
 -- 4. Ranking de productos del BI: un producto es un renglón, traiga o no su código la línea del POS.
 
 -- 1. Rappi guarda 0 % de disponibilidad en los días previos a activar la tienda. Esta vista deja esos días sin dato
---    (null: no entran al promedio). Cuentan los días desde que se cumplen las dos cosas: la tienda ya se activó en Rappi
---    (primer día con disponibilidad o pedidos) y la sucursal ya abrió (bi_tiendas.fecha_apertura; una prueba aislada en
---    Rappi antes de abrir no la activa). Una tienda que NUNCA se ha activado, de una sucursal ya abierta, sigue contando
---    en 0 %: sacarla es decisión de Carlos (hoy 3 Turbo: 520, 608 y 610). El resto de las columnas no cambia. Es para las
---    funciones de lectura y el panel (service_role); el portal no la lee directo.
+--    (null: no entran al promedio). Cuentan desde que se activa: el primer día con disponibilidad o pedidos en Rappi ya
+--    abierta la sucursal (bi_tiendas.fecha_apertura; una prueba en Rappi antes de abrir no la activa). Una tienda que
+--    NUNCA se ha activado, de una sucursal ya abierta, sigue contando en 0 %: sacarla es decisión de Carlos (hoy 3 Turbo:
+--    520, 608 y 610). El resto de las columnas no cambia. Es para las funciones de lectura y el panel (service_role); el
+--    portal no la lee directo.
 create view public.rappi_servicio_activo with (security_invoker = true) as
 select d.rappi_tienda_id, d.fecha, d.pedidos, d.rech_cbpi, d.rech_cbpr, d.rech_tienda_cerrada, d.rech_sin_stock,
   d.rech_demora, d.finalizados, d.recl_mal_estado, d.recl_faltante, d.recl_incorrecto,
@@ -23,8 +23,12 @@ select d.rappi_tienda_id, d.fecha, d.pedidos, d.rech_cbpi, d.rech_cbpr, d.rech_t
   d.espera_repartidor, d.leido_en
 from public.rappi_servicio_dia d
 left join (
-  select rappi_tienda_id, min(fecha) as desde from public.rappi_servicio_dia
-  where disponibilidad > 0 or pedidos > 0 group by rappi_tienda_id) a on a.rappi_tienda_id = d.rappi_tienda_id
+  select x.rappi_tienda_id, min(x.fecha) as desde
+  from public.rappi_servicio_dia x
+  join public.rappi_tiendas xt on xt.rappi_tienda_id = x.rappi_tienda_id
+  left join public.bi_tiendas xb on xb.company_id = xt.company_id
+  where (x.disponibilidad > 0 or x.pedidos > 0) and (xb.fecha_apertura is null or x.fecha >= xb.fecha_apertura)
+  group by x.rappi_tienda_id) a on a.rappi_tienda_id = d.rappi_tienda_id
 left join public.rappi_tiendas t on t.rappi_tienda_id = d.rappi_tienda_id
 left join public.bi_tiendas b on b.company_id = t.company_id;
 revoke all on public.rappi_servicio_activo from public, anon, authenticated;
