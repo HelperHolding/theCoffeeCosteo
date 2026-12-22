@@ -956,7 +956,10 @@ export function RendimientoSucursales({ datos }: { datos: DatosRendimiento }) {
         className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line shadow-card lg:grid-cols-5 max-lg:[&>*:last-child]:col-span-2"
       >
         <Resumen etiqueta="Venta" valor={compacto(t.ventaCent)}>
-          <Cambio valor={t.crecimiento} contra="vs. periodo anterior" />
+          <Cambio
+            valor={t.crecimiento}
+            contra={`vs. periodo anterior${t.sinBase ? `, sin ${t.sinBase === 1 ? '1 sucursal nueva' : `${t.sinBase} sucursales nuevas`}` : ''}`}
+          />
         </Resumen>
         <Resumen etiqueta="Pedidos" valor={t.pedidos.toLocaleString('es-MX')}>
           <p className="text-xs text-muted-foreground">POS + Rappi</p>
@@ -1506,7 +1509,7 @@ const t = (r: Ranking) => temaDe(r.id).corto;
 function Dispersion({ filas }: { filas: FilaRendimiento[] }) {
   const puntos = filas.filter((f) => f.crecimiento !== null);
   if (puntos.length < 2)
-    return <p className="text-sm text-ink-2">Hace falta el periodo anterior para comparar.</p>;
+    return <p className="text-sm text-ink-2">Hacen falta al menos 2 sucursales con el periodo anterior completo para comparar.</p>;
   const maxV = Math.max(...puntos.map((f) => f.ventaCent), 1) * 1.08;
   const cs = puntos.map((f) => f.crecimiento!);
   const lim = Math.max(0.05, ...cs.map(Math.abs)) * 1.15;
@@ -1743,8 +1746,12 @@ function TarjetaRanking({ r }: { r: Ranking }) {
         <div className="space-y-1 border-t border-line/70 pt-3">
           {r.aviso && <p className="text-ink-2">{r.aviso}</p>}
           <p>
-            {r.conDatos} de {r.total} con datos. {r.fuente}
-            {r.sinDatos.length > 0 && r.sinDatos.length <= 4 && <>. Sin datos: {r.sinDatos.join(', ')}</>}
+            {r.conDatos} de {r.total} {r.textos?.con ?? 'con datos'}. {r.fuente}
+            {r.sinDatos.length > 0 && r.sinDatos.length <= 4 && (
+              <>
+                . {r.textos?.sin ?? 'Sin datos'}: {r.sinDatos.join(', ')}
+              </>
+            )}
           </p>
         </div>
       </footer>

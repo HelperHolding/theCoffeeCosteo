@@ -11,7 +11,8 @@ import { todas } from '../portal/consultas';
 import { indicadores, margenPor, menorMargen, saludMenu, type Salud } from '../portal/tablero';
 import { candadosTodos, etapasGenerales, vencimientos } from '../crm/unificado/consultas';
 import { aJsonRpc } from '../bi/filtros';
-import { horaCorte, periodoAnterior } from '../bi/comparacion';
+import { horaCorte, periodoAnterior, sinTiendas } from '../bi/comparacion';
+import { separarPorApertura } from '../bi/aperturas-servidor';
 import { aFiltrosBi, hoyMexico, leerUrl, resolverPeriodo } from '../bi/url';
 import { cociente } from '../bi/bloques';
 import type { RpcKpis, RpcOpciones } from '../bi/tipos';
@@ -24,8 +25,8 @@ import type { SeccionClave } from '../franquiciatarios/tipos';
 
 /**
  * Resúmenes de Inicio (dashboard del portal). Cada uno exige el acceso de su módulo con la sesión del usuario (RLS o
- * su función de acceso o de sesión), igual que las páginas del módulo, y nunca usa la llave de servicio: un usuario sin el
- * módulo no llega aquí (la página solo monta los bloques de `modulosVisibles`) y, si llegara, el acceso lo rechaza.
+ * su función de acceso o de sesión), igual que las páginas del módulo. La llave de servicio solo se usa para la fecha de
+ * apertura de las tiendas que el BI ya le autorizó (separarPorApertura): un usuario sin el módulo no llega aquí (la página solo monta los bloques de `modulosVisibles`) y, si llegara, el acceso lo rechaza.
  * Nunca lanzan: un error se devuelve como { ok: false } para que ese bloque muestre su aviso sin tirar la página.
  */
 export type Lectura<T> = { ok: true; datos: T } | { ok: false; error: string };
@@ -129,8 +130,13 @@ export interface ResumenBi {
   tiendas: number;
   /** Esta semana (lunes a hoy), como abre el tablero de BI. */
   actual: Kpis;
-  /** Mismo tramo de la semana anterior (recortado a la hora del corte, como el BI). null sin carga completa o si falló. */
+  /**
+   * Mismo tramo de la semana anterior (recortado a la hora del corte, como el BI), de las tiendas que ya habían abierto.
+   * null sin carga completa o si falló.
+   */
   anterior: Kpis | null;
+  /** Esta semana de esas mismas tiendas, para el cambio. Sin el campo, es `actual` (ninguna tienda nueva con venta). */
+  comparable?: Kpis;
 }
 const kpisDe = (k: RpcKpis['kpis']): Kpis => ({
   ventaCent: k.venta_cent,
@@ -172,11 +178,23 @@ export async function resumenBi(): Promise<Lectura<ResumenBi>> {
     if (k.error || !k.data) throw k.error ?? new Error('sin kpis');
     const r = k.data as unknown as RpcKpis;
     const previo = periodoAnterior('esta-semana', actual);
-    const kp = await a.db.rpc('bi_kpis', {
-      p: aJsonRpc(aFiltrosBi(f, previo, companias, hoy)) as Json,
-      p_hora_corte: horaCorte(opciones.ultimo_corte, actual.hasta, hoy),
-    });
-    const rp = kp.error ? null : (kp.data as unknown as RpcKpis | null);
+    const { abiertas, nuevas } = (await separarPorApertura(companias, previo.desde)) ?? { abiertas: [], nuevas: [] };
+    const kp = abiertas.length
+      ? await a.db.rpc('bi_kpis', {
+          p: aJsonRpc(aFiltrosBi(f, previo, abiertas, hoy)) as Json,
+          p_hora_corte: horaCorte(opciones.ultimo_corte, actual.hasta, hoy),
+        })
+      : null;
+    // Lo de esta semana de las tiendas nuevas se resta para comparar las mismas; si no se pudo leer, sin comparación.
+    const kn =
+      kp && !kp.error && nuevas.length
+        ? await a.db.rpc('bi_kpis', {
+            p: aJsonRpc(aFiltrosBi(f, actual, nuevas, hoy)) as Json,
+            p_hora_corte: null,
+          })
+        : null;
+    const fuera = kn && !kn.error ? (kn.data as unknown as RpcKpis | null)?.kpis : undefined;
+    const rp = !kp || kp.error || (nuevas.length && !fuera) ? null : (kp.data as unknown as RpcKpis | null);
     const completa = rp?.cargas && rp.cargas.con_carga >= rp.cargas.esperados && rp.cargas.incompletos === 0;
     return {
       ok: true,
@@ -185,6 +203,7 @@ export async function resumenBi(): Promise<Lectura<ResumenBi>> {
         tiendas: companias.length,
         actual: kpisDe(r.kpis),
         anterior: completa && rp?.kpis ? kpisDe(rp.kpis) : null,
+        ...(completa && fuera?.tickets ? { comparable: kpisDe(sinTiendas(r.kpis, fuera)) } : {}),
       },
     };
   } catch (e) {

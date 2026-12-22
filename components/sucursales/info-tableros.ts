@@ -6,6 +6,7 @@ import type {
 } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, type Resumen } from '@/lib/sucursales/metricas';
 import type { CosteoResumen } from '@/lib/sucursales/costeo';
+import { abiertaDesde, configDe } from '@/lib/sucursales/config';
 import type { InfoTablero } from '@/components/portal/con-info';
 import { dinero, numero, porcentaje, variacionTexto } from './formato';
 
@@ -36,7 +37,9 @@ export function infoTendencias(
   const ticketBajo = menor(completas, (s) => s.kpis!.ticketCent);
   const ultima = ss.at(-1);
   const anterior = ss.at(-2);
-  const primera = completas[0];
+  // La semana en que abrió la sucursal es parcial: no sirve de base.
+  const cfg = configDe(d.sucursal.companyId);
+  const primera = completas.find((s) => abiertaDesde(cfg, s.desde));
   const cambio =
     primera && ultima?.kpis && primera !== ultima && primera.kpis!.ventaCent > 0
       ? (ultima.kpis.ventaCent - primera.kpis!.ventaCent) / primera.kpis!.ventaCent

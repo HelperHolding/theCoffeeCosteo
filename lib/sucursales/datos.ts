@@ -1,6 +1,6 @@
 import 'server-only';
 import { CacheTtl } from './cache';
-import { VERSION_DATOS, type ConfigSucursal } from './config';
+import { VERSION_DATOS, abiertaDesde, type ConfigSucursal } from './config';
 import type {
   LecturaInfo,
   PedidoVista,
@@ -272,6 +272,9 @@ export async function conRappi(l: LecturaNormal, rappi?: FuenteRappi): Promise<L
   };
 }
 
+/** Con las dos lecturas completas pero la sucursal aún sin abrir al empezar la base: hay cifras, no hay cambio. */
+const SIN_BASE = { venta: null, pedidos: null, ticket: null };
+
 /**
  * "En vivo": hoy hasta el corte vs el mismo día de la semana anterior hasta el mismo corte. Con `fecha` (un día
  * pasado) lee ese día completo, con corte 23:59:59, contra el mismo día de la semana anterior completo.
@@ -303,6 +306,7 @@ export async function construirVivo(
   const catalogo = opciones.catalogo ?? undefined;
   const base = filtrarOrigen(lb.pedidos, origen);
   const completos = lh.estado === 'completa' && lb.estado === 'completa';
+  const abria = abiertaDesde(cfg, baseFecha);
   const kpis = resumen(hoy);
   const kpisBase = lb.estado === 'completa' ? resumen(hastaCorte(base, corte)) : null;
   const horaCorte = Math.floor(corte / 3600);
@@ -323,11 +327,13 @@ export async function construirVivo(
     kpisBase,
     comparativo:
       completos && kpisBase
-        ? {
-            venta: variacion(kpis.ventaCent, kpisBase.pedidos ? kpisBase.ventaCent : null),
-            pedidos: variacion(kpis.pedidos, kpisBase.pedidos || null),
-            ticket: kpis.ticketCent === null ? null : variacion(kpis.ticketCent, kpisBase.ticketCent),
-          }
+        ? abria
+          ? {
+              venta: variacion(kpis.ventaCent, kpisBase.pedidos ? kpisBase.ventaCent : null),
+              pedidos: variacion(kpis.pedidos, kpisBase.pedidos || null),
+              ticket: kpis.ticketCent === null ? null : variacion(kpis.ticketCent, kpisBase.ticketCent),
+            }
+          : SIN_BASE
         : null,
     curva: {
       hoy: curvaAcumulada(hoy).map((v, h) => (h <= horaCorte ? v : null)),
@@ -351,7 +357,7 @@ export async function construirVivo(
       // Las frases hablan de «ahora» (última hora, últimos 30 min): en un día cerrado no aplican.
       lh.estado === 'error' || cerrado
         ? []
-        : insightsVivo({ hoy, base, baseFecha, corte, completos, evidencia, catalogo }),
+        : insightsVivo({ hoy, base, baseFecha, corte, completos: completos && abria, evidencia, catalogo }),
     conciliacion: conciliar(hoy),
   };
 }
@@ -409,11 +415,14 @@ export async function construirRango(
     kpisBase,
     comparativo:
       lp.estado === 'completa' && kpisBase
-        ? {
-            venta: variacion(kpis.ventaCent, kpisBase.pedidos ? kpisBase.ventaCent : null),
-            pedidos: variacion(kpis.pedidos, kpisBase.pedidos || null),
-            ticket: kpis.ticketCent === null ? null : variacion(kpis.ticketCent, kpisBase.ticketCent),
-          }
+        ? // Si abrió dentro del periodo anterior, ese periodo tiene menos días de venta: no es base.
+          abiertaDesde(cfg, baseDesde)
+          ? {
+              venta: variacion(kpis.ventaCent, kpisBase.pedidos ? kpisBase.ventaCent : null),
+              pedidos: variacion(kpis.pedidos, kpisBase.pedidos || null),
+              ticket: kpis.ticketCent === null ? null : variacion(kpis.ticketCent, kpisBase.ticketCent),
+            }
+          : SIN_BASE
         : null,
     porDia: Array.from({ length: dias }, (_, i) => {
       const fecha = sumarDias(desde, i);
@@ -580,7 +589,9 @@ export async function construirTendencias(
   for (let i = 1; i < semanas.length; i++) {
     const a = semanas[i].kpis;
     const b = semanas[i - 1].kpis;
-    semanas[i].variacionVenta = a && b ? variacion(a.ventaCent, b.pedidos ? b.ventaCent : null) : null;
+    // La semana de la apertura (o una de antes) no es base: está incompleta o solo tiene pedidos de prueba.
+    const abria = abiertaDesde(cfg, semanas[i - 1].desde);
+    semanas[i].variacionVenta = a && b && abria ? variacion(a.ventaCent, b.pedidos ? b.ventaCent : null) : null;
   }
   const conteo = conteoDiaHora(completas);
   return {

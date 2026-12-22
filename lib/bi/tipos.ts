@@ -25,14 +25,19 @@ export interface RpcKpis {
   cargas: RpcTablero['cargas'];
 }
 
-/** /api/bi/kpis: KPI del periodo anterior. Con filtro de semanas no hay periodo anterior claro. */
+/**
+ * /api/bi/kpis: KPI del periodo anterior, de las tiendas que ya habían abierto cuando empezó. `fuera` son los KPI de
+ * ESTE periodo de las demás: se restan del total para comparar las mismas tiendas (null si todas ya abrían). Con filtro
+ * de semanas no hay periodo anterior claro; «aperturas» = ninguna tienda del filtro había abierto.
+ */
 export type RespuestaKpis =
-  | { sinComparacion: 'semanas' }
+  | { sinComparacion: 'semanas' | 'aperturas' }
   | {
       periodo: { desde: string; hasta: string };
       horaCorte: number | null;
       kpis: RpcKpis['kpis'] | null;
       cargas: RpcKpis['cargas'] | null;
+      fuera?: RpcKpis['kpis'] | null;
     };
 
 /**

@@ -14,6 +14,7 @@ import {
   type ProductoResumen,
   type Resumen,
 } from '@/lib/sucursales/metricas';
+import { abiertaDesde, configDe } from '@/lib/sucursales/config';
 import type { CanalRappi, RappiPortalVista, TotalesRappi } from '@/lib/sucursales/rappi-portal';
 import { pct, pesos, type Filtro, type Fila, type Hoja } from '@/lib/reportes/excel';
 
@@ -274,6 +275,7 @@ export function filtrosRango(d: RespuestaRango): Filtro[] {
 
 export function hojasRango(d: RespuestaRango): Hoja[] {
   const m = d.sucursal.moneda;
+  const cfg = configDe(d.sucursal.companyId);
   const contra = `${d.base.desde} al ${d.base.hasta}`;
   const diasConVenta = d.porDia.filter((x) => x.pedidos > 0).length;
   const resumen: Fila[] = [
@@ -303,7 +305,8 @@ export function hojasRango(d: RespuestaRango): Hoja[] {
         'Fecha comparada': x.base?.fecha ?? null,
         'Pedidos comparación': x.base?.pedidos ?? null,
         [$('Venta comparación', m)]: pesos(x.base?.ventaCent ?? null),
-        'Cambio de venta (%)': x.base?.ventaCent ? pct(x.ventaCent / x.base.ventaCent - 1) : null,
+        'Cambio de venta (%)':
+          x.base?.ventaCent && abiertaDesde(cfg, x.base.fecha) ? pct(x.ventaCent / x.base.ventaCent - 1) : null,
       })),
     },
     {
