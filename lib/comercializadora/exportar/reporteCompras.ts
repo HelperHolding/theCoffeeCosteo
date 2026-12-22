@@ -9,7 +9,7 @@ import { textoLeadTime, type PlanCompra } from '@/lib/comercializadora/compras/p
 import type { TableroCompras } from '../../../supabase/functions/_shared/compras/tablero.ts';
 import { documento, esc, leyenda, nombreArchivo, seccion, tabla } from './html';
 
-export const archivoCompras = (t: TableroCompras, ext: 'html' | 'pdf' | 'xlsx') =>
+export const archivoCompras = (t: TableroCompras, ext: 'html' | 'pdf' | 'xlsx' | 'csv') =>
   nombreArchivo(['compras', t.periodo.clave, t.filtros.categoria ?? 'todas', t.filtros.proveedor ?? '', t.filtros.comprador ?? ''].filter(Boolean), ext);
 
 const hora = (iso: string) => new Date(iso).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(/\./g, '');

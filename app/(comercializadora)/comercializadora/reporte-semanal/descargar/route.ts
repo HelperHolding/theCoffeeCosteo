@@ -7,6 +7,7 @@ import { normalizarConfigReporte } from '../../../../../supabase/functions/_shar
 import { archivoVentas, htmlReporteVentas } from '@/lib/comercializadora/exportar/reporteVentas';
 import { htmlAPdf, MENSAJE_FALLA_PDF } from '@/lib/comercializadora/exportar/pdf';
 import { libroXlsx } from '@/lib/comercializadora/exportar/excel';
+import { hojasACsv } from '@/lib/comercializadora/exportar/csv';
 import { hojasReporteVentas } from '@/lib/comercializadora/exportar/excelVentas';
 import { parametrosDescarga, respuestaArchivo, respuestaError } from '@/lib/comercializadora/exportar/descarga';
 
@@ -33,6 +34,7 @@ export async function GET(req: Request) {
     aviso: r.aviso,
   };
   if (formato === 'xlsx') return respuestaArchivo(libroXlsx(hojasReporteVentas(r.reporte, opc)), archivoVentas(semana, 'xlsx'), 'xlsx');
+  if (formato === 'csv') return respuestaArchivo(hojasACsv(hojasReporteVentas(r.reporte, opc)), archivoVentas(semana, 'csv'), 'csv');
   const html = htmlReporteVentas(r.reporte, opc);
   if (formato === 'html') return respuestaArchivo(html, archivoVentas(semana, 'html'), 'html');
   try {

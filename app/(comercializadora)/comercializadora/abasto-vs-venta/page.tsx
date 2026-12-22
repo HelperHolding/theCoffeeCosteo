@@ -4,12 +4,11 @@ import Link from 'next/link';
 import { Encabezado } from '@/components/portal/piezas';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { fechaCorta, hoyCdmx } from '@/lib/comercializadora/fechas';
-import { leerReporteSemanal, semanaDeUrl } from '@/lib/comercializadora/reporteSemanal';
-import { leerDatosCompras } from '@/lib/comercializadora/compras/datos';
-import { leerEstatusSku, leerHistorialOc } from '@/lib/comercializadora/abasto/datos';
+import { semanaDeUrl } from '@/lib/comercializadora/reporteSemanal';
+import { leerAbasto } from '@/lib/comercializadora/abasto/armar';
+import { archivoAbasto, PIE_ABASTO } from '@/lib/comercializadora/exportar/reporteAbasto';
 import { finSemana, sumar } from '../../../../supabase/functions/_shared/reporte/fechas.ts';
-import { indicadores, periodoDe } from '../../../../supabase/functions/_shared/compras/tablero.ts';
-import { armarChoque } from '../../../../supabase/functions/_shared/abasto/choque.ts';
+import { Descargar } from '@/components/comercializadora/descargar';
 import { ActualizarReporte } from '@/components/comercializadora/reporte-semanal/actualizar';
 import { ErrorSeccion, SeccionTitulo } from '@/components/comercializadora/reporte-semanal/piezas';
 import { ResumenAbasto } from '@/components/comercializadora/abasto/resumen';
@@ -23,15 +22,7 @@ export default async function AbastoPagina({ searchParams }: { searchParams: Pro
   const hoy = hoyCdmx();
   const sp = await searchParams;
   const semana = semanaDeUrl(sp.semana, hoy);
-  const [r, compras, estatus] = await Promise.all([
-    leerReporteSemanal(semana, sp.forzar === '1'),
-    // Las OCs ya recibidas solo están en el historial (com_compras_oc.lineas): sin él la causa sería engañosa.
-    Promise.all([leerDatosCompras(db), leerHistorialOc(db)]).then(
-      ([x, historial]) => ({ ok: true as const, datos: { ...x.datos, historial } }),
-      (e) => ({ ok: false as const, error: String((e as Error)?.message ?? e) }),
-    ),
-    leerEstatusSku(db).catch(() => ({}) as Record<string, string | null>),
-  ]);
+  const r = await leerAbasto(db, semana, hoy, sp.forzar === '1');
   const siguiente = sumar(semana, 7);
   const encabezado = (
     <Encabezado
@@ -44,6 +35,7 @@ export default async function AbastoPagina({ searchParams }: { searchParams: Pro
         {siguiente <= hoy && <Link href={`?semana=${siguiente}`} className="underline">Siguiente ›</Link>}
       </nav>
       <ActualizarReporte semana={semana} />
+      {r.ok && <Descargar base={`/comercializadora/abasto-vs-venta/descargar?semana=${semana}`} archivoPdf={archivoAbasto(semana, 'pdf')} />}
     </Encabezado>
   );
   if (!r.ok)
@@ -53,33 +45,25 @@ export default async function AbastoPagina({ searchParams }: { searchParams: Pro
         <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{r.error}</p>
       </>
     );
-  const x = r.reporte;
-  const k = compras.ok
-    ? indicadores(compras.datos, { periodo: semana, categoria: null, proveedor: null, comprador: null }, periodoDe(semana, hoy))
-    : null;
+  const x = r.datos;
   return (
     <>
       {encabezado}
-      {r.aviso && <p role="status" className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{r.aviso}</p>}
+      {x.aviso && <p role="status" className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{x.aviso}</p>}
       <SeccionTitulo num="01">Resumen de la semana</SeccionTitulo>
-      <ResumenAbasto venta={x.ventas.ok ? x.ventas.datos.total : null} surtido={x.surtido.ok ? x.surtido.datos : null} k={k} />
+      <ResumenAbasto venta={x.venta} surtido={x.surtido} k={x.k} />
       <SeccionTitulo num="02">Lo que faltó y por qué</SeccionTitulo>
-      {!x.faltantes ? (
+      {!x.choque ? (
         <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
           Actualiza el reporte para ver el faltante por artículo (este se calculó antes de que existiera).
         </p>
-      ) : !x.faltantes.ok ? (
-        <ErrorSeccion error={x.faltantes.error} />
-      ) : !compras.ok ? (
-        <ErrorSeccion error={compras.error} />
+      ) : !x.choque.ok ? (
+        <ErrorSeccion error={x.choque.error} />
       ) : (
-        <ChoqueVista ch={armarChoque(x.faltantes.datos, compras.datos, estatus)} />
+        <ChoqueVista ch={x.choque.datos} />
       )}
       <p className="mt-8 border-t border-line pt-4 text-center text-xs text-muted-foreground">
-        Faltante = lo pedido menos lo que salió en los paquetes enviados hasta el domingo, en las OVs con incidencia «Sin stock» de la semana
-        (las reposiciones posteriores no cuentan). Venta no surtida sin IVA, al precio de la línea.
-        OC que lo cubría: emitida antes del surtido y con ese artículo todavía pendiente ese día (pedido menos lo recibido hasta esa fecha). Causa, en este orden:
-        proveedor atrasado (su llegada ya había pasado), se pidió tarde (llegaba después), fuera del plan (no es Compra Recurrente), no se pidió.
+        {PIE_ABASTO}
       </p>
     </>
   );

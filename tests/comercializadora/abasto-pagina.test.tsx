@@ -57,6 +57,11 @@ describe('página Abasto vs Venta', () => {
     render(await AbastoPagina({ searchParams: Promise.resolve({}) }));
     expect(screen.getByText(/com_compras_oc.lineas does not exist/)).toBeTruthy();
   });
+  it('botones de descarga de la semana: HTML, PDF, Excel y CSV', async () => {
+    render(await AbastoPagina({ searchParams: Promise.resolve({ semana: '2026-11-09' }) }));
+    expect(screen.getByRole('link', { name: 'HTML' }).getAttribute('href')).toBe('/thecoffee/comercializadora/abasto-vs-venta/descargar?semana=2026-11-09&formato=html');
+    for (const b of ['PDF', 'Excel', 'CSV']) expect(screen.getByRole('button', { name: b })).toBeTruthy();
+  });
   it('forzar=1 se pasa al reporte', async () => {
     await AbastoPagina({ searchParams: Promise.resolve({ semana: '2026-11-02', forzar: '1' }) });
     expect(reporte).toHaveBeenCalledWith('2026-11-02', true);

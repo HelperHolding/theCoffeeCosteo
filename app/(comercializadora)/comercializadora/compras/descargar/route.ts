@@ -10,6 +10,7 @@ import { archivoCompras, htmlTableroCompras } from '@/lib/comercializadora/expor
 import { htmlAPdf, MENSAJE_FALLA_PDF } from '@/lib/comercializadora/exportar/pdf';
 import { formatoDeUrl, respuestaArchivo, respuestaError } from '@/lib/comercializadora/exportar/descarga';
 import { libroXlsx } from '@/lib/comercializadora/exportar/excel';
+import { hojasACsv } from '@/lib/comercializadora/exportar/csv';
 import { hojasTableroCompras } from '@/lib/comercializadora/exportar/excelCompras';
 import { armarTablero, faltanDatos } from '../../../../../supabase/functions/_shared/compras/tablero.ts';
 
@@ -50,6 +51,7 @@ export async function GET(req: Request) {
   const sync = estadoSync(ultimaSync, new Date());
   const opc = { plan, errorPlan, leidoEn: new Date().toISOString(), ultimaSync, syncVieja: sync.viejo && !sync.nunca };
   if (formato === 'xlsx') return respuestaArchivo(libroXlsx(hojasTableroCompras(t, opc)), archivoCompras(t, 'xlsx'), 'xlsx');
+  if (formato === 'csv') return respuestaArchivo(hojasACsv(hojasTableroCompras(t, opc)), archivoCompras(t, 'csv'), 'csv');
   const html = htmlTableroCompras(t, opc);
   if (formato === 'html') return respuestaArchivo(html, archivoCompras(t, 'html'), 'html');
   try {
