@@ -61,7 +61,7 @@ Una fila por SKU que faltó en la semana, ordenada por venta no surtida (mayor p
 | Lead time | `LeadTimeSku` (mismo orden que Qué pedir; marca «por omisión») |
 | Causa | Ver §3 |
 
-Arriba de la tabla, un conteo por causa («12 piezas-línea por proveedor atrasado, 3 no se pidieron…» en pesos y en OVs).
+Arriba de la tabla, un conteo por causa en OVs y en venta no surtida (por ejemplo «Proveedor atrasado: 15 OVs · $48,000»).
 Las OVs con incidencia «Sin stock» que no traen diferencia en ninguna línea van en un bloque aparte «Sin detalle por artículo»,
 con el texto de la incidencia. Nunca se inventa la cantidad.
 
