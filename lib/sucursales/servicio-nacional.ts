@@ -63,6 +63,8 @@ export interface RespuestaServicioNacional {
     motivo: string | null;
     desde: string;
   }[];
+  /** Última foto de conectividad de cualquiera de las tiendas; null si no hay ninguna. */
+  fotoEn: string | null;
   sucursales: FilaSucursalServicio[];
   sinPortal: SucursalNacional[];
   /** Tiendas por categoría de Top Restaurantes (actual, según la última lectura). */
@@ -222,6 +224,10 @@ export function construirServicioNacional(
     dias: rpc.por_dia.map((x) => ({ fecha: x.fecha, total: totalesDeSuma(sumarSumas([x])) })),
     ahora,
     desactivadas,
+    fotoEn: rpc.vigente.reduce<string | null>(
+      (m, v) => (m === null || new Date(v.visto) > new Date(m) ? v.visto : m),
+      null,
+    ),
     sucursales: filas,
     sinPortal: sucursales
       .filter((s) => !conTienda.has(s.companyId))

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from 'cn';
+import { nombreEstado } from '@/lib/sucursales/cerradas';
 import type { SucursalInfo } from '@/lib/sucursales/contratos';
 import {
   TIPOS_RECHAZO,
@@ -278,9 +279,9 @@ function AhoraEnRappi({ d, zona }: { d: RespuestaServicio; zona: string }) {
                       className="size-2.5 rounded-full"
                       style={{ backgroundColor: a.activa ? 'var(--color-ok)' : 'var(--color-bad)' }}
                     />
-                    {a.activa ? 'Activa' : 'Desactivada'}
+                    {nombreEstado(a.activa ? 'ACTIVE' : a.estadoRappi, a.motivo)}
                     <span className="text-sm font-normal text-ink-2">
-                      {a.activa ? (a.cierra ? `cierra a las ${a.cierra}` : '') : (a.motivo ?? a.estadoRappi)}
+                      {a.activa ? (a.cierra ? `cierra a las ${a.cierra}` : '') : (a.motivo ?? 'Rappi no da el motivo')}
                     </span>
                   </p>
                 ) : (

@@ -257,3 +257,21 @@ horas». Mientras tanto el importador ya guarda el renglón del día, pero en ce
   denominador de la tasa de reclamos. Es lo que cuenta el portal (284 en Essentia; 14 reclamos = 4.93 %). La columna
   `finalizados` (`error_metrics`) llega a superar a los creados (298 contra 297). La espera del repartidor se sigue
   ponderando con esa columna.
+
+## 11. Alerta de sucursales cerradas (2026-12-22, pedido de Carlos)
+
+Hasta arriba de «Servicio», en el Tablero de México y en el de Guadalajara, `AlertaCerradas` dice qué sucursales están
+cerradas en Rappi ahora, en qué canal, por qué y hace cuánto. Sale del estado vigente que ya se leía; no hay lectura ni
+migración nueva. Reglas en `lib/sucursales/cerradas.ts`:
+
+| Estado de Rappi                           | Se muestra como  | En la alerta                              |
+| ----------------------------------------- | ---------------- | ----------------------------------------- |
+| `ON_HOLD`                                 | Cerrada          | Sí                                        |
+| `SUSPENDED`                               | Suspendida       | Sí                                        |
+| `INACTIVE` de hasta 7 días                | Desactivada      | Sí                                        |
+| `INACTIVE` de más de 7 días               | Desactivada      | En la nota (Turbo que nunca se activaron) |
+| Cualquiera con «fuera de horario regular» | Fuera de horario | No; la nota dice cuántas tiendas          |
+
+- «Detectada hace…» cuenta desde la primera foto con ese estado y motivo, así que puede ir hasta 10 min atrás de Rappi.
+- Si la última foto tiene más de 30 min, lo avisa y no afirma que todo esté abierto.
+- Una tienda sin alta en `rappi_tiendas` no se lee, así que tampoco puede salir en la alerta.
