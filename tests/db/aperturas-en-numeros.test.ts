@@ -31,7 +31,8 @@ beforeAll(async () => {
   await db.exec(`delete from bi_tiendas;
     insert into bi_tiendas (company_id, store_id, nombre, tipo, fecha_apertura, origen_apertura) values
       (513, 394, 'Namora', 'Sucursales Propias', '2024-03-01', 'crm'),
-      (805, 719, 'Kauma', 'Franquicia', '2026-12-17', 'pos')`);
+      (805, 719, 'Kauma', 'Franquicia', '2026-12-17', 'pos'),
+      (823, 733, 'Paseo Tabasco', 'Franquicia', '2026-12-22', 'pos')`);
 });
 afterAll(async () => db.close());
 
@@ -48,6 +49,7 @@ describe('disponibilidad de Rappi', () => {
       [T_VIEJA, '2026-12-15', 100, 5],
       [T_VIEJA, '2026-12-16', 0, 0], // Un día caído de una tienda activa sí cuenta.
       [T_VIEJA, '2026-12-17', 100, 5],
+      [tNueva, '2026-12-14', 80, 0], // Prueba en Rappi antes de abrir: no la activa.
       [tNueva, '2026-12-15', 0, 0],
       [tNueva, '2026-12-16', 0, 0],
       [tNueva, '2026-12-17', 90, 3],
@@ -65,7 +67,7 @@ describe('disponibilidad de Rappi', () => {
     await expect(comoUsuario(db, u, () => db.query('select * from rappi_servicio_activo'))).rejects.toThrow(
       /permission denied/,
     );
-    expect(await servicio('select 1 from rappi_servicio_activo')).toHaveLength(7);
+    expect(await servicio('select 1 from rappi_servicio_activo')).toHaveLength(8);
   });
 
   it('nacional: los días antes de activarse no entran al promedio; los de una tienda activa, sí', async () => {
@@ -79,6 +81,20 @@ describe('disponibilidad de Rappi', () => {
     // Una tienda que nunca se ha activado sigue contando en 0 % (decisión pendiente).
     expect(de(tNunca)).toMatchObject({ disp_n: 1 });
     expect(r.por_dia.map((x: { disp_n: number }) => x.disp_n)).toEqual([1, 1, 3]);
+  });
+
+  it('una sucursal que aún no abre no cuenta en 0 %, aunque nunca se haya activado', async () => {
+    const [t] = await servicio('select rappi_tienda_id id from rappi_tiendas where company_id = 823');
+    await db.query(
+      `insert into rappi_servicio_dia (rappi_tienda_id, fecha, disponibilidad, pedidos) values
+       ($1, '2026-12-21', 0, 0), ($1, '2026-12-22', 0, 0)`,
+      [t.id],
+    );
+    const v = await servicio(
+      `select disponibilidad d from rappi_servicio_activo where rappi_tienda_id = $1 order by fecha`,
+      [t.id],
+    );
+    expect(v.map((x) => (x.d === null ? null : Number(x.d)))).toEqual([null, 0]);
   });
 
   it('por sucursal: esos días llegan sin dato, no en cero', async () => {
@@ -170,6 +186,18 @@ describe('metas diarias de una apertura', () => {
     const d = await repartir(null);
     expect(d.slice(0, 16).every((x) => x.v === 0)).toBe(true);
     expect(d.slice(16).every((x) => x.v === 100_000)).toBe(true);
+  });
+
+  it('si la fecha del BI es la primera venta de Zoho (quizá una prueba), manda la más tardía de las dos', async () => {
+    const primero = async (zoho: string) => (await repartir(zoho)).filter((x) => x.v > 0)[0].f;
+    await db.query(`update bi_tiendas set origen_apertura = 'zoho' where company_id = 805`);
+    try {
+      expect(await primero('2026-12-19')).toBe('2026-12-19');
+      expect(await primero('2026-12-10')).toBe('2026-12-17');
+    } finally {
+      await db.query(`update bi_tiendas set origen_apertura = 'pos' where company_id = 805`);
+    }
+    expect(await primero('2026-12-10')).toBe('2026-12-17');
   });
 
   it('los pedidos de prueba de antes de abrir no cambian el reparto por día de la semana', async () => {

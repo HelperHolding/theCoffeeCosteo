@@ -377,7 +377,11 @@ export function Indicadores({
       <header className="px-5 pt-5">
         <h2 id="indicadores-servicio">{titulo}</h2>
         <p className="mt-1 text-sm text-ink-2">
-          {hallazgo.length ? hallazgo.join(' · ') : 'Sin reclamos, rechazos ni tiempo sin disponibilidad.'}
+          {hallazgo.length
+            ? hallazgo.join(' · ')
+            : sinDisp === null
+              ? 'Sin reclamos ni rechazos. Rappi no tiene dato de disponibilidad en estos días.'
+              : 'Sin reclamos, rechazos ni tiempo sin disponibilidad.'}
         </p>
       </header>
       <dl className="mt-4 grid grid-cols-2 border-t border-line md:grid-cols-3 xl:grid-cols-6">
@@ -581,10 +585,14 @@ export function ReclamosPorDia({ d }: { d: { dias: { fecha: string; total: Total
 
 export function SinDisponibilidadPorDia({ d }: { d: { dias: { fecha: string; total: Totales }[] } }) {
   const parte = { color: 'var(--sin-disp)', nombre: 'Sin disponibilidad (% del horario)' };
+  // Un día sin dato se dibuja vacío, igual que uno sin fallas: se dice cuántos son.
+  const sinDato = d.dias.filter((x) => sinDisponibilidad(x.total) === null).length;
   return (
     <Columnas
       titulo="Tiempo sin disponibilidad por día"
-      descripcion="Parte del horario en que Rappi contó la tienda sin recibir pedidos (promedio de Rappi y Turbo), como en su portal."
+      descripcion={`Parte del horario en que Rappi contó la tienda sin recibir pedidos (promedio de Rappi y Turbo), como en su portal.${
+        sinDato ? ` ${sinDato === 1 ? '1 día' : `${numero(sinDato)} días`} sin dato.` : ''
+      }`}
       leyenda={[]}
       partes={[parte]}
       dias={d.dias.map((x) => ({ fecha: x.fecha, valores: [sinDisponibilidad(x.total) ?? 0] }))}

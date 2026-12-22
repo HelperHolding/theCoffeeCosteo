@@ -395,6 +395,16 @@ describe('asegurarTiendasBi', () => {
     ]);
   });
 
+  it('una apertura de la config entra con su fecha', async () => {
+    const nueva = sucursalesConfiguradas.find((c) => c.companyId === 823)!;
+    const { db, llamadas } = clienteCorte({ existentes: [] });
+    await asegurarTiendasBi(db, [nueva]);
+    expect(llamadas.find((l) => l.que === 'upsert')!.args).toMatchObject([
+      { company_id: 823, fecha_apertura: nueva.apertura, origen_apertura: 'pos' },
+    ]);
+    expect(nueva.apertura).toBeTruthy();
+  });
+
   it('sin faltantes no escribe nada', async () => {
     const [a] = sucursalesConfiguradas;
     const { db, llamadas } = clienteCorte({ existentes: [a.companyId] });

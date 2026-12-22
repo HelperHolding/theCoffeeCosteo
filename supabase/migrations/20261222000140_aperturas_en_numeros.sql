@@ -8,21 +8,25 @@
 -- 4. Ranking de productos del BI: un producto es un renglón, traiga o no su código la línea del POS.
 
 -- 1. Rappi guarda 0 % de disponibilidad en los días previos a activar la tienda. Esta vista deja esos días sin dato
---    (null: no entran al promedio). Activa = primer día con disponibilidad o pedidos. Una tienda que NUNCA se ha activado
---    sigue contando en 0 %: sacarla es decisión de Carlos (hoy 3 Turbo: 520, 608 y 610). El resto de las columnas no
---    cambia. Es para las funciones de lectura y el panel (service_role); el portal no la lee directo.
+--    (null: no entran al promedio). Cuentan los días desde que se cumplen las dos cosas: la tienda ya se activó en Rappi
+--    (primer día con disponibilidad o pedidos) y la sucursal ya abrió (bi_tiendas.fecha_apertura; una prueba aislada en
+--    Rappi antes de abrir no la activa). Una tienda que NUNCA se ha activado, de una sucursal ya abierta, sigue contando
+--    en 0 %: sacarla es decisión de Carlos (hoy 3 Turbo: 520, 608 y 610). El resto de las columnas no cambia. Es para las
+--    funciones de lectura y el panel (service_role); el portal no la lee directo.
 create view public.rappi_servicio_activo with (security_invoker = true) as
 select d.rappi_tienda_id, d.fecha, d.pedidos, d.rech_cbpi, d.rech_cbpr, d.rech_tienda_cerrada, d.rech_sin_stock,
   d.rech_demora, d.finalizados, d.recl_mal_estado, d.recl_faltante, d.recl_incorrecto,
-  case when d.fecha >= coalesce(a.desde, d.fecha) then d.disponibilidad end as disponibilidad,
-  case when d.fecha >= coalesce(a.desde, d.fecha) then d.indisponibilidad end as indisponibilidad,
+  case when d.fecha >= coalesce(greatest(a.desde, b.fecha_apertura), d.fecha) then d.disponibilidad end as disponibilidad,
+  case when d.fecha >= coalesce(greatest(a.desde, b.fecha_apertura), d.fecha) then d.indisponibilidad end as indisponibilidad,
   d.cocina_pedidos, d.cocina_demorada,
-  case when d.fecha >= coalesce(a.desde, d.fecha) then d.sin_disp_minutos end as sin_disp_minutos,
+  case when d.fecha >= coalesce(greatest(a.desde, b.fecha_apertura), d.fecha) then d.sin_disp_minutos end as sin_disp_minutos,
   d.espera_repartidor, d.leido_en
 from public.rappi_servicio_dia d
 left join (
   select rappi_tienda_id, min(fecha) as desde from public.rappi_servicio_dia
-  where disponibilidad > 0 or pedidos > 0 group by rappi_tienda_id) a using (rappi_tienda_id);
+  where disponibilidad > 0 or pedidos > 0 group by rappi_tienda_id) a on a.rappi_tienda_id = d.rappi_tienda_id
+left join public.rappi_tiendas t on t.rappi_tienda_id = d.rappi_tienda_id
+left join public.bi_tiendas b on b.company_id = t.company_id;
 revoke all on public.rappi_servicio_activo from public, anon, authenticated;
 grant select on public.rappi_servicio_activo to service_role;
 
@@ -337,10 +341,12 @@ begin
     'sucursales_anterior', coalesce(array_length(comunes, 1), 0));
 end $function$;
 
--- 3. Apertura de la meta: el día real (bi_tiendas) si cae en el mes o después; si no, la fecha de Zoho de esa meta.
---    · Zoho trae fecha en la meta: la meta es de los días abiertos y se reparte completa desde el día real.
+-- 3. Apertura de la meta: la de bi_tiendas si cae en el mes o después; si no, la fecha de Zoho de esa meta.
+--    · Origen «pos» en bi_tiendas: es el primer día de venta normal y manda. En las demás es la primera venta, a veces una
+--      prueba días antes de abrir: ahí cuenta la más tardía entre esa y la de Zoho.
+--    · Zoho trae fecha en la meta: la meta es de los días abiertos y se reparte completa desde la apertura.
 --    · Zoho NO trae fecha (meta de mes completo): cada día conserva su meta de mes completo y los días cerrados valen 0.
---    El reparto por día de la semana tampoco mira los pedidos de prueba de antes de abrir.
+--    El reparto por día de la semana no mira las ventas anteriores a bi_tiendas.fecha_apertura.
 CREATE OR REPLACE FUNCTION public.bi_recalcular_metas(p_mes date)
  RETURNS integer
  LANGUAGE plpgsql
@@ -359,14 +365,17 @@ begin
   v_fin := (p_mes + interval '1 month - 1 day')::date;
   delete from public.bi_metas_diarias where fecha between p_mes and v_fin;
   with m as (
-    select b.*, case when t.fecha_apertura >= p_mes then t.fecha_apertura else b.fecha_apertura end abre
+    select b.*, case
+      when t.fecha_apertura is null or t.fecha_apertura < p_mes then b.fecha_apertura
+      when t.origen_apertura = 'pos' then t.fecha_apertura
+      else greatest(t.fecha_apertura, b.fecha_apertura) end abre
     from public.bi_metas b left join public.bi_tiendas t using (company_id) where b.mes = p_mes),
   dia as (
     select l.company_id, l.fecha, sum(coalesce(l.importe_neto_cent, l.importe_cent))::numeric venta,
       count(distinct (l.fuente, l.pedido))::numeric tickets
-    from public.bi_lineas l
+    from public.bi_lineas l left join public.bi_tiendas t on t.company_id = l.company_id
     where l.company_id in (select company_id from m) and l.fecha >= v_ancla - 84 and l.fecha < v_ancla
-      and public.sucursal_abierta_el(l.company_id, l.fecha)
+      and (t.fecha_apertura is null or l.fecha >= t.fecha_apertura)
       and (l.fuente <> 'zoho_rappi' or not exists (select 1 from public.bi_cargas k where k.fuente = 'pos'
         and k.company_id = l.company_id and k.fecha = l.fecha and k.rappi_en_pos))
     group by 1, 2),

@@ -176,6 +176,20 @@ describe('panel de inicio', () => {
     expect(p.metaMesCent).toBe(27_900_000 + 24_800_000);
   });
 
+  it('apertura a medio mes con meta de mes completo: la meta del mes suma solo los días abiertos', () => {
+    const e = entrada();
+    const diciembre = Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+    e.metasDiarias = [
+      ...e.metasDiarias.filter((m) => m.company_id !== 384),
+      ...diciembre.map((fecha, i) => ({ company_id: 384, fecha, venta_cent: i + 1 >= 5 ? 800_000 : 0 })),
+    ];
+    const q = armarPanel(e);
+    const v = q.tarjetas.find((x) => x.companyId === 384)!;
+    expect(v.metaMesCent).toBe(27 * 800_000);
+    expect(v.esperadoMes).toBeCloseTo(6 / 27); // Del 5 al 10.
+    expect(q.metaMesCent).toBe(27_900_000 + 27 * 800_000);
+  });
+
   it('insignias: meta en riesgo y Rappi primero; «sin plataforma» neutra; máximo 4; las urgentes arriba', () => {
     expect(t(384).insignias.map((i) => i.texto)).toEqual([
       'Meta en riesgo · 63 %',

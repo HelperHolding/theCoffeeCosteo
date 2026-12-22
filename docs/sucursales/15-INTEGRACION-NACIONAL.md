@@ -426,13 +426,18 @@ Abre el 22-dic (pedido de Carlos). Es la segunda de Villahermosa y otra tienda q
 Una sucursal que aún no abría no cuenta como cero. La fecha es la de su primer día con venta normal, y va en dos
 lugares: `apertura` en `lib/sucursales/config.ts` y `bi_tiendas.fecha_apertura`.
 
-- **Rappi:** los días antes de activarse en Rappi no entran a la disponibilidad (vista `rappi_servicio_activo`). Una
-  tienda que nunca se ha activado sigue en 0 % hasta que se decida (520, 608 y 610 Turbo).
+- **Orden:** la 140 va aplicada ANTES del merge. El panel de Franquiciatarios lee su vista `rappi_servicio_activo` y sin
+  ella no abre. Entre una y otro, probar esa lectura por la API con `rappi_tiendas!inner`.
+- **Rappi:** los días antes de abrir la sucursal o de activarse en Rappi no entran a la disponibilidad. Una tienda que
+  nunca se ha activado, de una sucursal ya abierta, sigue en 0 % hasta que se decida (520, 608 y 610 Turbo).
 - **Consumo:** contra el periodo anterior solo van sucursales que ya habían abierto al empezarlo; «x de y» no espera a
   las que abrieron después.
-- **Metas:** desde el día real de apertura. Si Zoho trae fecha, la meta se reparte completa desde ese día; si no, cada
-  día conserva su meta de mes completo.
+- **Metas:** desde la apertura (`docs/bi/04-METAS-PE.md`). Si Zoho trae fecha, la meta se reparte completa desde ese
+  día; si no, cada día conserva su meta de mes completo. El panel y el P&L toman como meta del mes la suma de sus días.
+- **Ojo:** en las sucursales con `origen_apertura = 'zoho'` la fecha es su primera venta, a veces una prueba días antes de
+  abrir (unas 24 abiertas desde octubre de 2025). Corregirlas es un cambio de datos aparte.
 - **Costeo mensual:** con los costos de cada sucursal (Guadalajara usa los de Essentia), como su página.
 
-En cada alta nueva: `apertura` en la config, `bi_tiendas.fecha_apertura`, reponer las ventas desde el primer pedido con
+En cada alta nueva: `apertura` en la config (si va desde el alta, el corte la copia a `bi_tiendas`; si se agrega o cambia
+después, `bi_tiendas.fecha_apertura` va a mano con origen `pos`), reponer las ventas desde el primer pedido con
 `corte.ts` (el corte diario solo relee 7 días), `rappi_tiendas` y `perfil_sucursales`.

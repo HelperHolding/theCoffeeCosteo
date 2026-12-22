@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { armarPyl, fijosVigentes, lunesDe, metasDe } from '../../lib/franquiciatarios/pyl';
+import { armarPyl, fijosVigentes, lunesDe, metaDelMes, metasDe } from '../../lib/franquiciatarios/pyl';
 
 // F5: P&L mensual y metas de venta (día, semana, mes).
 const fijos = fijosVigentes([
@@ -83,6 +83,20 @@ describe('armarPyl', () => {
 });
 
 describe('metas', () => {
+  it('meta del mes = suma de sus días: en una apertura a medio mes los cerrados no cuentan', () => {
+    const dias = (desde: number, cent: number, n = 31) =>
+      Array.from({ length: n }, (_, i): [string, number] => [
+        `2026-12-${String(i + 1).padStart(2, '0')}`,
+        i + 1 >= desde ? cent : 0,
+      ]);
+    expect(metaDelMes('2026-12', 15_800_000, dias(17, 509_677))).toBe(15 * 509_677);
+    // Mes completo: el redondeo de los días no cambia la meta cargada (también con el mes como fecha).
+    expect(metaDelMes('2026-12-01', 15_800_000, dias(1, 509_677))).toBe(15_800_000);
+    expect(metaDelMes('2026-12', 15_800_000, dias(1, 509_677, 20))).toBe(15_800_000); // Diarias incompletas.
+    expect(metaDelMes('2026-12', 15_800_000, [])).toBe(15_800_000);
+    expect(metaDelMes('2026-12', 15_800_000, dias(32, 509_677))).toBeNull(); // Todo el mes cerrada.
+    expect(metaDelMes('2026-12', null, dias(1, 1))).toBeNull();
+  });
   it('lunes de la semana', () => {
     expect(lunesDe('2026-11-20')).toBe('2026-11-16'); // viernes
     expect(lunesDe('2026-11-22')).toBe('2026-11-16'); // domingo

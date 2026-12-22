@@ -8,6 +8,7 @@
  * - Meta: bi_metas (mes) y bi_metas_diarias (reparto por día de la semana), igual que el P&L de Franquiciatarios.
  */
 import { sumarDias } from '../../sucursales/tiempo';
+import { metaDelMes } from '../pyl';
 import { filtrar, type Cifras, type SucursalTablero } from '../../sucursales/resumen';
 import { sumar as sumarServicio, type FilaDiaRpc } from '../../sucursales/servicio';
 import type { Origen } from '../../sucursales/normalizar';
@@ -326,7 +327,11 @@ export function armarPanel(e: EntradaVista): Panel {
     // El mes: días cerrados del resumen más lo de hoy (la misma cifra que la tarjeta de hoy).
     const ventaMes = sumaVenta(ix, s.companyId, mes, ayer).venta + (ventaHoy ?? 0);
     mesTotal += ventaMes;
-    const metaMes = ix.metaMes.get(`${s.companyId}|${mes}`) ?? null;
+    const metaMes = metaDelMes(
+      mes,
+      ix.metaMes.get(`${s.companyId}|${mes}`) ?? null,
+      ix.metaDia.get(s.companyId) ?? [],
+    );
     const metaAyer = mes <= ayer ? sumaMeta(ix, s.companyId, mes, ayer) : null;
     const ventaAyer = sumaVenta(ix, s.companyId, mes, ayer).venta;
     const ritmo = metaAyer ? ventaAyer / metaAyer : null;
