@@ -374,7 +374,8 @@ describe('cortar: p_rappi_portal solo desde que existe el portal de la tienda', 
 
 describe('asegurarTiendasBi', () => {
   it('hace upsert con ignoreDuplicates solo de las faltantes, como Franquicia sin franquiciatario', async () => {
-    const [a, b] = sucursalesConfiguradas;
+    const [a, conFecha] = sucursalesConfiguradas;
+    const b = { ...conFecha, apertura: undefined };
     const { db, llamadas } = clienteCorte({ existentes: [a.companyId] });
     const { altas, fallidos } = await asegurarTiendasBi(db, [a, b]);
     expect(altas).toEqual([b.companyId]);
