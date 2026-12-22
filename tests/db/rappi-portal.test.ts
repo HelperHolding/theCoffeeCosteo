@@ -235,8 +235,8 @@ describe('rappi_importar', () => {
   });
 });
 
-describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101, 103, 127 y 132)', () => {
-  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (4), Costera Acapulco, San Felipe, Calle 47 Turbo, Vía San Ángel, Parque las Antenas y aperturas de diciembre (Sonata, Kauma, Sania, Mercado Romina): normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
+describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101, 103, 127, 132 y 139)', () => {
+  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (4), Costera Acapulco, San Felipe, Calle 47 Turbo, Vía San Ángel, Parque las Antenas y aperturas de diciembre (Sonata, Kauma, Sania, Mercado Romina, Paseo Tabasco): normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
     const r = await db.query<{ company_id: number; canales: string }>(
       `select company_id, string_agg(canal, ',' order by canal) canales from public.rappi_tiendas group by 1 order by 1`,
     );
@@ -244,7 +244,8 @@ describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101, 
       384, 457, 459, 460, 463, 466, 477, 478, 506, 507, 509, 513, 514, 515, 518, 519, 520, 532, 545, 546, 547,
       549, 550, 551, 552, 553, 558, 567, 582, 583, 590, 593, 601, 606, 607, 608, 610, 611, 612, 613, 614, 615,
       616, 625, 626, 631, 632, 642, 643, 644, 645, 646, 655, 664, 670, 674, 679, 681, 690, 705, 715, 716, 717,
-      718, 719, 721, 733, 734, 735, 743, 754, 761, 763, 770, 771, 777, 790, 795, 797, 800, 802, 805, 808, 843,
+      718, 719, 721, 733, 734, 735, 743, 754, 761, 763, 770, 771, 777, 790, 795, 797, 800, 802, 805, 808, 823,
+      843,
     ]);
     const soloNormal = r.rows.filter((x) => x.canales !== 'normal,turbo');
     expect(soloNormal).toEqual([
@@ -293,6 +294,7 @@ describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101, 
       { company_id: 802, canales: 'normal' },
       { company_id: 805, canales: 'normal' },
       { company_id: 808, canales: 'normal' },
+      { company_id: 823, canales: 'normal' },
       { company_id: 843, canales: 'normal' },
     ]);
   });
