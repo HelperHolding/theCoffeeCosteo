@@ -85,7 +85,7 @@ respuesta (sin llamadas nuevas para esos casos):
 ### 2.2 Compras (Supabase, como hoy)
 
 `leerDatosCompras` (OCs, recepciones, ventas, lead times) más:
-- `com_zoho_oc_lineas` completas para los SKUs con faltante (no solo las abiertas): `zoho_po_id`, `sku`, `cantidad`,
+- `com_zoho_oc_lineas` para los SKUs con faltante: `leerDatosCompras` ya las lee todas y solo deja las abiertas; se conservan `zoho_po_id`, `sku`, `cantidad`,
   `cantidad_recibida`, `fecha_entrega`.
 - `com_catalogo.zoho_estatus` de esos SKUs.
 
@@ -95,7 +95,7 @@ respuesta (sin llamadas nuevas para esos casos):
 
 **OC que cubría un SKU en la fecha de surtido F:** línea de ese SKU en una OC válida (no `draft` ni `cancelled`, no
 `es_registro`), emitida en F o antes, y todavía pendiente en F: la línea sigue con `cantidad_recibida < cantidad`, o su primera
-recepción (`com_zoho_recepciones` de esa OC) es posterior a F. Si hay varias, la de arribo más próximo.
+recepción (`com_compras_recepcion` de esa OC) es posterior a F. Si hay varias, la de arribo más próximo.
 *Aproximación:* la recepción se conoce por OC, no por línea.
 
 Se asigna la primera que aplique, en este orden:
