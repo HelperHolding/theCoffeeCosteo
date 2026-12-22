@@ -33,8 +33,25 @@ export type FilaOc = {
   zoho_po_id: string; folio: string; proveedor: string; vendor_id: string; comprador: string; emision: string;
   arribo: string | null; estado: string; received_status: string; moneda: string; total: number; monto_ins: number;
   por_categoria: PorCategoria; es_registro: boolean; factura_previa: string | null; zoho_modificado: string;
+  /** Líneas por SKU (sumadas si se repite): para saber qué OC cubría un artículo aunque ya se haya recibido (Abasto vs Venta). */
+  lineas: LineaOcSku[];
 };
-export type FilaRecepcion = { zoho_receive_id: string; zoho_po_id: string; folio_oc: string; fecha: string; monto: number; por_categoria: PorCategoria };
+export type LineaOcSku = { sku: string; cantidad: number; recibida: number };
+/** skus: lo recibido por SKU en esta recepción (sin detalle de recepciones, todo en la más reciente, igual que el monto). */
+export type FilaRecepcion = { zoho_receive_id: string; zoho_po_id: string; folio_oc: string; fecha: string; monto: number; por_categoria: PorCategoria; skus: Record<string, number> };
+
+function lineasPorSku(lineas: J[]): LineaOcSku[] {
+  const m = new Map<string, LineaOcSku>();
+  for (const l of lineas) {
+    const sku = s(l.sku);
+    if (!sku) continue;
+    const a = m.get(sku) ?? { sku, cantidad: 0, recibida: 0 };
+    a.cantidad += n(l.quantity);
+    a.recibida += n(l.quantity_received);
+    m.set(sku, a);
+  }
+  return [...m.values()];
+}
 
 /** `recepciones` null: Zoho no dio el detalle de cada recepción; lo recibido (quantity_received) va completo a la más reciente. */
 export function ocDesdeDetalle(po: J, recepciones: Record<string, J> | null): { oc: FilaOc; recepciones: FilaRecepcion[] } {
@@ -57,6 +74,7 @@ export function ocDesdeDetalle(po: J, recepciones: Record<string, J> | null): { 
     comprador: s(po.created_by_name) || "Sin comprador", emision, arribo, estado: s(po.status), received_status: s(po.received_status),
     moneda: s(po.currency_code || "MXN"), total: n(po.total), monto_ins: insumos(por_categoria), por_categoria, es_registro, factura_previa,
     zoho_modificado: s(po.last_modified_time),
+    lineas: lineasPorSku(lineas),
   };
   const prs: J[] = po.purchasereceives ?? [];
   const recibido = (ls: { sku: string; q: number; linea: J | undefined }[]): PorCategoria => (mxn
@@ -72,7 +90,9 @@ export function ocDesdeDetalle(po: J, recepciones: Record<string, J> | null): { 
       }));
     const pc = recibido(ls);
     const monto = cent(Object.values(pc).reduce((a, x) => a + (x ?? 0), 0));
-    return { zoho_receive_id: s(r.receive_id), zoho_po_id: oc.zoho_po_id, folio_oc: oc.folio, fecha: s(r.date), monto, por_categoria: pc };
+    const skus: Record<string, number> = {};
+    for (const l of ls) if (l.sku && l.q) skus[l.sku] = (skus[l.sku] ?? 0) + l.q;
+    return { zoho_receive_id: s(r.receive_id), zoho_po_id: oc.zoho_po_id, folio_oc: oc.folio, fecha: s(r.date), monto, por_categoria: pc, skus };
   });
   return { oc, recepciones: filas };
 }

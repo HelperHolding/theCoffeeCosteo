@@ -54,15 +54,27 @@ const ORDEN: Origen[] = ["paqueteria", "pickeo", "stock", "otro"];
 const ind = (valor: number | null, meta: number, mayor: boolean): Indicador =>
   ({ valor, meta, cumple: valor === null ? null : mayor ? valor * 100 >= meta : valor * 100 <= meta });
 
-export function calcularSurtido(ovs: Ov[], paquetes: Paquete[], facturas: Factura[], cfg: ConfigReporte, lunes: string): Surtido {
+/**
+ * OVs que cuentan en el surtido de la semana: primer envío (hasta el domingo) en la semana, o sin envío con incidencia y
+ * fecha en la semana. fecha = ese primer envío o, sin envío, la fecha de la OV. La usan el surtido y los faltantes.
+ */
+export function universoSurtido(ovs: Ov[], paquetes: Paquete[], cfg: ConfigReporte, lunes: string): { ov: Ov; fecha: string }[] {
   const fin = finSemana(lunes);
   // Paquetes posteriores al domingo no cuentan: la semana se ve como estaba al cerrar.
   const pe = primerEnvio(paquetes.filter((p) => !p.envio || p.envio <= fin));
-  const universo = ovs.filter((o) => {
-    if (!ovValida(o, cfg)) return false;
+  const out: { ov: Ov; fecha: string }[] = [];
+  for (const o of ovs) {
+    if (!ovValida(o, cfg)) continue;
     const e = pe.get(o.numero);
-    return e ? enRango(e, lunes, fin) : enRango(o.fecha, lunes, fin) && !!origenIncidencia(o.incidencia);
-  });
+    if (e ? enRango(e, lunes, fin) : enRango(o.fecha, lunes, fin) && !!origenIncidencia(o.incidencia)) out.push({ ov: o, fecha: e ?? o.fecha });
+  }
+  return out;
+}
+
+export function calcularSurtido(ovs: Ov[], paquetes: Paquete[], facturas: Factura[], cfg: ConfigReporte, lunes: string): Surtido {
+  const fin = finSemana(lunes);
+  const pe = primerEnvio(paquetes.filter((p) => !p.envio || p.envio <= fin));
+  const universo = universoSurtido(ovs, paquetes, cfg, lunes).map((x) => x.ov);
   // Las incidencias que cuentan salen de las OVs enviadas; la base de los porcentajes son los pedidos facturados,
   // para que cuadre con «pedidos facturados» de Ventas (pedido de Comercializadora, 2026-12-21).
   const n = pedidosFacturados(facturas, cfg, lunes);

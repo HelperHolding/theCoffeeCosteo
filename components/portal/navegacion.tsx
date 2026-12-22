@@ -56,6 +56,7 @@ import {
   FileBarChart,
   MessageSquarePlus,
   PlayCircle,
+  GitCompareArrows,
 } from 'lucide-react';
 import { modulos, type IdModulo } from '@/lib/portal/modulos';
 import { ESTILO_MODULO, ESTILO_SOPORTE } from './modulos-ui';
@@ -242,6 +243,7 @@ const gruposComercializadora: Grupo[] = [
       { href: '/comercializadora/tutoriales', nombre: 'Tutoriales', icono: PlayCircle },
       { href: '/comercializadora/reporte-semanal', nombre: 'Reporte semanal', icono: FileBarChart },
       { href: '/comercializadora/compras', nombre: 'Compras', icono: PackageCheck },
+      { href: '/comercializadora/abasto-vs-venta', nombre: 'Abasto vs Venta', icono: GitCompareArrows },
       { href: '/comercializadora/envios', nombre: 'Envíos', icono: Send },
       { href: '/comercializadora/traspasos', nombre: 'Traspasos', icono: ArrowLeftRight },
       { href: '/comercializadora/mapeo', nombre: 'Mapeo SKU', icono: Link2 },

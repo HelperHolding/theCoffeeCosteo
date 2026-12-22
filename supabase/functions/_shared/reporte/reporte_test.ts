@@ -3,7 +3,7 @@ import { calcularReporte, type Lectura } from "./reporte.ts";
 import { configReporteDef } from "./config.ts";
 
 const ok = <T>(datos: T) => ({ ok: true as const, datos });
-const base: Lectura = { facturas: ok([]), paquetes: ok([]), ovs: ok([]), descripciones: ok({}), notas: ok([]), pendientes: ok([]) };
+const base: Lectura = { facturas: ok([]), paquetes: ok([]), ovs: ok([]), descripciones: ok({}), lineas: ok({}), notas: ok([]), pendientes: ok([]) };
 
 Deno.test("calcularReporte: una lectura fallida solo apaga sus secciones", () => {
   const r = calcularReporte({ ...base, notas: { ok: false, error: "Zoho 429" } }, configReporteDef(), "2026-11-16", "2026-11-23", "2026-11-23T10:00:00Z", null);
@@ -25,4 +25,10 @@ Deno.test("calcularReporte: anterior de la foto y valores sin clasificar", () =>
   }, configReporteDef(), "2026-11-16", "2026-11-23", "t", { externos: 266433.05, creditos: 0, interna: 0 });
   assertEquals(r.externos.ok && r.externos.datos.anterior, 266433.05);
   assertEquals(r.sinClasificar, ["Tipo de envío: Nuevo tipo", "Tipo de incidencia: Raro"]);
+});
+
+Deno.test("calcularReporte: faltantes falla si fallan las líneas, sin tumbar surtido", () => {
+  const r = calcularReporte({ ...base, lineas: { ok: false, error: "Zoho no respondió: x" } }, configReporteDef(), "2026-11-09", "2026-11-17", "2026-11-17T12:00:00Z", null);
+  assertEquals(r.faltantes, { ok: false, error: "Zoho no respondió: x" });
+  assertEquals(r.surtido.ok, true);
 });
