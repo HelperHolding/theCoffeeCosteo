@@ -1,10 +1,12 @@
+import { esExterno } from '../portal/roles';
 import { sucursalesAccesibles } from './acceso';
 import { sucursalesConfiguradas, type ConfigSucursal } from './config';
 
 /**
  * Alcance de un tablero (docs/sucursales/19): el de México suma las sucursales del usuario (perfil_sucursales); el de
  * una ciudad suma TODAS las de esa ciudad para cualquier usuario con el módulo Sucursales (decisión de Carlos,
- * 2026-11-27). La lista sale de la config y la base vuelve a exigir el módulo (migración 99, sucursales_ciudad_*): aquí
+ * 2026-11-27), salvo los externos (franquiciatarios y cuentas de tienda), que solo ven sus asignadas (2026-12-22,
+ * migración 138). La lista sale de la config y la base vuelve a exigir el módulo (migración 99, sucursales_ciudad_*): aquí
  * no se abre nada que la base no permita.
  */
 export const CIUDADES_TABLERO = { guadalajara: 'Guadalajara' } as const;
@@ -20,6 +22,16 @@ export const esCiudadTablero = (x: string): x is ClaveCiudad => Object.hasOwn(CI
 export const sucursalesDeCiudad = (clave: ClaveCiudad): ConfigSucursal[] =>
   sucursalesConfiguradas.filter((s) => s.ciudad === CIUDADES_TABLERO[clave]);
 
+/** Las de la ciudad que ve este usuario: todas si es interno; solo sus asignadas si es externo al grupo. */
+export const sucursalesDeCiudadPara = (
+  clave: ClaveCiudad,
+  companias: number[],
+  rol: string,
+): ConfigSucursal[] => {
+  const todas = sucursalesDeCiudad(clave);
+  return esExterno(rol) ? todas.filter((s) => companias.includes(s.companyId)) : todas;
+};
+
 /** ¿La sucursal está en un tablero de ciudad? Solo esas guardan su consumo por día (migración 128). */
 export const esSucursalDeTablero = (cfg: Pick<ConfigSucursal, 'ciudad'>): boolean =>
   (Object.values(CIUDADES_TABLERO) as string[]).includes(cfg.ciudad);
@@ -32,11 +44,17 @@ export type Alcance =
 export function alcanceDe(
   q: URLSearchParams,
   companias: number[],
+  rol: string,
 ): Alcance | { error: string; status: number } {
   const c = q.get('ciudad');
   if (c === null) return { tipo: 'pais', sucursales: sucursalesAccesibles(companias) };
   if (!esCiudadTablero(c)) return { error: 'Tablero no disponible.', status: 404 };
-  return { tipo: 'ciudad', clave: c, nombre: CIUDADES_TABLERO[c], sucursales: sucursalesDeCiudad(c) };
+  return {
+    tipo: 'ciudad',
+    clave: c,
+    nombre: CIUDADES_TABLERO[c],
+    sucursales: sucursalesDeCiudadPara(c, companias, rol),
+  };
 }
 
 /** RPC agregadas y su versión de ciudad (misma base en SQL; la de ciudad recibe además p_ciudad). */

@@ -19,9 +19,17 @@ const MXN = 'MXN';
 /**
  * Tablero México en Inicio: las mismas cifras que /sucursales/mexico (mismo endpoint y mismo `calcular`), en vivo y
  * con todos los orígenes. Venta de hoy contra la semana pasada a la misma hora, curva del día, mezcla por origen y
- * las 5 sucursales que más venden. Se vuelve a leer cada 2 minutos solo con la pestaña visible (useLectura).
+ * las 5 sucursales que más venden. Para un externo (franquiciatario) son solo las suyas: se titula «Mis sucursales» y
+ * lleva a su Directorio, porque el Tablero México es interno. Se vuelve a leer cada 2 minutos solo con la pestaña visible (useLectura).
  */
-export function MexicoResumen({ datosIniciales }: { datosIniciales?: TableroMexico }) {
+export function MexicoResumen({
+  datosIniciales,
+  externo = false,
+}: {
+  datosIniciales?: TableroMexico;
+  externo?: boolean;
+}) {
+  const titulo = externo ? 'Mis sucursales' : 'Tablero México';
   const { datos, error, recargar } = useLectura<TableroMexico>(
     datosIniciales ? null : '/api/sucursales/tablero?semanas=4',
     {
@@ -41,7 +49,7 @@ export function MexicoResumen({ datosIniciales }: { datosIniciales?: TableroMexi
   const e = ESTILO_MODULO.sucursales;
   return (
     <section
-      aria-label="Tablero México"
+      aria-label={titulo}
       className="luz-modulo relative overflow-hidden rounded-3xl p-5 shadow-card sm:p-6"
       style={{ '--tono': e.tono } as React.CSSProperties}
     >
@@ -50,27 +58,29 @@ export function MexicoResumen({ datosIniciales }: { datosIniciales?: TableroMexi
           <MapPinned size={19} aria-hidden="true" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-[1.05rem] leading-tight font-bold">Tablero México</span>
+          <span className="block font-display text-[1.05rem] leading-tight font-bold">{titulo}</span>
           <span className="block text-xs text-ink-2">
             {v
               ? `${v.momento.cuando === 'hoy' ? 'Hoy en vivo' : v.titulo} · ${numero(v.total)} sucursales`
-              : 'Ventas de la red'}
+              : externo
+                ? 'Ventas de hoy'
+                : 'Ventas de la red'}
           </span>
         </span>
         <Link
-          href="/sucursales/mexico"
+          href={externo ? '/sucursales' : '/sucursales/mexico'}
           className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface/70 px-3 py-1.5 text-xs font-semibold text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
         >
-          Ver tablero completo <ArrowUpRight size={13} aria-hidden="true" />
+          {externo ? 'Ver sucursales' : 'Ver tablero completo'} <ArrowUpRight size={13} aria-hidden="true" />
         </Link>
       </header>
 
       {error && !d ? (
         error.status === 404 || error.status === 403 ? (
-          <p className="text-sm text-ink-2">Todavía no tienes sucursales asignadas en el Tablero México.</p>
+          <p className="text-sm text-ink-2">Todavía no tienes sucursales asignadas.</p>
         ) : (
           <div className="space-y-2">
-            <FalloBloque texto="No se pudo leer el Tablero México." />
+            <FalloBloque texto={`No se pudo leer ${titulo}.`} />
             <button type="button" onClick={recargar} className="text-sm font-semibold underline">
               Reintentar
             </button>

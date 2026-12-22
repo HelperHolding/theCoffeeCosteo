@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   const a = await accesoSucursales();
   if (!a.ok) return json({ error: a.mensaje }, a.status);
   const q = new URL(req.url).searchParams;
-  const alcance = alcanceDe(q, a.companias);
+  const alcance = alcanceDe(q, a.companias, a.perfil.rol);
   if ('error' in alcance) return json({ error: alcance.error }, alcance.status);
   if (alcance.tipo !== 'ciudad')
     return json({ error: 'El rango de fechas es solo para tableros de ciudad.' }, 404);

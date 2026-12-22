@@ -1,5 +1,5 @@
 import { accesoSucursales } from '@/lib/supabase/sesion';
-import { alcanceDe, type ClienteRpc } from '@/lib/sucursales/alcance';
+import { alcanceDe, vacioDe, type ClienteRpc } from '@/lib/sucursales/alcance';
 import { hoyLocal } from '@/lib/sucursales/datos';
 import {
   armarProductoCiudad,
@@ -22,10 +22,11 @@ export async function GET(req: Request) {
   const a = await accesoSucursales();
   if (!a.ok) return json({ error: a.mensaje }, a.status);
   const q = new URL(req.url).searchParams;
-  const alcance = alcanceDe(q, a.companias);
+  const alcance = alcanceDe(q, a.companias, a.perfil.rol);
   if ('error' in alcance) return json({ error: alcance.error }, alcance.status);
   if (alcance.tipo !== 'ciudad')
     return json({ error: 'La venta por producto es solo para tableros de ciudad.' }, 404);
+  if (!alcance.sucursales.length) return json({ error: vacioDe(alcance) }, 404);
   const clave = q.get('clave');
   if (clave !== null && (clave.length === 0 || clave.length > 300))
     return json({ error: 'Producto inválido.' }, 400);

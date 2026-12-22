@@ -279,6 +279,18 @@ beforeEach(() => {
   });
 });
 
+describe('externos al grupo (franquiciatario)', () => {
+  it('sin sucursales de la ciudad, venta por producto responde 404 (no 500); RappiAds, 403', async () => {
+    sesion.rol = 'franquiciado';
+    sesion.companias = [];
+    const producto = await import('../../app/api/sucursales/producto-ciudad/route');
+    const ads = await import('../../app/api/sucursales/ads-nacional/route');
+    const r = (p: string) => new Request(`http://prueba.local/api/sucursales/${p}`);
+    expect((await producto.GET(r('producto-ciudad?ciudad=guadalajara'))).status).toBe(404);
+    expect((await ads.GET(r('ads-nacional'))).status).toBe(403);
+  });
+});
+
 describe('denegaciones antes de caché y proveedor', () => {
   const casos: [string, () => void, string, number][] = [
     ['sin sesión', () => (sesion.usuario = null), '612', 401],
