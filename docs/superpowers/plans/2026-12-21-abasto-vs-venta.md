@@ -743,7 +743,7 @@ describe('Abasto vs Venta · vistas', () => {
 });
 ```
 
-Ajustar las cadenas de dinero al formato real de `pesos()` (revisar `lib/comercializadora/formato.ts`: si da decimales, usar `$8,000.00`).
+`pesos()` da dos decimales (`$8,000.00`, `Intl` es-MX): las expresiones regulares de arriba buscan el prefijo, así que coinciden igual.
 
 - [ ] **Step 2: Verificar que falla**
 
