@@ -42,6 +42,13 @@ export interface ConfigSucursal {
    * iguales; Sonata Puebla es la excepción (API 715, sitio viejo 714). El candado de nombre se sigue aplicando.
    */
   aperturaLegado?: number;
+  /** Su nombre en el sitio viejo cuando no es el mismo que `nombre`: el candado de sus pedidos compara contra este. */
+  nombreLegado?: string;
+  /**
+   * Primer día con venta normal (AAAA-MM-DD, sin pedidos de prueba) de las que abrieron con el portal en marcha. Un
+   * periodo que empieza antes no sirve de base para el cambio: la sucursal aún no existía.
+   */
+  apertura?: string;
 }
 
 /**
@@ -371,9 +378,58 @@ const configuradas: ConfigSucursal[] = [
   conPortal(delPos('Villahermosa')(823, 733, 'Paseo Tabasco', 'Paseo Tabasco')),
 ];
 
-export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) =>
-  COORDENADAS[c.companyId] ? { ...c, coordenadas: COORDENADAS[c.companyId] } : c,
-);
+/**
+ * Cómo se llama cada sucursal en el sitio viejo cuando su nombre es otro (cotejado con com_legado_aperturas el
+ * 2026-12-22: mismo número de tienda, solo cambia el nombre). Ventura además tiene allá otro número: la 123.
+ */
+const LEGADO: Record<number, Pick<ConfigSucursal, 'nombreLegado' | 'aperturaLegado'>> = {
+  384: { aperturaLegado: 123 },
+  477: { nombreLegado: 'Ciudad Granja' },
+  515: { nombreLegado: 'Chapultepec 67' },
+  518: { nombreLegado: 'Ottawa' },
+  547: { nombreLegado: 'Campanario' },
+  558: { nombreLegado: 'Distrito' },
+  582: { nombreLegado: 'Puerto Vallarta Centro' },
+  601: { nombreLegado: 'Calle 47 Merida' },
+  612: { nombreLegado: 'Ciudad Juarez' },
+  625: { nombreLegado: 'Samara' },
+  681: { nombreLegado: 'Guadalupe' },
+  718: { nombreLegado: 'Trendy' },
+  719: { nombreLegado: 'Nuevo Leon CDMX' },
+  721: { nombreLegado: 'Constitución Colima' },
+  735: { nombreLegado: 'Uruguay 20 CDMX' },
+  743: { nombreLegado: 'Townsquare Metepec' },
+  761: { nombreLegado: 'Puebla Centro Histórico' },
+  770: { nombreLegado: 'Puente Churubusco CDMX' },
+  795: { nombreLegado: 'San Felipe CUU' },
+};
+
+/** Aperturas desde noviembre de 2026: primer día con venta normal en el POS (los pedidos de prueba no cuentan). */
+const APERTURAS: Record<number, string> = {
+  681: '2026-11-07',
+  690: '2026-11-12',
+  777: '2026-11-07',
+  778: '2026-11-17',
+  790: '2026-11-26',
+  795: '2026-11-13',
+  797: '2026-11-17',
+  800: '2026-12-01',
+  802: '2026-12-18',
+  805: '2026-12-17',
+  808: '2026-12-17',
+  823: '2026-12-22',
+  843: '2026-12-17',
+};
+
+export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) => ({
+  ...c,
+  ...LEGADO[c.companyId],
+  ...(APERTURAS[c.companyId] ? { apertura: APERTURAS[c.companyId] } : {}),
+  ...(COORDENADAS[c.companyId] ? { coordenadas: COORDENADAS[c.companyId] } : {}),
+}));
+
+/** ¿Un periodo que empieza en `desde` sirve de base para comparar? No, si la sucursal aún no abría. */
+export const abiertaDesde = (c: ConfigSucursal | null, desde: string) => !c?.apertura || desde >= c.apertura;
 
 export const configDe = (companyId: number) =>
   sucursalesConfiguradas.find((s) => s.companyId === companyId) ?? null;

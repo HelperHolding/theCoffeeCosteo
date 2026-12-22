@@ -1,4 +1,4 @@
-import type { ConfigSucursal } from './config';
+import { abiertaDesde, configDe, type ConfigSucursal } from './config';
 import { variacion, type FiltroOrigen } from './metricas';
 import type { Origen } from './normalizar';
 import type { ConsultaTablero } from './tablero-fechas';
@@ -216,7 +216,14 @@ export function vistaProducto(d: VentaProductoCiudad, f: FiltroOrigen): VistaPro
   const nComp = c ? diasDe(c.desde, c.hasta).length : 0;
   const nBase = c ? diasDe(c.baseDesde, c.baseHasta).length : 0;
   const comparable = new Set(
-    c ? d.sucursales.filter((s) => s.comp === nComp && s.base === nBase).map((s) => s.companyId) : [],
+    c
+      ? d.sucursales
+          .filter(
+            (s) =>
+              s.comp === nComp && s.base === nBase && abiertaDesde(configDe(s.companyId), c.baseDesde),
+          )
+          .map((s) => s.companyId)
+      : [],
   );
   const enVentana = (companyId: number | null, a: string, b: string) =>
     suma(
