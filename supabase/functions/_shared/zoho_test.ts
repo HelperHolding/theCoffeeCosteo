@@ -159,3 +159,58 @@ Deno.test("zohoDesdeEnv({ tokenVar }) usa ese secreto como refresh token y falla
     claves.forEach((k, i) => previos[i] === undefined ? Deno.env.delete(k) : Deno.env.set(k, previos[i]!));
   }
 });
+
+// Zoho permite 10 access tokens por refresh token cada 10 minutos: las corridas lo comparten por la base (cacheToken).
+type Guardado = { token: string; vence: number };
+const cache = (inicial: Guardado | null, o: { fallaLeer?: boolean; fallaGuardar?: boolean } = {}) => {
+  const guardados: Guardado[] = [];
+  return {
+    guardados,
+    c: {
+      leer: () => (o.fallaLeer ? Promise.reject(new Error("db")) : Promise.resolve(inicial)),
+      guardar: (token: string, vence: number) => { guardados.push({ token, vence }); return o.fallaGuardar ? Promise.reject(new Error("db")) : Promise.resolve(); },
+    },
+  };
+};
+const ok1 = { status: 200, body: { code: 0, ok: 1 } };
+
+Deno.test("cacheToken vigente: no pide token a Zoho y lo usa", async () => {
+  const log: string[] = [];
+  const { c, guardados } = cache({ token: "C1", vence: Date.now() + 30 * 60_000 });
+  let auth = "";
+  const z = new ZohoClient({ ...cfg([ok1], log), cacheToken: c,
+    fetchFn: ((u: string, i?: RequestInit) => { log.push(String(u)); auth = String((i?.headers as Record<string, string>)?.Authorization); return Promise.resolve(new Response(JSON.stringify(ok1.body))); }) as typeof fetch });
+  assertEquals((await z.get<{ ok: number }>("/x")).ok, 1);
+  assertEquals(log.filter((l) => l.includes("oauth")).length, 0);
+  assertEquals(auth, "Zoho-oauthtoken C1");
+  assertEquals(guardados, []);
+});
+
+Deno.test("cacheToken vacío o por vencer: pide uno y lo guarda con su vencimiento", async () => {
+  for (const inicial of [null, { token: "VIEJO", vence: Date.now() + 30_000 }]) {
+    const log: string[] = [];
+    const { c, guardados } = cache(inicial);
+    const z = new ZohoClient({ ...cfg([tok, ok1], log), cacheToken: c });
+    await z.get("/x");
+    assertEquals(log.filter((l) => l.includes("oauth")).length, 1);
+    assertEquals(guardados.map((g) => g.token), ["T1"]);
+    const restante = guardados[0].vence - Date.now();
+    assertEquals(restante > 55 * 60_000 && restante <= 58 * 60_000, true);
+  }
+});
+
+Deno.test("cacheToken: ante 401 pide uno nuevo y lo guarda", async () => {
+  const log: string[] = [];
+  const { c, guardados } = cache({ token: "C1", vence: Date.now() + 30 * 60_000 });
+  const z = new ZohoClient({ ...cfg([{ status: 401, body: { code: 57 } }, tok, ok1], log), cacheToken: c });
+  assertEquals((await z.get<{ ok: number }>("/x")).ok, 1);
+  assertEquals(guardados.map((g) => g.token), ["T1"]);
+});
+
+Deno.test("cacheToken que falla al leer o guardar: sigue con un token propio", async () => {
+  for (const o of [{ fallaLeer: true }, { fallaGuardar: true }]) {
+    const log: string[] = [];
+    const z = new ZohoClient({ ...cfg([tok, ok1], log), cacheToken: cache(null, o).c });
+    assertEquals((await z.get<{ ok: number }>("/x")).ok, 1);
+  }
+});
