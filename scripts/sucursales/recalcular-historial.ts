@@ -22,6 +22,8 @@ import { sumarDias } from '../../lib/sucursales/tiempo';
  *   npx tsx --conditions=react-server scripts/sucursales/recalcular-historial.ts [--aplicar] [--hasta AAAA-MM-DD] [--max-dias N]
  *   --codigos A,B: solo los pares (sucursal, día) que vendieron esos códigos según el BI (p. ej. al ligar un producto
  *   al POS), en todo el historial; ignora --todos-desde.
+ *   --promos-rappi: solo los pares con pedidos de Rappi que cambian con la migración 135 (promociones «Te descontamos
+ *   $80», que no vienen dentro del descuento del aliado). Correr DESPUÉS de aplicarla. No toca el consumo por día.
  */
 const args = process.argv.slice(2);
 const opcion = (n: string) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
@@ -98,14 +100,29 @@ const conCodigo = codigos
     )
   : null;
 
+const promosRappi = args.includes('--promos-rappi');
+if (promosRappi && codigos) throw new Error('--promos-rappi y --codigos no se combinan');
+const conPromo = promosRappi
+  ? new Set(
+      (
+        await sql(`select distinct p.company_id || '|' || p.fecha_local k from rappi_pedidos p
+          where p.descuento_aliado > 0 and jsonb_typeof(p.descuentos) = 'array' and exists (
+            select 1 from jsonb_array_elements(p.descuentos) d where d->>'type_description' = 'order_discount'
+              and coalesce(d->>'description', '') not ilike 'Pro Rewards%')`)
+      ).map((x) => x.k),
+    )
+  : null;
+/** Pares elegidos por --codigos o --promos-rappi; null = el criterio general (--todos-desde y afectados). */
+const elegidos = conCodigo ?? conPromo;
+
 const clave = (c: number, f: string) => `${c}|${f}`;
 const conBi = new Map(cargas.map((c) => [clave(c.company_id, c.fecha), c]));
 const conResumen = new Map(resumenes.map((r) => [clave(r.company_id, r.fecha), r]));
 const pares = [...new Set([...conBi.keys(), ...conResumen.keys()])]
   .map((k) => ({ k, companyId: Number(k.split('|')[0]), fecha: k.split('|')[1] }))
   .filter((p) =>
-    conCodigo
-      ? p.fecha <= hasta && conCodigo.has(p.k)
+    elegidos
+      ? p.fecha <= hasta && elegidos.has(p.k)
       : p.fecha <= hasta && (p.fecha >= todosDesde || afectados.has(p.k)),
   );
 const sinConfig = [...new Set(pares.filter((p) => !configDe(p.companyId)).map((p) => p.companyId))];
@@ -124,8 +141,9 @@ const dias = [...porDia.keys()]
 console.log(
   JSON.stringify({
     hasta,
-    todosDesde: conCodigo ? null : todosDesde,
+    todosDesde: elegidos ? null : todosDesde,
     codigos,
+    promosRappi,
     pares: validos.length,
     conBi: validos.filter((p) => conBi.has(p.k)).length,
     soloResumen: validos.filter((p) => !conBi.has(p.k)).length,
@@ -171,7 +189,14 @@ for (const d of dias) {
   ] as const) {
     if (!sucursales.length) continue;
     process.env.BI_CARGA = bi ? '1' : '0';
-    const r = await cortar(db, { fechas: [d], sucursales, leer, biPresupuestoMs: Number.POSITIVE_INFINITY });
+    const r = await cortar(db, {
+      fechas: [d],
+      sucursales,
+      leer,
+      biPresupuestoMs: Number.POSITIVE_INFINITY,
+      // El descuento no cambia unidades: sin recetas, el consumo por día queda como estaba.
+      ...(promosRappi ? { recetas: async () => null } : {}),
+    });
     hechos += sucursales.length;
     for (const f of r.fallidas) pendientes.add(clave(f.companyId, f.fecha));
     const linea = `${d} ${bi ? 'con BI' : 'sin BI'}: ${r.escritas}/${sucursales.length} resúmenes, bi ${r.bi.guardados} (${r.bi.fallidos.length} fallidos)${r.fallidas.length ? `; sin leer: ${r.fallidas.map((f) => f.companyId).join(',')}` : ''} · ${hechos}/${validos.length} en ${Math.round((Date.now() - inicio) / 60000)} min`;
