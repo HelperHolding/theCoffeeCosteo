@@ -12,6 +12,10 @@ describe('CSV de los reportes', () => {
     const csv = hojasACsv([{ nombre: 'Resumen', filas: [['Concepto', 'Valor'], ['Venta', 10]] }, { nombre: 'Detalle', filas: [['A'], [1]] }]);
     expect(csv).toBe('\uFEFF# Resumen\r\nConcepto,Valor\r\nVenta,10\r\n\r\n# Detalle\r\nA\r\n1\r\n');
   });
+  it('números sin ruido de punto flotante', () => {
+    expect(hojasACsv([{ nombre: 'R', filas: [['V'], [1231357.0999999999], [0.1 + 0.2], [0.50361862345], [20]] }]))
+      .toBe('\uFEFFV\r\n1231357.1\r\n0.3\r\n0.50361862345\r\n20\r\n');
+  });
   it('formato csv en la URL y su tipo de archivo', () => {
     expect(parametrosDescarga('http://x/d?semana=2026-11-16&formato=csv', '2026-11-25').formato).toBe('csv');
     expect(respuestaArchivo('a', 'r.csv', 'csv').headers.get('content-type')).toBe('text/csv; charset=utf-8');
