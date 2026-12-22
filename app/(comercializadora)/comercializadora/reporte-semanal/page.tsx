@@ -1,16 +1,16 @@
 // app/(comercializadora)/comercializadora/reporte-semanal/page.tsx
-import Link from 'next/link';
 import { Encabezado } from '@/components/portal/piezas';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { hoyCdmx, fechaCorta } from '@/lib/comercializadora/fechas';
 import { leerReporteSemanal, semanaDeUrl } from '@/lib/comercializadora/reporteSemanal';
 import { com } from '@/lib/comercializadora/consultas';
-import { finSemana, sumar } from '../../../../supabase/functions/_shared/reporte/fechas.ts';
+import { finSemana } from '../../../../supabase/functions/_shared/reporte/fechas.ts';
 import { normalizarConfigReporte } from '../../../../supabase/functions/_shared/reporte/config.ts';
 import { puedeEditarCom } from '@/lib/portal/modulos';
 import { aFormulario } from '@/lib/comercializadora/configReporte';
 import { ConfigReporteVista } from '@/components/comercializadora/reporte-semanal/config';
 import { ActualizarReporte } from '@/components/comercializadora/reporte-semanal/actualizar';
+import { NavSemana } from '@/components/comercializadora/reporte-semanal/nav-semana';
 import { DescargarReporte } from '@/components/comercializadora/reporte-semanal/descargar';
 import { ErrorSeccion, SeccionTitulo } from '@/components/comercializadora/reporte-semanal/piezas';
 import { VentasVista } from '@/components/comercializadora/reporte-semanal/ventas';
@@ -31,17 +31,13 @@ export default async function ReporteSemanalPagina({ searchParams }: { searchPar
     com(db).from('com_reporte_config').select('config').eq('id', 1).maybeSingle(),
   ]);
   const cfg = normalizarConfigReporte(cfgR.data?.config);
-  const siguiente = sumar(semana, 7);
   const encabezado = (
     <Encabezado
       area="Comercializadora"
       titulo="Reporte semanal"
       descripcion={`Ventas y supply chain del ${fechaCorta(semana)} al ${fechaCorta(finSemana(semana))}, en vivo desde Zoho Books.`}
     >
-      <nav aria-label="Semana" className="flex items-center gap-3 text-sm">
-        <Link href={`?semana=${sumar(semana, -7)}`} className="underline">‹ Anterior</Link>
-        {siguiente <= hoy && <Link href={`?semana=${siguiente}`} className="underline">Siguiente ›</Link>}
-      </nav>
+      <NavSemana semana={semana} hoy={hoy} />
       <ActualizarReporte semana={semana} />
       <DescargarReporte semana={semana} />
     </Encabezado>

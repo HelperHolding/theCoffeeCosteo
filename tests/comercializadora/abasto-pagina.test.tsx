@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -59,8 +59,11 @@ describe('página Abasto vs Venta', () => {
   });
   it('botones de descarga de la semana: HTML, PDF, Excel y CSV', async () => {
     render(await AbastoPagina({ searchParams: Promise.resolve({ semana: '2026-11-09' }) }));
-    expect(screen.getByRole('link', { name: 'HTML' }).getAttribute('href')).toBe('/thecoffee/comercializadora/abasto-vs-venta/descargar?semana=2026-11-09&formato=html');
-    for (const b of ['PDF', 'Excel', 'CSV']) expect(screen.getByRole('button', { name: b })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('button', { name: /Descargar/ }), { key: 'Enter' });
+    expect(screen.getByRole('menuitem', { name: /^HTML/ }).getAttribute('href')).toBe('/thecoffee/comercializadora/abasto-vs-venta/descargar?semana=2026-11-09&formato=html');
+    for (const b of ['PDF', 'Excel', 'CSV']) expect(screen.getByRole('menuitem', { name: new RegExp(`^${b}`) })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Semana anterior' }).getAttribute('href')).toBe('?semana=2026-11-02');
+    expect(screen.getByRole('link', { name: 'Semana siguiente' }).getAttribute('href')).toBe('?semana=2026-11-16');
   });
   it('forzar=1 se pasa al reporte', async () => {
     await AbastoPagina({ searchParams: Promise.resolve({ semana: '2026-11-02', forzar: '1' }) });
