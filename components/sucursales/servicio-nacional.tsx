@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import { cn } from 'cn';
 import { nombreTop, TIPOS_RECLAMO, type TipoReclamo, type Totales } from '@/lib/sucursales/servicio';
+import { motivoEstado } from '@/lib/sucursales/cerradas';
 import type { RespuestaServicioNacional } from '@/lib/sucursales/servicio-nacional';
 import { hojasServicioNacional } from '@/lib/sucursales/servicio-excel';
 import { Tarjeta, Vacio } from '@/components/portal/piezas';
+import { AlertaCerradas } from './alerta-cerradas';
 import { ErrorCarga, Esqueleto } from './estados';
 import { hace, horaDe, numero, porcentaje } from './formato';
 import {
@@ -81,6 +83,7 @@ export function ServicioNacionalVista() {
         <Esqueleto filas={3} />
       ) : (
         <>
+          {datos && <AlertaCerradas d={datos} />}
           <div className="placa flex flex-wrap items-end justify-between gap-3 p-3">
             <SelectorPeriodo
               periodo={periodo}
@@ -215,7 +218,7 @@ function AhoraEnMexico({ d }: { d: RespuestaServicioNacional }) {
                     </EnlaceSucursal>
                   </td>
                   <td className="px-3 py-2 text-ink-2">{CANAL[x.canal]}</td>
-                  <td className="px-3 py-2 text-ink-2">{x.motivo ?? x.estado}</td>
+                  <td className="px-3 py-2 text-ink-2">{motivoEstado(x.estado, x.motivo)}</td>
                   <td className="whitespace-nowrap px-5 py-2 text-right tabular text-ink-2">
                     {horaDe(new Date(x.desde).getTime(), ZONA)}
                     <span className="block text-[11px] text-muted-foreground">
@@ -327,7 +330,7 @@ function Ranking({ d }: { d: RespuestaServicioNacional }) {
                         <span
                           key={c}
                           className="flex items-center gap-1"
-                          title={s.ahora[c]!.motivo ?? undefined}
+                          title={s.ahora[c]!.activa ? undefined : (s.ahora[c]!.motivo ?? 'Rappi no da el motivo')}
                         >
                           <span
                             aria-hidden="true"
