@@ -4,18 +4,19 @@ import { useState } from 'react';
 import { publica } from '@/lib/ruta';
 import { Download } from 'lucide-react';
 
-type Pedido = 'pdf' | 'xlsx';
-const FALLA: Record<Pedido, string> = { pdf: 'No se pudo generar el PDF.', xlsx: 'No se pudo generar el Excel.' };
+type Pedido = 'pdf' | 'xlsx' | 'csv';
+const FALLA: Record<Pedido, string> = { pdf: 'No se pudo generar el PDF.', xlsx: 'No se pudo generar el Excel.', csv: 'No se pudo generar el CSV.' };
 
 /**
- * «Descargar» HTML / PDF / Excel de un reporte. HTML: enlace directo. PDF y Excel: se piden con fetch para poder
+ * «Descargar» HTML / PDF / Excel / CSV de un reporte. HTML: enlace directo. PDF y Excel: se piden con fetch para poder
  * mostrar el error y ofrecer el HTML si fallan (spec §5). `base` es la ruta de descarga con sus filtros; aquí se agrega
- * el formato. El Excel se llama como el PDF, con extensión .xlsx.
+ * el formato. El Excel y el CSV se llaman como el PDF, con su extensión.
  */
 export function Descargar({ base, archivoPdf }: { base: string; archivoPdf: string }) {
   const con = (formato: 'html' | Pedido) =>
     `${publica(base)}${base.includes('?') ? '&' : '?'}formato=${formato}`;
-  const archivo: Record<Pedido, string> = { pdf: archivoPdf, xlsx: archivoPdf.replace(/\.pdf$/, '') + '.xlsx' };
+  const sinExt = archivoPdf.replace(/\.pdf$/, '');
+  const archivo: Record<Pedido, string> = { pdf: archivoPdf, xlsx: `${sinExt}.xlsx`, csv: `${sinExt}.csv` };
   const [pendiente, setPendiente] = useState<Pedido | null>(null);
   const [error, setError] = useState<string | null>(null);
   async function bajar(formato: Pedido) {
@@ -50,6 +51,9 @@ export function Descargar({ base, archivoPdf }: { base: string; archivoPdf: stri
       </button>
       <button type="button" onClick={() => bajar('xlsx')} disabled={pendiente !== null} className="font-semibold underline">
         {pendiente === 'xlsx' ? 'Generando Excel…' : 'Excel'}
+      </button>
+      <button type="button" onClick={() => bajar('csv')} disabled={pendiente !== null} className="font-semibold underline">
+        {pendiente === 'csv' ? 'Generando CSV…' : 'CSV'}
       </button>
       {error && (
         <span role="alert" className="text-bad">

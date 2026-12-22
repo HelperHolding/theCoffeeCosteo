@@ -25,6 +25,14 @@ const url = (q: string) => new Request(`http://x/comercializadora/compras/descar
 
 describe('ruta de descarga del tablero de compras', () => {
   beforeEach(() => { leer.mockReset(); pdf.mockReset(); });
+  it('CSV: las hojas del Excel en un solo archivo', async () => {
+    leer.mockResolvedValue(conDatos);
+    const r = await GET(url('periodo=2026-11-16&formato=csv'));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('Content-Type')).toContain('text/csv');
+    expect(r.headers.get('Content-Disposition')).toBe('attachment; filename="compras-2026-11-16-todas.csv"');
+    expect(await r.text()).toContain('# ');
+  });
   it('HTML con los filtros de la URL, como archivo adjunto con su nombre', async () => {
     leer.mockResolvedValue(conDatos);
     const r = await GET(url('periodo=2026-11-16&categoria=CAF&formato=html'));

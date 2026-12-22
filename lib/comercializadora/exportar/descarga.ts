@@ -1,11 +1,11 @@
 // lib/comercializadora/exportar/descarga.ts
 import { semanaDeUrl } from '@/lib/comercializadora/reporteSemanal';
 
-export type Formato = 'html' | 'pdf' | 'xlsx';
+export type Formato = 'html' | 'pdf' | 'xlsx' | 'csv';
 
 /** Formato pedido en la URL; cualquier otro valor cae en HTML. */
 export function formatoDeUrl(valor: string | null): Formato {
-  return valor === 'pdf' || valor === 'xlsx' ? valor : 'html';
+  return valor === 'pdf' || valor === 'xlsx' || valor === 'csv' ? valor : 'html';
 }
 
 export function parametrosDescarga(url: string, hoy: string): { semana: string; formato: Formato } {
@@ -17,6 +17,7 @@ const TIPO: Record<Formato, string> = {
   html: 'text/html; charset=utf-8',
   pdf: 'application/pdf',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  csv: 'text/csv; charset=utf-8',
 };
 
 export function respuestaArchivo(cuerpo: string | Uint8Array, nombre: string, formato: Formato): Response {

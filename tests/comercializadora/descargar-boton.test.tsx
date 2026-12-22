@@ -76,4 +76,16 @@ describe('botón Descargar genérico', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Zoho no respondió'));
     vi.unstubAllGlobals();
   });
+  it('CSV se baja con el nombre del PDF y extensión .csv', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['a,b']), { status: 200 })));
+    vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() }));
+    const nombres: string[] = [];
+    const clic = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { nombres.push(this.download); });
+    render(<Descargar base="/comercializadora/compras/descargar" archivoPdf="compras.pdf" />);
+    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    await waitFor(() => expect(nombres).toEqual(['compras.csv']));
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/thecoffee/comercializadora/compras/descargar?formato=csv');
+    clic.mockRestore();
+    vi.unstubAllGlobals();
+  });
 });
