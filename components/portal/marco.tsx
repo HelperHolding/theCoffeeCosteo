@@ -18,7 +18,7 @@ import {
 import { Navegacion, gruposDe, type Franquicia, type Seccion } from './navegacion';
 import type { IdModulo } from '@/lib/portal/modulos';
 import { MarcaHolding, MarcaTheCoffee } from './marca';
-import { marcaDe } from '@/lib/portal/roles';
+import { esExterno, marcaDe } from '@/lib/portal/roles';
 import { InterruptorLuz } from './interruptor-luz';
 import { CambiarMarca } from './cambiar-marca';
 import { Agente } from './agente';
@@ -140,6 +140,7 @@ export function Marco({
           seccion={seccion}
           visibles={visibles}
           franquicia={franquicia}
+          externo={esExterno(perfil.rol)}
         />
       </Suspense>
       <div className="flex-1" />
@@ -270,7 +271,7 @@ export function Marco({
         <CommandList>
           <CommandEmpty>Sin resultados.</CommandEmpty>
           <CommandGroup heading="Pantallas">
-            {gruposDe(seccion, visibles, franquicia).flatMap((g) =>
+            {gruposDe(seccion, visibles, franquicia, esExterno(perfil.rol)).flatMap((g) =>
               g.enlaces.map(({ href, nombre, icono: Icono }) => (
                 <CommandItem key={href} value={`pantalla ${nombre}`} onSelect={() => ir(href)}>
                   <Icono aria-hidden="true" /> {nombre}

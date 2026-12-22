@@ -1,5 +1,6 @@
 import { accesos, sesion } from '@/lib/supabase/sesion';
 import { modulosVisibles } from '@/lib/portal/modulos';
+import { esExterno } from '@/lib/portal/roles';
 import { Dashboard } from '@/components/inicio/dashboard';
 
 /**
@@ -9,5 +10,7 @@ import { Dashboard } from '@/components/inicio/dashboard';
 export default async function Inicio() {
   const { db, perfil } = await sesion(undefined, true, { sinCosteo: true });
   const visibles = modulosVisibles(await accesos(db, perfil.user_id), perfil.rol);
-  return <Dashboard nombre={perfil.nombre.split(' ')[0]} visibles={visibles} />;
+  return (
+    <Dashboard nombre={perfil.nombre.split(' ')[0]} visibles={visibles} externo={esExterno(perfil.rol)} />
+  );
 }

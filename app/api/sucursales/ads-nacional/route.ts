@@ -1,4 +1,5 @@
 import { accesoSucursales } from '@/lib/supabase/sesion';
+import { esExterno } from '@/lib/portal/roles';
 import type { ClienteRpc } from '@/lib/sucursales/alcance';
 import {
   construirAds,
@@ -20,11 +21,12 @@ export const runtime = 'nodejs';
  * Tablero de México · Ads (docs/rappi-portal/10): RappiAds de una semana de lunes a domingo (`?semana=` con el lunes;
  * sin él, la última cerrada) con la tendencia de las 12 semanas hasta ella; `?cuenta=normal|turbo` para una sola de las
  * dos cuentas (sin él, sumadas). Lo ve todo el que tiene el módulo
- * Sucursales (decisión de Carlos, 2026-12-08); la RPC lo vuelve a exigir y sin él devuelve null.
+ * Sucursales (decisión de Carlos, 2026-12-08), menos los externos al grupo (2026-12-22, migración 138); la RPC lo vuelve a exigir y sin él devuelve null.
  */
 export async function GET(req: Request) {
   const a = await accesoSucursales();
   if (!a.ok) return json({ error: a.mensaje }, a.status);
+  if (esExterno(a.perfil.rol)) return json({ error: 'No tienes acceso al Tablero de México.' }, 403);
   const q = new URL(req.url).searchParams;
   const hoy = enZona(new Date(), 'America/Mexico_City').fecha;
   const pedida = q.get('semana');

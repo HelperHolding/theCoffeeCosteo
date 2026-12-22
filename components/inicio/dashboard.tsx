@@ -31,7 +31,16 @@ const fechaLarga = () =>
  * y cada bloque va en su propio Suspense con su esqueleto. Entrada escalonada (vitrina.css, .tarjeta-entrada): el
  * único movimiento orquestado de la portada; con movimiento reducido no se mueve.
  */
-export function Dashboard({ nombre, visibles }: { nombre: string; visibles: IdModulo[] }) {
+export function Dashboard({
+  nombre,
+  visibles,
+  externo = false,
+}: {
+  nombre: string;
+  visibles: IdModulo[];
+  /** Externo al grupo (franquiciatario): el resumen es de sus sucursales, sin el Tablero México. */
+  externo?: boolean;
+}) {
   const bloques = ORDEN.filter((b) => visibles.includes(b.id));
   return (
     <>
@@ -56,7 +65,7 @@ export function Dashboard({ nombre, visibles }: { nombre: string; visibles: IdMo
         <div className="space-y-5">
           {visibles.includes('sucursales') && (
             <div className="tarjeta-entrada" style={{ '--i': 0 } as React.CSSProperties}>
-              <MexicoResumen />
+              <MexicoResumen externo={externo} />
             </div>
           )}
           {bloques.length > 0 && (

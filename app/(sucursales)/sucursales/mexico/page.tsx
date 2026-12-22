@@ -1,4 +1,6 @@
 import '@/components/sucursales/tablero-mexico.css';
+import { redirect } from 'next/navigation';
+import { esExterno } from '@/lib/portal/roles';
 import { sesionSucursales } from '@/lib/supabase/sesion';
 import { sucursalesAccesibles } from '@/lib/sucursales/acceso';
 import { sucursalesConfiguradas } from '@/lib/sucursales/config';
@@ -7,7 +9,8 @@ import { VistasMexico } from '@/components/sucursales/vistas-mexico';
 
 /**
  * Tablero de México (docs/sucursales/16): la venta y el consumo de todas las sucursales del usuario, sumados. Con
- * todas las configuradas es México; con menos, la suma es solo de las suyas y así lo dice.
+ * todas las configuradas es México; con menos, la suma es solo de las suyas y así lo dice. Es un tablero interno: un
+ * externo (franquiciatario) no lo tiene en el menú y, si entra directo, va a su Directorio.
  */
 export default async function TableroMexico({
   searchParams,
@@ -15,7 +18,8 @@ export default async function TableroMexico({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const q = await searchParams;
-  const { companias } = await sesionSucursales();
+  const { companias, perfil } = await sesionSucursales();
+  if (esExterno(perfil.rol)) redirect('/sucursales');
   const lista = sucursalesAccesibles(companias);
   const todas = lista.length === sucursalesConfiguradas.length;
   return (

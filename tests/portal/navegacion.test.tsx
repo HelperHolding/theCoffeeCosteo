@@ -83,3 +83,20 @@ it('«Ayuda» (Help Desk) está en todas las secciones, también con solo Franqu
   expect(screen.getByRole('link', { name: 'Help Desk' })).toHaveAttribute('href', '/soporte');
   ruta.actual = '/costeo';
 });
+
+it('Sucursales: un externo (franquiciatario) ve su tablero de ciudad, no el Tablero México', () => {
+  const nombres = (externo: boolean) => {
+    render(
+      <Navegacion seccion="sucursales" visibles={['sucursales', 'franquiciatarios']} externo={externo} />,
+    );
+    const r = screen.getAllByRole('link').map((l) => l.textContent);
+    cleanup();
+    return r;
+  };
+  expect(nombres(false)).toEqual(
+    expect.arrayContaining(['Directorio', 'Tablero México', 'Tablero Guadalajara']),
+  );
+  const de = nombres(true);
+  expect(de).toEqual(expect.arrayContaining(['Directorio', 'Tablero Guadalajara']));
+  expect(de).not.toContain('Tablero México');
+});

@@ -212,7 +212,7 @@ const gruposSucursales: Grupo[] = [
     enlaces: [
       { href: '/sucursales', nombre: 'Directorio', icono: LayoutGrid, exacto: true },
       { href: '/sucursales/mexico', nombre: 'Tablero México', icono: MapPinned },
-      // Tablero de ciudad (docs/sucursales/19): lo ve todo usuario con el módulo Sucursales.
+      // Tablero de ciudad (docs/sucursales/19): lo ve todo usuario con el módulo Sucursales (un externo, solo las suyas).
       { href: '/sucursales/guadalajara', nombre: 'Tablero Guadalajara', icono: Landmark },
     ],
   },
@@ -303,13 +303,30 @@ export const grupoAyuda: Grupo = {
  * Grupos de la sección: primero «Módulos» (Inicio y todos los módulos que el usuario puede ver, incluido el abierto),
  * luego los del módulo abierto. Franquiciatarios sin otros módulos no lleva «Módulos»: Inicio lo regresa a su sucursal.
  */
-export function gruposDe(seccion: Seccion, visibles: IdModulo[], franquicia?: Franquicia): Grupo[] {
-  const propios = seccion === 'franquiciatarios' ? (franquicia ? gruposFranquicia(franquicia) : []) : gruposPorSeccion[seccion];
+export function gruposDe(
+  seccion: Seccion,
+  visibles: IdModulo[],
+  franquicia?: Franquicia,
+  externo = false,
+): Grupo[] {
+  const deSeccion =
+    seccion === 'franquiciatarios'
+      ? franquicia
+        ? gruposFranquicia(franquicia)
+        : []
+      : gruposPorSeccion[seccion];
+  // El Tablero México es interno: un externo al grupo (franquiciatario) no lo ve.
+  const propios = externo
+    ? deSeccion.map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => e.href !== '/sucursales/mexico') }))
+    : deSeccion;
   if (visibles.every((m) => m === 'franquiciatarios') && seccion === 'franquiciatarios')
     return [...propios, grupoAyuda];
   const modulosGrupo: Grupo = {
     titulo: 'Módulos',
-    enlaces: [{ href: '/', nombre: 'Inicio', icono: LayoutGrid, exacto: true }, ...visibles.map(entradaModulo)],
+    enlaces: [
+      { href: '/', nombre: 'Inicio', icono: LayoutGrid, exacto: true },
+      ...visibles.map(entradaModulo),
+    ],
   };
   return [modulosGrupo, ...propios, grupoAyuda];
 }
@@ -331,17 +348,20 @@ export function Navegacion({
   seccion = 'costeo',
   visibles = [],
   franquicia,
+  externo = false,
 }: {
   alNavegar?: () => void;
   seccion?: Seccion;
   visibles?: IdModulo[];
   franquicia?: Franquicia;
+  /** Usuario externo al grupo (rol franquiciado o tienda): sin tableros nacionales. */
+  externo?: boolean;
 }) {
   const pathname = usePathname();
   const tab = useSearchParams().get('tab');
   return (
     <nav aria-label="Principal" className="flex flex-col gap-5">
-      {gruposDe(seccion, visibles, franquicia).map((g) => (
+      {gruposDe(seccion, visibles, franquicia, externo).map((g) => (
         <div key={g.titulo}>
           <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[.22em] text-muted-foreground">
             {g.titulo}
