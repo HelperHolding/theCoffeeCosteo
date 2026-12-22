@@ -140,8 +140,9 @@ export async function asegurarTiendasBi(
             nombre: c.nombre,
             franquiciatario: null,
             tipo: 'Franquicia',
-            fecha_apertura: null,
-            origen_apertura: null,
+            // Sin fecha, los números la tratan como abierta desde siempre (migración 140).
+            fecha_apertura: c.apertura ?? null,
+            origen_apertura: c.apertura ? 'pos' : null,
           },
         ],
         { onConflict: 'company_id', ignoreDuplicates: true },

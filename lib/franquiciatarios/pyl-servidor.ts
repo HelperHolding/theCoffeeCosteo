@@ -13,7 +13,7 @@ import { comprasProveedoresPeriodo } from './compras';
 import { leerTraspasos } from './traspasos-servidor';
 import { traspasosPeriodo } from './traspasos';
 import { gastosVigentes } from './caja';
-import { armarPyl, fijosVigentes, lunesDe, metasDe, type FijoVigente, type Metas, type Pyl } from './pyl';
+import { armarPyl, fijosVigentes, lunesDe, metaDelMes, metasDe, type FijoVigente, type Metas, type Pyl } from './pyl';
 import type { FranqGasto } from './tipos';
 
 type Db = Awaited<ReturnType<typeof servidor>>;
@@ -79,7 +79,7 @@ export async function leerPyl(db: Db, cfg: ConfigSucursal, mes: string): Promise
             .select('fecha,venta_cent,tickets')
             .eq('company_id', cfg.companyId)
             .gte('fecha', leerDesde)
-            .lte('fecha', sumarDias(lunes, 6)),
+            .lte('fecha', finMes > sumarDias(lunes, 6) ? finMes : sumarDias(lunes, 6)),
         ])
       : Promise.resolve(null),
   ]);
@@ -172,7 +172,15 @@ export async function leerPyl(db: Db, cfg: ConfigSucursal, mes: string): Promise
       ),
       fijos: vigentesFijos,
     }),
-    metas: metasDe(diaRef, diarias, metaMes),
+    metas: metasDe(
+      diaRef,
+      diarias,
+      metaDelMes(
+        mes,
+        metaMes,
+        diarias.map((d) => [d.fecha, d.venta_cent] as const),
+      ),
+    ),
     venta: { dia: ventaEn(diaRef, diaRef), semana: ventaEn(lunes, diaRef), mes: ventaEn(desde, hasta) },
     avisos,
   };

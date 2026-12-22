@@ -81,6 +81,18 @@ describe('consumo nacional', () => {
     expect(armarConsumoNacional(rpc, '2026-10-01', [configDe(513)!], 'x').sucursalesEsperadas).toBe(1);
   });
 
+  it('una sucursal que abrió después del mes no se espera ni se cuenta, aunque tenga un renglón vacío', () => {
+    const vacia = { ...rpc.sucursales[0], company_id: 805, cobertura: {}, sin_receta: {} };
+    const con = { ...rpc, sucursales: [...rpc.sucursales, vacia] };
+    const cfgs = [configDe(513)!, configDe(805)!]; // Kauma abrió el 17-dic.
+    const oct = armarConsumoNacional(con, '2026-10-01', cfgs, 'x');
+    expect(oct.sucursalesEsperadas).toBe(1);
+    expect(oct.sucursales.some((s) => s.companyId === 805)).toBe(false);
+    const dic = armarConsumoNacional(con, '2026-12-01', cfgs, 'x');
+    expect(dic.sucursalesEsperadas).toBe(2);
+    expect(dic.sucursales.some((s) => s.companyId === 805)).toBe(true);
+  });
+
   it('desglose de un insumo por ciudad y sucursal con su parte', () => {
     const r = armarDesglose(
       [

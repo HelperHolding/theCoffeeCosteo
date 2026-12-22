@@ -35,8 +35,11 @@ export async function calcularMes(a: {
   mes: string;
   sucursales: ConfigSucursal[];
   datos: DatosConsumo;
-  /** Costos actuales de Costeo: con ellos (y deps.guardarCosteo) también se guarda el costeo del mes. */
-  costeo?: DatosCosteo;
+  /**
+   * Costos actuales de Costeo de cada sucursal, con los precios de su ciudad si los tiene (los mismos que su página):
+   * con ellos (y deps.guardarCosteo) también se guarda el costeo del mes. Sin costos, esa sucursal no se guarda.
+   */
+  costeo?: (cfg: ConfigSucursal) => Promise<DatosCosteo | null>;
   catalogo?: CatalogoNombres;
   deps: DependenciasMes;
 }): Promise<ResultadoMes> {
@@ -62,14 +65,16 @@ export async function calcularMes(a: {
         catalogo: a.catalogo,
         piloto: !!cfg.rappiPortal,
       });
+      const costos = a.costeo && a.deps.guardarCosteo ? await a.costeo(cfg) : undefined;
+      if (costos === null) throw new Error('no se pudieron leer sus costos');
       const n = await a.deps.guardar(fila);
-      if (a.costeo && a.deps.guardarCosteo)
+      if (costos && a.deps.guardarCosteo)
         await a.deps.guardarCosteo(
           costeoMesSucursal({
             mes: a.mes,
             companyId: cfg.companyId,
             lectura: l,
-            datos: a.costeo,
+            datos: costos,
             catalogo: a.catalogo,
           }),
         );
@@ -136,9 +141,12 @@ export function guardarConsumoDiaServicio(db: SupabaseClient) {
   };
 }
 
-/** Costos actuales de Costeo por la función interna (solo service_role, migración 99), para el costeo del mes. */
-export async function costeoServicio(db: SupabaseClient): Promise<DatosCosteo | null> {
-  const r = await db.rpc('sucursales_datos_costeo_datos');
+/**
+ * Costos actuales de Costeo de una sucursal por la función interna (solo service_role, migración 112), para el costeo
+ * del mes: con los precios de su ciudad (Guadalajara usa los de Essentia), igual que la página de la sucursal.
+ */
+export async function costeoServicio(db: SupabaseClient, companyId: number): Promise<DatosCosteo | null> {
+  const r = await db.rpc('sucursales_datos_costeo_sucursal', { p_company: companyId });
   if (r.error || !r.data) return null;
   const d = datosCosteoDeRpc(r.data as unknown as CosteoRpc, new Date().toISOString());
   return Number.isFinite(d.iva) ? d : null;

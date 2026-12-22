@@ -230,6 +230,30 @@ export function lunesDe(dia: string): string {
 }
 
 /**
+ * Meta del mes en centavos, igual a la suma de sus metas diarias: en una sucursal que abrió a medio mes con una meta de
+ * mes completo, los días cerrados no cuentan (migración 140). Sin las diarias de todo el mes, la meta cargada tal cual;
+ * null si no hay meta o si el mes entero estuvo cerrada.
+ */
+export function metaDelMes(
+  mes: string,
+  metaCent: number | null,
+  diarias: Iterable<readonly [fecha: string, cent: number]>,
+): number | null {
+  if (metaCent === null) return null;
+  const [a, m] = mes.split('-').map(Number);
+  let suma = 0;
+  let dias = 0;
+  for (const [f, v] of diarias)
+    if (f.slice(0, 7) === mes.slice(0, 7)) {
+      suma += v;
+      dias++;
+    }
+  if (dias < new Date(Date.UTC(a, m, 0)).getUTCDate()) return metaCent;
+  // Cada día va redondeado al centavo: esa diferencia no cambia la meta.
+  return Math.abs(suma - metaCent) <= dias ? metaCent : suma || null;
+}
+
+/**
  * Metas de venta (pesos, con IVA) del día, la semana (lunes a domingo) y el mes, a partir de las metas diarias de BI.
  * null cuando no hay meta cargada para ese periodo (nunca cero).
  */

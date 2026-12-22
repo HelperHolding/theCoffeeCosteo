@@ -374,7 +374,8 @@ describe('cortar: p_rappi_portal solo desde que existe el portal de la tienda', 
 
 describe('asegurarTiendasBi', () => {
   it('hace upsert con ignoreDuplicates solo de las faltantes, como Franquicia sin franquiciatario', async () => {
-    const [a, b] = sucursalesConfiguradas;
+    const [a, conFecha] = sucursalesConfiguradas;
+    const b = { ...conFecha, apertura: undefined };
     const { db, llamadas } = clienteCorte({ existentes: [a.companyId] });
     const { altas, fallidos } = await asegurarTiendasBi(db, [a, b]);
     expect(altas).toEqual([b.companyId]);
@@ -393,6 +394,16 @@ describe('asegurarTiendasBi', () => {
         origen_apertura: null,
       },
     ]);
+  });
+
+  it('una apertura de la config entra con su fecha', async () => {
+    const nueva = sucursalesConfiguradas.find((c) => c.companyId === 823)!;
+    const { db, llamadas } = clienteCorte({ existentes: [] });
+    await asegurarTiendasBi(db, [nueva]);
+    expect(llamadas.find((l) => l.que === 'upsert')!.args).toMatchObject([
+      { company_id: 823, fecha_apertura: nueva.apertura, origen_apertura: 'pos' },
+    ]);
+    expect(nueva.apertura).toBeTruthy();
   });
 
   it('sin faltantes no escribe nada', async () => {

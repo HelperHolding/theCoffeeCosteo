@@ -248,6 +248,7 @@ async function leerVentas(
 ): Promise<Lectura> {
   const { desde, desdeOp } = ventanaLectura(hoy);
   const mesDesde = `${sumarDias(`${desde.slice(0, 7)}-01`, -1).slice(0, 7)}-01`;
+  const finMes = sumarDias(`${sumarDias(`${hoy.slice(0, 7)}-01`, 31).slice(0, 7)}-01`, -1);
   let menuFallo = false;
   const [hoyRpc, dias, metas, metasDiarias, costeo, rappi, apagados, conTienda, conMenu] = await Promise.all([
     servicio.rpc('sucursales_tablero_hoy_base', { p_companias: ids, p_hoys: ids.map(() => hoy) }),
@@ -269,7 +270,7 @@ async function leerVentas(
         .select('company_id,fecha,venta_cent')
         .in('company_id', ids)
         .gte('fecha', desde)
-        .lte('fecha', hoy)
+        .lte('fecha', finMes) // El mes completo: su suma es la meta del mes.
         .order('company_id')
         .order('fecha')
         .range(a, b),
@@ -288,7 +289,8 @@ async function leerVentas(
       }
     >('Rappi', (a, b) =>
       servicio
-        .from('rappi_servicio_dia')
+        // Vista (migración 140): los días antes de activarse en Rappi van sin disponibilidad, no en 0 %.
+        .from('rappi_servicio_activo')
         .select(`${COLUMNAS_RAPPI},rappi_tiendas!inner(company_id)`)
         .in('rappi_tiendas.company_id', ids)
         .eq('rappi_tiendas.activa', true)

@@ -117,7 +117,7 @@ describe('ruta del consumo por rango', () => {
       { companyId: 513, insumoId: LECHE, origen: 'mostrador', cantidad: 500 },
       { companyId: 514, insumoId: LECHE, origen: 'mostrador', cantidad: 1000 },
     ]);
-    expect(d.sucursalesEsperadas).toBe(12);
+    expect(d.sucursalesEsperadas).toBe(11); // Plaza Sania abrió el 17-dic: no se espera.
     sesion.rpc = null;
     expect((await pedir('ciudad=guadalajara&desde=2026-12-01&hasta=2026-12-02')).status).toBe(503);
   });
