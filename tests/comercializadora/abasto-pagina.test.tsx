@@ -4,11 +4,12 @@ import { render, screen } from '@testing-library/react';
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const sesion = vi.fn(); const reporte = vi.fn(); const compras = vi.fn(); const estatus = vi.fn();
+const historial = vi.fn();
 vi.mock('@/lib/supabase/sesion', () => ({ sesionComercializadora: (...a: unknown[]) => sesion(...a) }));
 vi.mock('@/lib/comercializadora/fechas', async (o) => ({ ...(await o<object>()), hoyCdmx: () => '2026-11-18' }));
 vi.mock('@/lib/comercializadora/reporteSemanal', async (o) => ({ ...(await o<object>()), leerReporteSemanal: (...a: unknown[]) => reporte(...a) }));
 vi.mock('@/lib/comercializadora/compras/datos', () => ({ leerDatosCompras: (...a: unknown[]) => compras(...a) }));
-vi.mock('@/lib/comercializadora/abasto/datos', () => ({ leerEstatusSku: (...a: unknown[]) => estatus(...a) }));
+vi.mock('@/lib/comercializadora/abasto/datos', () => ({ leerEstatusSku: (...a: unknown[]) => estatus(...a), leerHistorialOc: (...a: unknown[]) => historial(...a) }));
 
 import AbastoPagina from '@/app/(comercializadora)/comercializadora/abasto-vs-venta/page';
 
@@ -31,6 +32,7 @@ beforeEach(() => {
   reporte.mockResolvedValue(rep());
   compras.mockResolvedValue({ datos: datosCompras, ultimaSync: null });
   estatus.mockResolvedValue({ 'INS-DES-025': 'Compra Recurrente' });
+  historial.mockResolvedValue({ lineas: {}, recibido: [] });
 });
 
 describe('página Abasto vs Venta', () => {
@@ -40,6 +42,20 @@ describe('página Abasto vs Venta', () => {
     expect(screen.getByRole('heading', { name: 'Abasto vs Venta' })).toBeTruthy();
     expect(screen.getByText('240 ML KRAFT')).toBeTruthy();
     expect(screen.getAllByText(/No se pidió/).length).toBeGreaterThan(0);
+  });
+  it('la OC ya recibida (fuera de las líneas abiertas) sale del historial: proveedor atrasado', async () => {
+    compras.mockResolvedValue({ datos: { ...datosCompras, ocs: [{ zoho_po_id: '1266', folio: 'COM-OC-01266', proveedor: 'Prov', comprador: 'V', emision: '2026-10-01',
+      arribo: '2026-10-15', estado: 'closed', received_status: 'received', monto_ins: 0, por_categoria: {}, es_registro: false }] }, ultimaSync: null });
+    historial.mockResolvedValue({ lineas: { '1266': [{ sku: 'INS-DES-025', cantidad: 10, recibida: 10 }] },
+      recibido: [{ zoho_po_id: '1266', fecha: '2026-11-20', skus: { 'INS-DES-025': 10 } }] });
+    render(await AbastoPagina({ searchParams: Promise.resolve({}) }));
+    expect(screen.getAllByText(/COM-OC-01266/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Proveedor atrasado/).length).toBeGreaterThan(0);
+  });
+  it('el historial de OCs no carga: error en la sección de causas', async () => {
+    historial.mockRejectedValue(new Error('column com_compras_oc.lineas does not exist'));
+    render(await AbastoPagina({ searchParams: Promise.resolve({}) }));
+    expect(screen.getByText(/com_compras_oc.lineas does not exist/)).toBeTruthy();
   });
   it('forzar=1 se pasa al reporte', async () => {
     await AbastoPagina({ searchParams: Promise.resolve({ semana: '2026-11-02', forzar: '1' }) });

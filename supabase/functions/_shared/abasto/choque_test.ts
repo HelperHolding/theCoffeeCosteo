@@ -88,3 +88,25 @@ Deno.test("armarChoque: un SKU con dos causas en la semana toma la de más venta
   assertEquals(ch.filas[0].causa, "no_pedido");
   assertEquals(ch.filas[0].ovs.map((o) => o.causa), ["no_pedido", "atrasado"]);
 });
+
+Deno.test("ocQueCubria con historial: la OC ya recibida y fuera de com_zoho_oc_lineas sigue explicando la semana pasada", () => {
+  // COM-OC-01266 ya se recibió y su línea se borró de las abiertas; el historial guarda lo pedido y lo recibido por fecha.
+  const h = (recibido: { zoho_po_id: string; fecha: string; skus: Record<string, number> }[], extra: Partial<OcT> = {}) => base({
+    ocs: [oc("1266", "COM-OC-01266", "2026-10-01", "2026-10-15", extra)],
+    lineas: [],
+    historial: { lineas: { "1266": [{ sku: "INS-DES-001", cantidad: 23, recibida: 23 }] }, recibido },
+  });
+  const completa = h([{ zoho_po_id: "1266", fecha: "2026-10-28", skus: { "INS-DES-001": 23 } }]);
+  assertEquals(ocQueCubria("INS-DES-001", "2026-10-20", completa, null)?.atraso, 5);
+  assertEquals(ocQueCubria("INS-DES-001", "2026-11-11", completa, null), null);
+  // Recepción parcial antes del surtido: aún faltaban 13 ese día.
+  const parcial = h([{ zoho_po_id: "1266", fecha: "2026-10-28", skus: { "INS-DES-001": 10 } }, { zoho_po_id: "1266", fecha: "2026-11-20", skus: { "INS-DES-001": 13 } }]);
+  assertEquals(ocQueCubria("INS-DES-001", "2026-11-11", parcial, null)?.folio, "COM-OC-01266");
+  // Lo recibido de otro SKU no cuenta; la OC sin ese SKU no cubre.
+  assertEquals(ocQueCubria("INS-DES-025", "2026-10-20", completa, null), null);
+  // Cerrada a mano con faltante y sin recepciones después del surtido: no cubre.
+  assertEquals(ocQueCubria("INS-DES-001", "2026-11-11", h([{ zoho_po_id: "1266", fecha: "2026-10-28", skus: { "INS-DES-001": 10 } }], { estado: "closed" }), null), null);
+  // OC sin historial todavía (antes de releer las OCs): se usa la línea abierta como antes.
+  const mixto = base({ historial: { lineas: {}, recibido: [] } });
+  assertEquals(ocQueCubria("INS-DES-001", "2026-11-11", mixto, null)?.folio, "COM-OC-01266");
+});

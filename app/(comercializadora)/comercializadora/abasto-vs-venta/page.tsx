@@ -6,7 +6,7 @@ import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { fechaCorta, hoyCdmx } from '@/lib/comercializadora/fechas';
 import { leerReporteSemanal, semanaDeUrl } from '@/lib/comercializadora/reporteSemanal';
 import { leerDatosCompras } from '@/lib/comercializadora/compras/datos';
-import { leerEstatusSku } from '@/lib/comercializadora/abasto/datos';
+import { leerEstatusSku, leerHistorialOc } from '@/lib/comercializadora/abasto/datos';
 import { finSemana, sumar } from '../../../../supabase/functions/_shared/reporte/fechas.ts';
 import { indicadores, periodoDe } from '../../../../supabase/functions/_shared/compras/tablero.ts';
 import { armarChoque } from '../../../../supabase/functions/_shared/abasto/choque.ts';
@@ -25,8 +25,9 @@ export default async function AbastoPagina({ searchParams }: { searchParams: Pro
   const semana = semanaDeUrl(sp.semana, hoy);
   const [r, compras, estatus] = await Promise.all([
     leerReporteSemanal(semana, sp.forzar === '1'),
-    leerDatosCompras(db).then(
-      (x) => ({ ok: true as const, datos: x.datos }),
+    // Las OCs ya recibidas solo están en el historial (com_compras_oc.lineas): sin él la causa sería engañosa.
+    Promise.all([leerDatosCompras(db), leerHistorialOc(db)]).then(
+      ([x, historial]) => ({ ok: true as const, datos: { ...x.datos, historial } }),
       (e) => ({ ok: false as const, error: String((e as Error)?.message ?? e) }),
     ),
     leerEstatusSku(db).catch(() => ({}) as Record<string, string | null>),

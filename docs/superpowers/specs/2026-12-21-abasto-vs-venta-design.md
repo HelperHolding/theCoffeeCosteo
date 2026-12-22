@@ -74,19 +74,26 @@ respuesta (sin llamadas nuevas para esos casos):
 
 - Universo: la unión de `casosAtencion` y las OVs que `calcularSurtido` cuenta como incidencia de stock en la semana (una OV
   de la semana anterior, enviada esta semana y ya resuelta, no está en `casosAtencion`). Se piden solo las que falten.
-- Por cada línea: `sku`, `name`, `quantity`, `max(quantity_packed, quantity_shipped)`, `rate`. Se guarda en la lectura como
-  `lineas: Seccion<Record<ovId, LineaOv[]>>`, junto a `descripciones`.
+- Por cada línea de artículo (sin servicios como `ENV`): `sku`, `name`, `quantity`, `rate` y lo **enviado en la semana**: la suma
+  de las líneas de sus paquetes con `shipment_date` ≤ domingo (`/packages/{id}`, una llamada por paquete).
+  *Validado en Zoho (2026-12-21, COM-OV-04765, 04779, 04769, 04793):* la reposición se empaca en la misma OV, así que hoy la línea
+  marca todo empacado y enviado; `quantity_packed` no guarda el faltante, los paquetes por fecha sí.
+  Se guarda en la lectura como `lineas: Seccion<Record<ovId, LineaOv[]>>`, junto a `descripciones`. Una OV cuyo detalle o
+  paquete no se pudo leer queda sin entrada (`leido: false`): se muestra como «no se pudo leer», no como «sin diferencia».
 - `calcularReporte` agrega la sección `faltantes: Seccion<FaltanteOv[]>`: OVs con origen `stock` cuyo primer envío cae en la
   semana (mismo universo que `surtido.incidencias` de stock), con sus líneas donde enviado < pedido y la fecha de surtido
   (primer paquete; si no hay, la fecha de la OV).
 - Un reporte en caché de antes de este cambio no trae `faltantes`: la pantalla muestra «Actualiza el reporte para ver el
   faltante por artículo» en esa sección.
 
-### 2.2 Compras (Supabase, como hoy)
+### 2.2 Compras (Supabase)
 
-`leerDatosCompras` (OCs, recepciones, ventas, lead times) más:
-- `com_zoho_oc_lineas` para los SKUs con faltante: `leerDatosCompras` ya las lee todas y solo deja las abiertas; se conservan `zoho_po_id`, `sku`, `cantidad`,
-  `cantidad_recibida`, `fecha_entrega`.
+`leerDatosCompras` (OCs, recepciones, ventas, lead times, líneas abiertas) más el **historial de OCs**:
+- `com_zoho_oc_lineas` solo guarda las OCs abiertas (zoho-sync borra las recibidas): no sirve para semanas pasadas.
+- Migración 135: `com_compras_oc.lineas` (`[{sku, cantidad, recibida}]`, todas las OCs) y `com_compras_recepcion.skus`
+  (`{sku: cantidad}` por recepción), escritas por `zoho-compras-sync`, que ya lee el detalle de cada OC. La migración reinicia la
+  marca para releer todas las OCs desde `INICIO_OCS` (20 por corrida).
+- Mientras una OC no se relee (`lineas` null), se usa su línea abierta como antes.
 - `com_catalogo.zoho_estatus` de esos SKUs.
 
 ## 3. Causa (función pura)
@@ -94,9 +101,9 @@ respuesta (sin llamadas nuevas para esos casos):
 `supabase/functions/_shared/abasto/choque.ts`, sin Deno ni Supabase; la importa la página (y en fases siguientes el correo).
 
 **OC que cubría un SKU en la fecha de surtido F:** línea de ese SKU en una OC válida (no `draft` ni `cancelled`, no
-`es_registro`), emitida en F o antes, y todavía pendiente en F: la línea sigue con `cantidad_recibida < cantidad`, o su primera
-recepción (`com_compras_recepcion` de esa OC) es posterior a F. Si hay varias, la de arribo más próximo.
-*Aproximación:* la recepción se conoce por OC, no por línea.
+`es_registro`), emitida en F o antes, y todavía pendiente en F: lo pedido de ese SKU menos lo recibido de ese SKU en recepciones con fecha ≤ F es mayor que cero (cerrada a
+mano: solo si recibió ese SKU después de F). Si hay varias, la de arribo más próximo. Sin historial de esa OC: la línea abierta
+sigue pendiente, o su primera recepción es posterior a F.
 
 Se asigna la primera que aplique, en este orden:
 
