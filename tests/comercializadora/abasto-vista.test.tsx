@@ -47,3 +47,12 @@ describe('Abasto vs Venta · vistas', () => {
     expect(screen.getByText('Sin faltantes por stock esta semana.')).toBeTruthy();
   });
 });
+
+describe('Abasto vs Venta · plurales', () => {
+  it('una OV y una sucursal en singular', () => {
+    const una = { ...ch, filas: [{ ...ch.filas[0], ovs: [ch.filas[0].ovs[0]], sucursales: 1 }], conteo: [{ causa: 'atrasado' as const, ovs: 1, monto: 4000 }] };
+    render(<ChoqueVista ch={una} />);
+    expect(screen.getByText(/Proveedor atrasado: 1 OV ·/)).toBeTruthy();
+    expect(screen.getByText('1 OV · 1 sucursal')).toBeTruthy();
+  });
+});

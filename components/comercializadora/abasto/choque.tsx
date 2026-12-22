@@ -4,6 +4,8 @@ import { numero, pesos } from '@/lib/comercializadora/formato';
 import { fechaCorta } from '@/lib/comercializadora/fechas';
 import { ETIQUETA_CAUSA, type Choque, type OcCubre } from '../../../supabase/functions/_shared/abasto/choque.ts';
 
+const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
 function Oc({ oc }: { oc: OcCubre | null }) {
   if (!oc) return <span className="text-muted-foreground">—</span>;
   return (
@@ -23,7 +25,7 @@ export function ChoqueVista({ ch }: { ch: Choque }) {
       {ch.conteo.length > 0 && (
         <ul className="flex flex-wrap gap-2 text-sm">
           {ch.conteo.map((c) => (
-            <li key={c.causa} className="rounded-full bg-muted px-3 py-1">{ETIQUETA_CAUSA[c.causa]}: {c.ovs} OVs · {pesos(c.monto)}</li>
+            <li key={c.causa} className="rounded-full bg-muted px-3 py-1">{ETIQUETA_CAUSA[c.causa]}: {cuenta(c.ovs, "OV", "OVs")} · {pesos(c.monto)}</li>
           ))}
         </ul>
       )}
@@ -42,7 +44,7 @@ export function ChoqueVista({ ch }: { ch: Choque }) {
                   <td className="p-2">{f.nombre}<span className="block text-xs text-muted-foreground">{f.sku}</span></td>
                   <td className="p-2">
                     <details>
-                      <summary className="cursor-pointer">{f.ovs.length} OVs · {f.sucursales} sucursales</summary>
+                      <summary className="cursor-pointer">{cuenta(f.ovs.length, "OV", "OVs")} · {cuenta(f.sucursales, "sucursal", "sucursales")}</summary>
                       <ul className="mt-1 space-y-0.5 text-xs">
                         {f.ovs.map((o) => <li key={o.ov}>{o.ov} · {o.sucursal} · {numero(o.enviado)} de {numero(o.pedido)} · {ETIQUETA_CAUSA[o.causa]}</li>)}
                       </ul>
