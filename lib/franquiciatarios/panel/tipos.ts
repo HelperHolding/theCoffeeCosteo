@@ -156,7 +156,7 @@ export interface Hallazgo {
 export interface FilaRendimiento extends SucursalBase {
   ventaCent: number;
   ventaAnteriorCent: number;
-  /** (venta − anterior) ÷ anterior; null sin venta anterior. */
+  /** (venta − anterior) ÷ anterior; null sin venta anterior o si aún no abría al empezar el periodo anterior. */
   crecimiento: number | null;
   pedidos: number;
   ticketCent: number | null;
@@ -192,7 +192,10 @@ export interface FilaRendimiento extends SucursalBase {
 export interface Rendimiento {
   periodo: Periodo;
   filas: FilaRendimiento[];
-  total: Omit<FilaRendimiento, keyof SucursalBase | 'rappi' | 'usaPlataforma' | 'checklist' | 'conteos'>;
+  /** `crecimiento` suma solo las que ya habían abierto al empezar el periodo anterior; `sinBase`, cuántas no. */
+  total: Omit<FilaRendimiento, keyof SucursalBase | 'rappi' | 'usaPlataforma' | 'checklist' | 'conteos'> & {
+    sinBase: number;
+  };
   hallazgos: Hallazgo[];
 }
 
@@ -219,6 +222,8 @@ export interface Ranking {
   total: number;
   /** Las que no entran por no tener datos (nombres), para decirlo una vez. */
   sinDatos: string[];
+  /** Cómo se dice «con datos» y «sin datos» cuando lo que falta es otra cosa (la base para comparar). */
+  textos?: { con: string; sin: string };
   aviso?: string;
 }
 

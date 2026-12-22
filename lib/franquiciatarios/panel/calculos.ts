@@ -12,6 +12,7 @@ import { metaDelMes } from '../pyl';
 import { filtrar, type Cifras, type SucursalTablero } from '../../sucursales/resumen';
 import { sumar as sumarServicio, type FilaDiaRpc } from '../../sucursales/servicio';
 import type { Origen } from '../../sucursales/normalizar';
+import { abiertaDesde, configDe } from '../../sucursales/config';
 import {
   PERIODOS,
   UMBRALES,
@@ -481,6 +482,9 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
   for (const c of [...e.costeo].sort((a, b) => a.mes.localeCompare(b.mes)))
     if (c.mes <= primeroDe(periodo.hasta) && c.margen !== null) costeo.set(c.company_id, c);
 
+  // Solo crece contra el periodo anterior la que ya había abierto cuando empezó; las demás van sin cambio.
+  const comparable = (id: number) => abiertaDesde(configDe(id), periodo.anteriorDesde);
+
   const filas = e.sucursales.map((s): FilaRendimiento => {
     const v = sumaVenta(ix, s.companyId, periodo.desde, periodo.hasta);
     const ant = sumaVenta(ix, s.companyId, periodo.anteriorDesde, periodo.anteriorHasta);
@@ -506,7 +510,7 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
       ...s,
       ventaCent: v.venta,
       ventaAnteriorCent: ant.venta,
-      crecimiento: ant.venta > 0 ? (v.venta - ant.venta) / ant.venta : null,
+      crecimiento: ant.venta > 0 && comparable(s.companyId) ? (v.venta - ant.venta) / ant.venta : null,
       pedidos: v.pedidos,
       ticketCent: v.pedidos > 0 ? Math.round(v.venta / v.pedidos) : null,
       mezcla,
@@ -546,6 +550,10 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
     (a, f) => {
       a.ventaCent += f.ventaCent;
       a.ventaAnteriorCent += f.ventaAnteriorCent;
+      if (comparable(f.companyId)) {
+        a.comparableCent += f.ventaCent;
+        a.baseCent += f.ventaAnteriorCent;
+      } else a.sinBase++;
       a.pedidos += f.pedidos;
       if (f.metaCent !== null) a.metaCent = (a.metaCent ?? 0) + f.metaCent;
       for (const [o, x] of Object.entries(f.mezcla) as [Origen, number][])
@@ -555,6 +563,9 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
     {
       ventaCent: 0,
       ventaAnteriorCent: 0,
+      comparableCent: 0,
+      baseCent: 0,
+      sinBase: 0,
       pedidos: 0,
       metaCent: null as number | null,
       mezclaCent: {} as Partial<Record<Origen, number>>,
@@ -571,7 +582,8 @@ export function armarRendimiento(e: EntradaVista, periodo: Periodo): Rendimiento
     total: {
       ventaCent: t.ventaCent,
       ventaAnteriorCent: t.ventaAnteriorCent,
-      crecimiento: t.ventaAnteriorCent > 0 ? (t.ventaCent - t.ventaAnteriorCent) / t.ventaAnteriorCent : null,
+      crecimiento: t.baseCent > 0 ? (t.comparableCent - t.baseCent) / t.baseCent : null,
+      sinBase: t.sinBase,
       pedidos: t.pedidos,
       ticketCent: t.pedidos > 0 ? Math.round(t.ventaCent / t.pedidos) : null,
       mezcla: Object.fromEntries(
@@ -883,7 +895,7 @@ export function armarComparativa(e: EntradaVista, periodo: Periodo): Comparativa
       aviso:
         r.aviso ??
         (con.length < 3 && con.length < total
-          ? `Solo ${con.length} de ${total} ${con.length === 1 ? 'tiene' : 'tienen'} datos en el periodo.`
+          ? `Solo ${con.length} de ${total} ${con.length === 1 ? 'tiene' : 'tienen'} ${r.textos ? 'periodo anterior completo para comparar' : 'datos en el periodo'}.`
           : undefined),
     };
   };
@@ -996,6 +1008,7 @@ export function armarComparativa(e: EntradaVista, periodo: Periodo): Comparativa
         criterio: 'Venta contra el periodo anterior de la misma duración',
         fuente: 'Ventas del POS y portal de Rappi',
         orden: 'mayor',
+        textos: { con: 'con periodo anterior completo', sin: 'Sin periodo anterior completo' },
       },
       (f) => f.crecimiento,
       (v) => signo(v),

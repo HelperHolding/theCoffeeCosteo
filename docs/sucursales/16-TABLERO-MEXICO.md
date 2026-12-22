@@ -58,6 +58,13 @@ por ciudad y el periodo menos plano). Las gráficas de ejes miden su ancho y dib
   4 sucursales.
 - La semana pasada se corta igual (`baseHasta`). El día completo (`base`) queda como referencia del resto del día.
 
+**Aperturas y cambios** (2026-12-22). Una sucursal solo entra en un cambio si ya había abierto cuando empieza el periodo
+anterior (`apertura` y `abiertaDesde` en `lib/sucursales/config.ts`). El total que se ve sigue siendo el de todas; el
+cambio suma las mismas sucursales en los dos lados, y sin base es «—». Aplica a las semanas, la última semana, la tabla
+por sucursal, cada barra del rango y la última hora en vivo. Para las barras, la ruta lee aparte la venta diaria de las
+que aún no abrían (`gruposSinBase`, una lectura por fecha de apertura) y la vista la resta (`rango.sinBase`). La página de
+cada sucursal (En vivo, Rango y Tendencias) y el Rendimiento de Franquiciatarios siguen la misma regla.
+
 **Un día o un rango** (pedido de Carlo, 2026-11-15). Arriba a la izquierda: Hoy / Un día / Rango, con campos de fecha
 del 10 de agosto de 2026 (`HISTORIAL_DESDE`) a ayer (un día) o a hoy (un rango). Sin migración: son las mismas dos RPC.
 

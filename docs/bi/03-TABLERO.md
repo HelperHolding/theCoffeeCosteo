@@ -92,6 +92,11 @@ Periodo que se compara (función `periodoAnterior`, `lib/bi/comparacion.ts`):
 | Año anterior | el año previo completo |
 | Rango libre de N días | los N días inmediatamente anteriores |
 
+**Mismas tiendas (2026-12-22).** Solo se comparan las tiendas que ya habían abierto el día que empieza el periodo
+anterior: la fecha más tardía entre `bi_tiendas.fecha_apertura` y la `apertura` de la config (`separarPorApertura`). El
+número grande es de todas. `/api/bi/kpis` pide el periodo anterior sin las nuevas y, en `fuera`, la venta de este periodo
+de las nuevas, que se resta antes de calcular el cambio. El bloque de BI en Inicio hace lo mismo.
+
 **Día en curso.** Si el periodo actual termina hoy y el último corte es de hoy a la hora H, el último día del periodo
 anterior solo cuenta las líneas con `hora < H`. Es aproximado a la hora. Si el periodo termina hoy y aún no hay
 corte de hoy, H = 0: el último día anterior no aporta líneas (evita un ▼ falso antes del primer corte). `hora` es la

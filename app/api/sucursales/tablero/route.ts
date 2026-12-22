@@ -5,6 +5,7 @@ import { diaLunes } from '@/lib/sucursales/metricas';
 import {
   armarHoy,
   armarPeriodo,
+  gruposSinBase,
   respuestaRango,
   type RpcHoy,
   type RpcPeriodo,
@@ -51,6 +52,8 @@ export async function GET(req: Request) {
     consulta.modo === 'rango' && v
       ? ([[consulta.desde, consulta.hasta], v.barras, v.base, v.cerrados] as const)
       : ([] as const);
+  // Las que aún no abrían la semana anterior se leen aparte: no entran en el cambio de cada barra.
+  const grupos = consulta.modo === 'rango' ? gruposSinBase(consulta.desde, consulta.hasta, sucursales) : [];
 
   // El periodo de abajo: las fechas que se pidieron o semanas completas (lunes a domingo) hasta el domingo pasado, en
   // la fecha de la Ciudad de México.
@@ -58,9 +61,9 @@ export async function GET(req: Request) {
   const hasta = pr ? pr.hasta : sumarDias(lunes, -1);
   const desde = pr ? pr.desde : sumarDias(lunes, -7 * semanas);
   const companias = sucursales.map((s) => s.companyId);
-  const periodo = (d: string, h: string) =>
+  const periodo = (d: string, h: string, cs = companias) =>
     rpcDelAlcance(a.db, alcance, 'sucursales_tablero_periodo', {
-      p_companias: companias,
+      p_companias: cs,
       p_desde: d,
       p_hasta: h,
     });
@@ -73,6 +76,7 @@ export async function GET(req: Request) {
         }),
     periodo(desde, hasta),
     ...ventanas.map((w) => (w ? periodo(w[0], w[1]) : null)),
+    ...grupos.map((g) => periodo(g.desde, g.hasta, g.companias)),
   ]);
   const fallo = [h, p, ...lr].find((x) => x && (x.error || !x.data));
   if (fallo) {
@@ -90,7 +94,23 @@ export async function GET(req: Request) {
     );
     return json<TableroMexico>({
       ...base,
-      ...respuestaRango(consulta, actual!, barras!, previo, cerrados, sucursales),
+      ...respuestaRango(
+        consulta,
+        actual!,
+        barras!,
+        previo,
+        cerrados,
+        sucursales,
+        grupos.map((g, i) => ({
+          hasta: g.hasta,
+          dias: armarPeriodo(
+            lr[ventanas.length + i]!.data as unknown as RpcPeriodo,
+            g.desde,
+            g.hasta,
+            sucursales,
+          ).dias,
+        })),
+      ),
     });
   }
   return json<TableroMexico>({

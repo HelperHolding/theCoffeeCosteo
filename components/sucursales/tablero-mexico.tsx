@@ -51,7 +51,7 @@ import { ErrorCarga, Esqueleto } from './estados';
 import { EnlaceSucursal } from './enlace-sucursal';
 import { MapaCiudadTablero } from './mapa-ciudad';
 import type { CiudadTablero } from '@/lib/sucursales/alcance';
-import { configDe } from '@/lib/sucursales/config';
+import { abiertaDesde, configDe } from '@/lib/sucursales/config';
 import { diaMes, dinero, hace, numero, porcentaje } from './formato';
 import { NOTA_LINEAS } from './en-vivo';
 import { useLectura } from './use-lectura';
@@ -559,6 +559,9 @@ function Cuerpo({
                   <h3 className="text-sm font-semibold">Venta por día</h3>
                   <p className="text-xs text-muted-foreground">
                     Apilada por origen; abajo, el cambio contra el mismo día de la semana anterior.
+                    {v.rango.conAperturas
+                      ? ' El cambio no cuenta las sucursales que aún no abrían ese día.'
+                      : ''}
                     {v.rango.notaEnCurso ? ` ${v.rango.notaEnCurso}` : ''}
                   </p>
                 </div>
@@ -844,7 +847,7 @@ function Cuerpo({
               <Tarjeta
                 className="xl:col-span-7"
                 titulo="Venta por semana"
-                descripcion={`Apilada por origen, con el cambio contra la semana anterior. Una semana sin todos sus días guardados va rayada.${v.periodo.orillas ? ' Las semanas de las orillas solo cuentan los días del rango y no llevan cambio.' : ''}${v.rappi ? ` Rappi se lee del portal desde el ${diaMes(v.rappi.desde)}: las semanas anteriores no lo incluyen.` : ''}`}
+                descripcion={`Apilada por origen, con el cambio contra la semana anterior. Una semana sin todos sus días guardados va rayada.${v.periodo.orillas ? ' Las semanas de las orillas solo cuentan los días del rango y no llevan cambio.' : ''}${v.periodo.conAperturas ? ' El cambio no cuenta las sucursales que aún no abrían la semana anterior.' : ''}${v.rappi ? ` Rappi se lee del portal desde el ${diaMes(v.rappi.desde)}: las semanas anteriores no lo incluyen.` : ''}`}
               >
                 <div className="space-y-3">
                   <LeyendaOrigen solo={origenes} />
@@ -1459,13 +1462,15 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
   // Última hora completa (todas las sucursales del corte de referencia) contra la misma hora de la semana pasada.
   // Solo en vivo: en un día cerrado la última hora es la de las 23:00.
   const hu = Math.floor(k / 6) - 1;
+  // Para el cambio, sin la venta de las que la semana pasada aún no abrían.
+  const ventaSinBase = curva.sinBase ? ventaEnHora(porTramo(curva.sinBase, f, 1), hu) : 0;
   const ultimaHora =
     modo === 'vivo' && hu >= 0
       ? {
           etiqueta: `${hh(hu)} a ${hh(hu + 1)}`,
           venta: ventaEnHora(ventaTramo, hu),
           delta: hayBase
-            ? variacion(ventaEnHora(ventaTramo, hu), ventaEnHora(porTramo(curva.baseHasta, f, 1), hu) || null)
+            ? variacion(ventaEnHora(ventaTramo, hu) - ventaSinBase, ventaEnHora(porTramo(curva.baseHasta, f, 1), hu) || null)
             : null,
         }
       : null;
@@ -1584,26 +1589,37 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
     const fin = sumarDias(lunes, 6) > pHasta ? pHasta : sumarDias(lunes, 6);
     return { ini, n: diasEntre(ini, fin) + 1 };
   };
+  // El cambio entre dos semanas solo suma las sucursales que ya habían abierto al empezar la primera: una apertura no
+  // es crecimiento. La venta de la semana sigue siendo la de todas.
+  const abiertasEn = (lunes: string) =>
+    d.periodo.sucursales.filter((s) => abiertaDesde(configDe(s.companyId), lunes));
+  const comparar = (semana: string, base: string) => {
+    const mismas = abiertasEn(base);
+    const suma = (lunes: string) =>
+      sumar(
+        mismas.map((s) => s.porSemana[lunes] ?? {}),
+        f,
+      );
+    return { actual: suma(semana), previa: suma(base) };
+  };
+  const conAperturas = d.periodo.semanas.length > 1 && abiertasEn(d.periodo.semanas[0].semana).length < d.periodo.sucursales.length;
   const semanas: SemanaColumna[] = d.periodo.semanas.map((w, i, xs) => {
-    const venta = filtrar(w.cifras, f).venta_cent;
     const previa = xs[i - 1];
     const { ini, n } = enRango(w.semana);
+    const c = previa && w.dias >= 7 && previa.dias >= 7 ? comparar(w.semana, previa.semana) : null;
     return {
       clave: w.semana,
       etiqueta: diaMes(ini).replace('.', ''),
       por: porOrigen(w.cifras, f),
       parcial: w.dias < n,
-      delta:
-        previa && w.dias >= 7 && previa.dias >= 7
-          ? variacion(venta, filtrar(previa.cifras, f).venta_cent || null)
-          : null,
+      delta: c ? variacion(c.actual.venta, c.previa.venta || null) : null,
     };
   });
   const completas = d.periodo.semanas.filter((w) => w.dias >= 7);
   const ultimaW = completas.at(-1);
   const anteriorW = completas.at(-2);
-  const t = (w: (typeof completas)[number] | undefined) => (w ? filtrar(w.cifras, f) : null);
-  const [u, a] = [t(ultimaW), t(anteriorW)];
+  const u = ultimaW ? filtrar(ultimaW.cifras, f) : null;
+  const uc = ultimaW && anteriorW ? comparar(ultimaW.semana, anteriorW.semana) : null;
   const tp = d.periodo.semanas.reduce(
     (acc, w) => {
       const x = filtrar(w.cifras, f);
@@ -1633,11 +1649,19 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
           [...r.diasPrevio, ...r.dias].map((x) => [x.fecha, sumaFiltrada(x.venta, f)] as const),
         );
         const deFecha = new Map(r.dias.map((x) => [x.fecha, x]));
+        // Las que aún no abrían el mismo día de la semana anterior no entran en el cambio de ese día.
+        const sinBase = (r.sinBase ?? []).map((g) => ({
+          hasta: g.hasta,
+          venta: new Map(g.dias.map((x) => [x.fecha, sumaFiltrada(x.venta, f)] as const)),
+        }));
+        const fuera = (fx: string, de: string) =>
+          sinBase.reduce((acc, g) => acc + (fx <= g.hasta ? (g.venta.get(de) ?? 0) : 0), 0);
         const columnas: SemanaColumna[] = Array.from({ length: diasRango }, (_, i) => {
           const fx = sumarDias(r.desde, i);
           const x = deFecha.get(fx);
           const venta = x ? sumaFiltrada(x.venta, f) : 0;
-          const antes = ventaDe.get(sumarDias(fx, -7));
+          const hace7 = sumarDias(fx, -7);
+          const antes = (ventaDe.get(hace7) ?? 0) - fuera(fx, hace7);
           // Un día en curso va a medias: sin cambio contra uno completo.
           const vaEnCurso = !!enCurso && fx >= enCurso;
           return {
@@ -1647,7 +1671,7 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
               ORIGENES.filter((o) => pasa(o, f)).map((o) => [o, x?.venta[o] ?? 0]),
             ) as Partial<Record<Origen, number>>,
             parcial: false,
-            delta: antes && !vaEnCurso ? variacion(venta, antes) : null,
+            delta: antes > 0 && !vaEnCurso ? variacion(venta - fuera(fx, fx), antes) : null,
           };
         });
         const primera = r.dias.find((x) => (x.venta.rappi ?? 0) > 0)?.fecha ?? null;
@@ -1667,6 +1691,7 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
               ? 'Hoy va en curso: se actualiza cada 10 minutos y no lleva cambio.'
               : `Desde el ${diaMes(enCurso)} va en curso (aún no cierra en todas las zonas): se actualiza cada 10 minutos y no lleva cambio.`,
           porDia: ventaPromedio / diasPromedio,
+          conAperturas: sinBase.some((g) => g.venta.size > 0),
           columnas,
           rappi: (f === 'todos' || f === 'rappi') && primera && primera > r.desde ? primera : null,
           productos: masVendidos(r.productos, f),
@@ -1686,7 +1711,7 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
       const us =
         ultimaW && s.porSemana[ultimaW.semana] ? filtrar(s.porSemana[ultimaW.semana], f).venta_cent : null;
       const as =
-        anteriorW && s.porSemana[anteriorW.semana]
+        anteriorW && s.porSemana[anteriorW.semana] && abiertaDesde(configDe(s.companyId), anteriorW.semana)
           ? filtrar(s.porSemana[anteriorW.semana], f).venta_cent
           : null;
       return {
@@ -1782,9 +1807,12 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
       columnas: Math.floor(diasEntre(lunesPeriodo, pHasta) / 7) + 1,
       porDia: diasConDatos ? tp.pedidos / diasConDatos : 0,
       ultima: u?.venta_cent ?? null,
-      ultimaVsAnterior: u && a ? variacion(u.venta_cent, a.venta_cent || null) : null,
+      conAperturas,
+      ultimaVsAnterior: uc ? variacion(uc.actual.venta, uc.previa.venta || null) : null,
       ticketVsAnterior:
-        u?.pedidos && a?.pedidos ? variacion(u.venta_cent / u.pedidos, a.venta_cent / a.pedidos) : null,
+        uc?.actual.pedidos && uc.previa.pedidos
+          ? variacion(uc.actual.venta / uc.actual.pedidos, uc.previa.venta / uc.previa.pedidos)
+          : null,
     },
     productos,
     tabla,

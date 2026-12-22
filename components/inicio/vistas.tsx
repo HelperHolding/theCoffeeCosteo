@@ -179,12 +179,14 @@ export function VistaCrm({ d }: { d: ResumenCrm }) {
 // ── BI ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export function VistaBi({ d }: { d: ResumenBi }) {
   const a = d.anterior;
+  // El cambio y las barras, con las mismas tiendas en las dos semanas; la cifra grande es de todas.
+  const c = d.comparable ?? d.actual;
   return (
     <Bloque modulo="bi" subtitulo={`${fecha(d.desde)} – ${fecha(d.hasta)} · ${num(d.tiendas)} tiendas`}>
       <Principal valor={pesos(d.actual.ventaCent)} etiqueta="Venta de esta semana (neta, con IVA)">
         <Cambio
-          valor={a ? variacion(d.actual.ventaCent, a.ventaCent) : null}
-          texto="vs el mismo tramo de la semana anterior"
+          valor={a ? variacion(c.ventaCent, a.ventaCent) : null}
+          texto={`vs el mismo tramo de la semana anterior${d.comparable ? ', sin tiendas nuevas' : ''}`}
         />
       </Principal>
       <div className="grid grid-cols-3 gap-2">
@@ -202,7 +204,7 @@ export function VistaBi({ d }: { d: ResumenBi }) {
           aria-label="Venta de esta semana contra el mismo tramo de la semana anterior"
         >
           {[
-            { etiqueta: 'Esta semana', valor: d.actual.ventaCent, clase: 'bg-cierre' },
+            { etiqueta: 'Esta semana', valor: c.ventaCent, clase: 'bg-cierre' },
             { etiqueta: 'Sem. anterior', valor: a.ventaCent, clase: 'bg-cierre/35' },
           ].map((x) => (
             <div key={x.etiqueta} className="grid grid-cols-[5.5rem_1fr_6.5rem] items-center gap-2 text-xs">
@@ -210,7 +212,7 @@ export function VistaBi({ d }: { d: ResumenBi }) {
               <span className="h-3 rounded-full bg-surface-2">
                 <span
                   className={cn('block h-full rounded-full', x.clase)}
-                  style={{ width: `${(x.valor / Math.max(1, d.actual.ventaCent, a.ventaCent)) * 100}%` }}
+                  style={{ width: `${(x.valor / Math.max(1, c.ventaCent, a.ventaCent)) * 100}%` }}
                 />
               </span>
               <span className="text-right font-semibold tabular">{pesos(x.valor)}</span>
@@ -221,12 +223,12 @@ export function VistaBi({ d }: { d: ResumenBi }) {
       {a && (
         <ul className="mt-auto space-y-1 pt-4 text-xs text-ink-2">
           <li>
-            <Cambio valor={variacion(d.actual.tickets, a.tickets)} texto="en tickets" />
+            <Cambio valor={variacion(c.tickets, a.tickets)} texto="en tickets" />
           </li>
           <li>
             <Cambio
               valor={
-                d.actual.ticketCent && a.ticketCent ? variacion(d.actual.ticketCent, a.ticketCent) : null
+                c.ticketCent && a.ticketCent ? variacion(c.ticketCent, a.ticketCent) : null
               }
               texto="en ticket promedio"
             />
