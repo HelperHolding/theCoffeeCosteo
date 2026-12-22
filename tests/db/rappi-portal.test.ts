@@ -347,6 +347,88 @@ describe('sucursales_rappi_portal', () => {
     ).rejects.toThrow(/permission denied/);
   });
 
+  it('descuento_venta: solo quita las promociones que vienen dentro del descuento del aliado (migración 135)', async () => {
+    const d = (type_description: string, value: unknown, description: string | null, type = '7') => ({
+      type,
+      type_description,
+      value,
+      description,
+    });
+    const oferta = (v: number) => d('offer_by_product', v, 'Disfruta este descuento en tu pedido');
+    const casos: [string, number, number, unknown[], number][] = [
+      // Pro Rewards viene dentro del total: se resta.
+      [
+        '2485177711',
+        211,
+        161.64,
+        [
+          oferta(39.8),
+          oferta(39.8),
+          d('order_discount', 121.84, 'Pro Rewards - Premio The Coffee - $198', '6'),
+        ],
+        39.8,
+      ],
+      // «Te descontamos $80» no viene dentro: el descuento de la tienda queda completo (antes daba 0).
+      [
+        '2485177712',
+        142,
+        23.4,
+        [oferta(23.4), oferta(23.4), d('order_discount', 80, 'Te descontamos $80 en The Coffee', '6')],
+        23.4,
+      ],
+      [
+        '2485177713',
+        110,
+        44,
+        [oferta(44), oferta(22), d('order_discount', 44, 'Te descontamos $80 en toda la tienda', '6')],
+        44,
+      ],
+      // Con cupón de la tienda (tipo 17), que también paga la tienda.
+      [
+        '2485177714',
+        122,
+        31.2,
+        [
+          oferta(18.4),
+          d('percentage', 12.8, '15% Off The Coffee Turbo GDL', '17'),
+          d('order_discount', 80, 'Te descontamos $80 en The Coffee', '6'),
+        ],
+        31.2,
+      ],
+      // Sin nombre: dentro solo si la oferta no alcanza a explicar el total.
+      ['2485177715', 199, 159.2, [oferta(39.8), oferta(39.8), d('order_discount', 119.4, null, '6')], 39.8],
+      [
+        '2485177716',
+        196,
+        33,
+        [oferta(11), oferta(11), oferta(22), oferta(22), d('order_discount', 100, null, '6')],
+        33,
+      ],
+      // Las dos a la vez: solo se resta Pro Rewards.
+      [
+        '2485177717',
+        211,
+        154.6,
+        [
+          oferta(39.8),
+          d('order_discount', 114.8, 'Pro Rewards - Premio The Coffee', '6'),
+          d('order_discount', 56.4, 'Te descontamos $80 en The Coffee', '6'),
+        ],
+        39.8,
+      ],
+    ];
+    await importar(
+      lote(
+        casos.map(([id, bruto, descuento_aliado, descuentos]) =>
+          pedido(id, { bruto, descuento_aliado, descuentos }),
+        ),
+      ),
+    );
+    const pedidos = (await leer(gdl))?.pedidos as { id: string; descuento_venta: number }[];
+    for (const [id, , , , esperado] of casos)
+      expect(num(pedidos.find((p) => p.id === id)?.descuento_venta), id).toBeCloseTo(esperado, 2);
+  });
+
   it('el periodo es de 62 días como máximo', async () => {
     await expect(leer(gdl, 513, '2026-08-01', '2026-10-27')).rejects.toThrow(/Periodo inválido/);
   });

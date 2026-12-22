@@ -35,7 +35,7 @@ export interface PedidoRappi {
   descuento_aliado: number | null;
   /**
    * Descuento que paga la tienda: descuento_aliado sin las recompensas «Pro Rewards» que paga Rappi
-   * (rappi_descuento_venta, migración 90). Venta neta = bruto − descuento_venta.
+   * (rappi_descuento_venta, migración 135). Venta neta = bruto − descuento_venta.
    */
   descuento_venta?: number | null;
   estado_anterior: string | null;
