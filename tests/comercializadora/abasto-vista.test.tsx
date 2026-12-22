@@ -19,7 +19,8 @@ const ch: Choque = {
     ],
   }],
   conteo: [{ causa: 'atrasado', ovs: 2, monto: 8000 }],
-  sinDetalle: [{ ov: 'COM-OV-04828', sucursal: 'Satélite', cliente: 'C', fecha: '2026-11-12', descripcion: 'Caja de manga', lineas: [] }],
+  sinDetalle: [{ ov: 'COM-OV-04828', sucursal: 'Satélite', cliente: 'C', fecha: '2026-11-12', descripcion: 'Caja de manga', leido: true, lineas: [] },
+    { ov: 'COM-OV-04830', sucursal: 'Ottawa', cliente: 'C', fecha: '2026-11-13', descripcion: 'Sin vaso 12 oz', leido: false, lineas: [] }],
 };
 
 describe('Abasto vs Venta · vistas', () => {
@@ -41,6 +42,8 @@ describe('Abasto vs Venta · vistas', () => {
     expect(screen.getByText(/COM-OV-04765 · Ciudad Juárez/)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Sin detalle por artículo' })).toBeTruthy();
     expect(screen.getByText(/Caja de manga/)).toBeTruthy();
+    expect(screen.getByText(/COM-OV-04830 · Ottawa — Sin vaso 12 oz · no se pudo leer el detalle en Zoho/)).toBeTruthy();
+    expect(screen.getByText(/Sin diferencia en los paquetes enviados en la semana/)).toBeTruthy();
   });
   it('tabla vacía: mensaje claro', () => {
     render(<ChoqueVista ch={{ filas: [], conteo: [], sinDetalle: [] }} />);

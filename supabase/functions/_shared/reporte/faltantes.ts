@@ -10,7 +10,7 @@ export function calcularFaltantes(
   return universoSurtido(ovs, paquetes, cfg, lunes)
     .filter(({ ov }) => origenIncidencia(ov.incidencia) === "stock")
     .map(({ ov, fecha }) => ({
-      ov: ov.numero, sucursal: ov.sucursal.trim(), cliente: ov.cliente, fecha, descripcion: descripciones[ov.id] ?? "",
+      ov: ov.numero, sucursal: ov.sucursal.trim(), cliente: ov.cliente, fecha, descripcion: descripciones[ov.id] ?? "", leido: ov.id in lineas,
       lineas: (lineas[ov.id] ?? []).filter((l) => l.enviado < l.pedido),
     }))
     .sort((a, b) => a.ov.localeCompare(b.ov));

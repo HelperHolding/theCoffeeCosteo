@@ -19,7 +19,7 @@ const rep = (extra: object = {}) => ({
   reporte: {
     lunes: '2026-11-09', ventas: ok({ total: 1240470 }),
     surtido: ok({ fill: ind(0.683, 98, false), stock: ind(0.302, 1, false), casos: { stock: 1 } }),
-    faltantes: ok([{ ov: 'COM-OV-04765', sucursal: 'Ciudad Juárez', cliente: 'C', fecha: '2026-11-11', descripcion: '',
+    faltantes: ok([{ ov: 'COM-OV-04765', sucursal: 'Ciudad Juárez', cliente: 'C', fecha: '2026-11-11', descripcion: '', leido: true,
       lineas: [{ sku: 'INS-DES-025', nombre: '240 ML KRAFT', pedido: 5, enviado: 4, precio: 1000 }] }]),
     ...extra,
   },

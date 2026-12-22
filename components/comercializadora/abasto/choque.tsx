@@ -64,9 +64,13 @@ export function ChoqueVista({ ch }: { ch: Choque }) {
       {ch.sinDetalle.length > 0 && (
         <Tarjeta>
           <h3 className="text-sm font-semibold">Sin detalle por artículo</h3>
-          <p className="text-xs text-muted-foreground">Zoho no trae diferencia entre lo pedido y lo enviado en estas OVs; se muestra la incidencia tal cual.</p>
+          <p className="text-xs text-muted-foreground">
+            Sin diferencia en los paquetes enviados en la semana entre lo pedido y lo que salió, o detalle que no se pudo leer en Zoho (pulsa «Actualizar»). Se muestra la incidencia tal cual.
+          </p>
           <ul className="mt-2 space-y-1 text-sm">
-            {ch.sinDetalle.map((f) => <li key={f.ov}>{f.ov} · {f.sucursal}{f.descripcion ? ` — ${f.descripcion}` : ''}</li>)}
+            {ch.sinDetalle.map((f) => (
+              <li key={f.ov}>{f.ov} · {f.sucursal}{f.descripcion ? ` — ${f.descripcion}` : ''}{f.leido ? '' : ' · no se pudo leer el detalle en Zoho'}</li>
+            ))}
           </ul>
         </Tarjeta>
       )}

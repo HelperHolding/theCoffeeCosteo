@@ -7,7 +7,7 @@ Deno.test("mapeos desde el JSON de Zoho Books", () => {
   assertEquals(aFactura({ invoice_number: "COM-FAC-1", reference_number: "COM-OV-1", date: "2026-11-20", due_date: "2026-12-05",
     customer_name: "SUCURSALES THE COFFEE-ALEDEN", cf_sucursal: "Aleden ", cf_tipo_de_envio: "Ordinario", total: 760, balance: 760, status: "sent" }),
     { numero: "COM-FAC-1", ov: "COM-OV-1", fecha: "2026-11-20", vence: "2026-12-05", cliente: "SUCURSALES THE COFFEE-ALEDEN", sucursal: "Aleden", tipoEnvio: "Ordinario", total: 760, saldo: 760, estado: "sent" });
-  assertEquals(aPaquete({ salesorder_number: "COM-OV-1", date: "2026-11-20", shipment_date: "" }), { ov: "COM-OV-1", fecha: "2026-11-20", envio: "" });
+  assertEquals(aPaquete({ package_id: "9", salesorder_number: "COM-OV-1", date: "2026-11-20", shipment_date: "" }), { id: "9", ov: "COM-OV-1", fecha: "2026-11-20", envio: "" });
   assertEquals(aOv({ salesorder_id: "9", salesorder_number: "COM-OV-4883", date: "2026-11-17", customer_name: "VIRTUO", cf_sucursal: "Ávila Camacho ",
     cf_tipo_de_envio: "Ordinario", cf_tipo_de_incidencia: "Pedido Incompleto", cf_resoluci_n: "En Proceso", status: "invoiced", shipped_status: "partially_shipped" }).incidencia, "Pedido Incompleto");
   assertEquals(descripcionDe({ custom_fields: [{ api_name: "cf_descripci_n_incidencia", value: " Falta vaso " }] }), "Falta vaso");
@@ -84,7 +84,8 @@ Deno.test("leerZoho: un solo detalle por OV da descripción y líneas; suma las 
       // De la semana anterior, enviada esta semana y ya resuelta: no es caso de atención, sí cuenta en el surtido.
       { salesorder_id: "7", salesorder_number: "COM-OV-04721", date: "2026-11-06", customer_name: "X", cf_tipo_de_incidencia: "Sin Stock - Pedido Incompleto", cf_resoluci_n: "Resuelto", status: "invoiced" },
     ] });
-    if (u.pathname.endsWith("/packages")) return j({ packages: [{ salesorder_number: "COM-OV-04721", date: "2026-11-10", shipment_date: "2026-11-10" }] });
+    if (u.pathname.endsWith("/packages")) return j({ packages: [{ package_id: "k7", salesorder_number: "COM-OV-04721", date: "2026-11-10", shipment_date: "2026-11-10" }] });
+    if (u.pathname.endsWith("/packages/k7")) return j({ package: { line_items: [{ sku: "INS-DES-024", quantity: 1 }] } });
     if (u.pathname.includes("/salesorders/")) {
       detalles.push(u.pathname.split("/").pop()!);
       return j({ salesorder: { custom_fields: [{ api_name: "cf_descripci_n_incidencia", value: "Caja de manga" }],
@@ -97,4 +98,37 @@ Deno.test("leerZoho: un solo detalle por OV da descripción y líneas; suma las 
   assertEquals(detalles, ["7"]);
   assertEquals(l.lineas, { ok: true, datos: { "7": [{ sku: "INS-DES-024", nombre: "MANGAS", pedido: 2, enviado: 1, precio: 400 }] } });
   assertEquals(l.descripciones, { ok: true, datos: { "7": "Caja de manga" } });
+});
+
+Deno.test("leerZoho: el enviado de las OVs de stock sale de los paquetes enviados hasta el domingo; si un paquete falla, la OV queda sin leer", async () => {
+  const pedidos: string[] = [];
+  const fetchFn = (url: string | URL | Request) => {
+    const u = new URL(String(url));
+    if (u.pathname.endsWith("/token")) return Promise.resolve(new Response(JSON.stringify({ access_token: "t", expires_in: 3600 })));
+    const j = (b: unknown) => Promise.resolve(new Response(JSON.stringify({ code: 0, ...b as object, page_context: { has_more_page: false } })));
+    if (u.pathname.endsWith("/salesorders")) return j({ salesorders: [
+      { salesorder_id: "1", salesorder_number: "COM-OV-04765", date: "2026-11-09", customer_name: "X", cf_tipo_de_incidencia: "Sin Stock - Pedido Incompleto", cf_resoluci_n: "En Proceso", status: "invoiced" },
+      { salesorder_id: "2", salesorder_number: "COM-OV-04769", date: "2026-11-11", customer_name: "X", cf_tipo_de_incidencia: "Sin Stock - Pedido Incompleto", cf_resoluci_n: "En Proceso", status: "invoiced" },
+    ] });
+    if (u.pathname.endsWith("/packages")) return j({ packages: [
+      { package_id: "p1", salesorder_number: "COM-OV-04765", date: "2026-11-09", shipment_date: "2026-11-10" },
+      { package_id: "p2", salesorder_number: "COM-OV-04765", date: "2026-11-17", shipment_date: "2026-11-17" }, // reposición después del domingo
+      { package_id: "p3", salesorder_number: "COM-OV-04769", date: "2026-11-11", shipment_date: "2026-11-12" },
+    ] });
+    if (u.pathname.includes("/packages/")) {
+      const id = u.pathname.split("/").pop()!;
+      pedidos.push(id);
+      if (id === "p3") return Promise.resolve(new Response(JSON.stringify({ code: 57, message: "falla" }), { status: 400 }));
+      return j({ package: { line_items: [{ sku: "INS-DES-026", quantity: 1 }] } });
+    }
+    if (u.pathname.includes("/salesorders/")) return j({ salesorder: { line_items: [
+      { sku: "INS-DES-026", name: "Vaso 12 oz", quantity: 2, quantity_packed: 2, quantity_shipped: 2, rate: 2800, product_type: "goods" },
+      { sku: "ENV", name: "ENVIO", quantity: 1, rate: 300, product_type: "service" },
+    ] } });
+    return j({ invoices: [] });
+  };
+  const z = new ZohoClient({ clientId: "c", clientSecret: "s", refreshToken: "r", orgId: "o", fetchFn: fetchFn as typeof fetch, sleep: () => Promise.resolve(), soloLectura: true });
+  const l = await leerZoho(z, configReporteDef(), "2026-11-09");
+  assertEquals(pedidos.sort(), ["p1", "p3"]);
+  assertEquals(l.lineas, { ok: true, datos: { "1": [{ sku: "INS-DES-026", nombre: "Vaso 12 oz", pedido: 2, enviado: 1, precio: 2800 }] } });
 });

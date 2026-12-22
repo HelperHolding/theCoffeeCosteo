@@ -18,17 +18,24 @@ export const aFactura = (x: J): Factura => ({
   numero: s(x.invoice_number), ov: s(x.reference_number), fecha: s(x.date), vence: s(x.due_date), cliente: s(x.customer_name),
   sucursal: s(x.cf_sucursal), tipoEnvio: s(x.cf_tipo_de_envio), total: n(x.total), saldo: n(x.balance), estado: s(x.status),
 });
-export const aPaquete = (x: J): Paquete => ({ ov: s(x.salesorder_number), fecha: s(x.date), envio: s(x.shipment_date) });
+export const aPaquete = (x: J): Paquete => ({ id: s(x.package_id), ov: s(x.salesorder_number), fecha: s(x.date), envio: s(x.shipment_date) });
 export const aOv = (x: J): Ov => ({
   id: s(x.salesorder_id), numero: s(x.salesorder_number), fecha: s(x.date), cliente: s(x.customer_name), sucursal: s(x.cf_sucursal),
   tipoEnvio: s(x.cf_tipo_de_envio), incidencia: s(x.cf_tipo_de_incidencia), resolucion: s(x.cf_resoluci_n),
   estado: s(x.status), estadoEnvio: s(x.shipped_status),
 });
 export const descripcionDe = (d: J) => cf(d, "cf_descripci_n_incidencia");
-export const aLineas = (so: J): LineaOv[] =>
+/**
+ * Líneas de artículos de una OV (sin servicios como el envío). `enviados`: lo que salió por SKU en los paquetes de la semana;
+ * sin él, lo empacado/enviado que la línea marca hoy (incluye reposiciones posteriores).
+ */
+export const aLineas = (so: J, enviados?: Map<string, number>): LineaOv[] =>
   ((so?.line_items ?? []) as J[])
-    .map((l) => ({ sku: s(l?.sku), nombre: s(l?.name), pedido: n(l?.quantity), enviado: Math.max(n(l?.quantity_packed), n(l?.quantity_shipped)), precio: n(l?.rate) }))
-    .filter((l) => l.sku);
+    .filter((l) => s(l?.sku) && s(l?.product_type) !== "service")
+    .map((l) => ({
+      sku: s(l?.sku), nombre: s(l?.name), pedido: n(l?.quantity),
+      enviado: enviados ? enviados.get(s(l?.sku)) ?? 0 : Math.max(n(l?.quantity_packed), n(l?.quantity_shipped)), precio: n(l?.rate),
+    }));
 export const aNota = (x: J): NotaCredito => ({
   numero: s(x.creditnote_number), fecha: s(x.date), cliente: s(x.customer_name), sucursal: s(x.cf_sucursal) || cf(x, "cf_sucursal"),
   total: n(x.total), estado: s(x.status), descripcion: s((x.line_items ?? []).find((l: J) => s(l?.description))?.description),
@@ -71,16 +78,29 @@ export async function leerZoho(z: ZohoClient, cfg: ConfigReporte, lunes: string,
     ? await intentar(async () => {
       const casos = casosAtencion(ovs.datos, cfg, lunes);
       const ya = new Set(casos.map((o) => o.id));
-      const stock = paquetes.ok
-        ? universoSurtido(ovs.datos, paquetes.datos, cfg, lunes)
-          .map((x) => x.ov).filter((o) => origenIncidencia(o.incidencia) === "stock" && !ya.has(o.id))
+      const deStock = paquetes.ok
+        ? universoSurtido(ovs.datos, paquetes.datos, cfg, lunes).map((x) => x.ov).filter((o) => origenIncidencia(o.incidencia) === "stock")
         : [];
-      // Mejor esfuerzo: un detalle que falla deja la descripción vacía y la OV sin líneas, no tumba la sección.
-      return await enLotes([...casos, ...stock], 4, async (o) => {
-        try {
-          const so = (await z.get<J>(`/salesorders/${o.id}`)).salesorder;
-          return [o.id, descripcionDe(so), aLineas(so)] as const;
-        } catch { return [o.id, "", null] as const; }
+      const idsStock = new Set(deStock.map((o) => o.id));
+      // La reposición de lo que faltó se empaca en la misma OV y la línea acaba marcada como empacada (validado en Zoho,
+      // 2026-12-21): lo enviado en la semana sale de las líneas de sus paquetes enviados hasta el domingo.
+      const enviadosSemana = async (numero: string): Promise<Map<string, number> | undefined> => {
+        const ps = (paquetes.ok ? paquetes.datos : []).filter((p) => p.ov === numero && p.envio && p.envio <= fin);
+        if (ps.some((p) => !p.id)) return undefined;
+        const m = new Map<string, number>();
+        for (const p of ps) {
+          for (const l of ((await z.get<J>(`/packages/${p.id}`)).package?.line_items ?? []) as J[]) m.set(s(l?.sku), (m.get(s(l?.sku)) ?? 0) + n(l?.quantity));
+        }
+        return m;
+      };
+      // Mejor esfuerzo: un detalle que falla deja la descripción vacía y la OV sin líneas (sin leer), no tumba la sección.
+      return await enLotes([...casos, ...deStock.filter((o) => !ya.has(o.id))], 4, async (o) => {
+        let so: J;
+        try { so = (await z.get<J>(`/salesorders/${o.id}`)).salesorder; }
+        catch { return [o.id, "", null] as const; }
+        if (!idsStock.has(o.id)) return [o.id, descripcionDe(so), null] as const;
+        try { return [o.id, descripcionDe(so), aLineas(so, await enviadosSemana(o.numero))] as const; }
+        catch { return [o.id, descripcionDe(so), null] as const; }
       }, pausa);
     })
     : { ok: false, error: ovs.error };

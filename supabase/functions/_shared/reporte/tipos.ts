@@ -4,7 +4,7 @@ export type Factura = {
   sucursal: string; tipoEnvio: string; total: number; saldo: number; estado: string;
 };
 /** Un paquete de una OV; `envio` = shipment_date o '' si no ha salido. */
-export type Paquete = { ov: string; fecha: string; envio: string };
+export type Paquete = { ov: string; fecha: string; envio: string; /** package_id de Zoho (para leer sus líneas). */ id?: string };
 export type Ov = {
   id: string; numero: string; fecha: string; cliente: string; sucursal: string; tipoEnvio: string;
   incidencia: string; resolucion: string; estado: string; estadoEnvio: string;
@@ -16,4 +16,9 @@ export type Seccion<T> = { ok: true; datos: T } | { ok: false; error: string };
 /** Línea de una OV leída del detalle de Zoho. enviado = max(empacado, enviado). */
 export type LineaOv = { sku: string; nombre: string; pedido: number; enviado: number; precio: number };
 /** OV con incidencia de stock que cuenta en la semana; lineas = solo las que salieron cortas. fecha = primer envío o, sin envío, fecha de la OV. */
-export type FaltanteOv = { ov: string; sucursal: string; cliente: string; fecha: string; descripcion: string; lineas: LineaOv[] };
+export type FaltanteOv = {
+  ov: string; sucursal: string; cliente: string; fecha: string; descripcion: string;
+  /** false: no se pudo leer el detalle en Zoho (no es lo mismo que «sin diferencia»). */
+  leido: boolean;
+  lineas: LineaOv[];
+};

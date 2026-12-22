@@ -15,7 +15,7 @@ const base = (x: Partial<ComprasChoque> = {}): ComprasChoque => ({
   ...x,
 });
 const falt = (ov: string, sucursal: string, fecha: string, sku: string, pedido: number, enviado: number, precio = 1000): FaltanteOv => ({
-  ov, sucursal, cliente: "C", fecha, descripcion: "", lineas: [{ sku, nombre: sku, pedido, enviado, precio }],
+  ov, sucursal, cliente: "C", fecha, descripcion: "", leido: true, lineas: [{ sku, nombre: sku, pedido, enviado, precio }],
 });
 const REC = { "INS-DES-001": "Compra Recurrente", "INS-DES-025": "Compra Recurrente", "EQ-DEL-003": "Prueba" };
 
@@ -52,7 +52,7 @@ Deno.test("armarChoque: las cuatro causas, filas por SKU, conteo y sin detalle (
   // OC emitida antes del surtido con arribo posterior: «se pidió tarde».
   c.ocs.push(oc("1600", "COM-OC-01600", "2026-11-08", "2026-11-25"));
   c.lineas.push({ zoho_po_id: "1600", sku: "INS-BEB-039", nombre: "STEVIA", pendiente: 5 });
-  const sinDetalle: FaltanteOv = { ov: "COM-OV-04828", sucursal: "Satélite", cliente: "C", fecha: "2026-11-12", descripcion: "Caja de manga", lineas: [] };
+  const sinDetalle: FaltanteOv = { ov: "COM-OV-04828", sucursal: "Satélite", cliente: "C", fecha: "2026-11-12", descripcion: "Caja de manga", leido: true, lineas: [] };
   const ch = armarChoque([
     falt("COM-OV-04765", "Ciudad Juárez", "2026-11-11", "INS-DES-001", 5, 1),
     falt("COM-OV-04771", "Ávila Camacho", "2026-11-11", "INS-DES-001", 5, 1),
