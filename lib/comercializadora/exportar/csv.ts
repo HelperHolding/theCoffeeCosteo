@@ -4,7 +4,8 @@ import type { Celda, HojaExcel } from './excel';
 
 const campo = (c: Celda) => {
   if (c == null) return '';
-  const s = String(c);
+  // 15 cifras significativas: quita el ruido de punto flotante (1231357.0999999999 → 1231357.1).
+  const s = typeof c === 'number' ? String(Number(c.toPrecision(15))) : String(c);
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const linea = (fila: Celda[]) => fila.map(campo).join(',') + '\r\n';
