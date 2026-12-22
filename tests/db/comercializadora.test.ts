@@ -11,6 +11,8 @@ const TABLAS = [
   'com_reporte_config', 'com_reporte_saldos', 'com_reporte_semanal_cache',
   'com_compras_factura', 'com_compras_oc', 'com_compras_recepcion', 'com_compras_sync_estado', 'com_compras_venta_semana',
 ];
+/** Solo service role: sin permisos para nadie más (el access token de Zoho de la migración 137). */
+const SOLO_SERVICIO = ['com_zoho_token'];
 
 async function sembrar(db: PGlite) {
   await db.exec(`
@@ -29,11 +31,11 @@ describe('Comercializadora: tablas y acceso (migración 45)', () => {
     await sembrar(db);
   });
 
-  it('crea las 30 tablas con RLS (17 de la migración 45, 4 del piloto de OV de la 72, la de WhatsApp de la 78, 3 del reporte semanal y 5 de compras)', async () => {
+  it('crea las 31 tablas con RLS (17 de la migración 45, 4 del piloto de OV de la 72, la de WhatsApp de la 78, 3 del reporte semanal, 5 de compras y el token de Zoho de la 137)', async () => {
     const r = await db.query<{ t: string; rls: boolean }>(`
       select c.relname t, c.relrowsecurity rls from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'com\\_%' order by 1`);
-    expect(r.rows.map((f) => f.t)).toEqual([...TABLAS].sort());
+    expect(r.rows.map((f) => f.t)).toEqual([...TABLAS, ...SOLO_SERVICIO].sort());
     expect(r.rows.every((f) => f.rls)).toBe(true);
   });
 
@@ -45,6 +47,14 @@ describe('Comercializadora: tablas y acceso (migración 45)', () => {
       return total;
     });
     expect(n).toBe(0);
+  });
+
+  it.each(['admin', 'interno'] as const)('%s con módulo de edición no puede leer el token de Zoho', async (rol) => {
+    const id = await crearUsuario(db, rol);
+    await darModulo(db, id, 'comercializadora', 'edicion');
+    await comoUsuario(db, id, async () => {
+      for (const t of SOLO_SERVICIO) await expect(db.query(`select * from ${t}`)).rejects.toThrow(/permission denied/);
+    });
   });
 
   it('lectura ve los datos pero no edita', async () => {
