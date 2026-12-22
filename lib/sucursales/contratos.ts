@@ -244,6 +244,11 @@ export interface TableroMexico {
     cerrados?: number;
     /** Primer día del rango que todavía no cierra (hoy): de ahí al final, sin cambio. */
     enCurso?: string | null;
+    /**
+     * Venta diaria de las sucursales que aún no abrían la semana anterior: hasta el día `hasta` se restan de los dos
+     * lados del cambio de cada barra. Sin el campo, todas se comparan.
+     */
+    sinBase?: { hasta: string; dias: TableroPeriodo['dias'] }[];
   };
   hoy: TableroHoy;
   /** Las últimas 4, 8 o 12 semanas completas: no cambia con el día o el rango. */

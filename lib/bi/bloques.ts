@@ -2,6 +2,7 @@
 // Promedios y porcentajes siempre son cociente de sumas; nunca se promedian promedios.
 import type { RespuestaKpis, RpcOpciones, RpcTablero, RpcTendencias, TiendaBi } from './tipos';
 import type { FiltrosUrl } from './url';
+import { sinTiendas } from './comparacion';
 
 export const cociente = (a: number, b: number): number | null => (b > 0 ? a / b : null);
 /** ¿Llega a la meta? Con el mismo redondeo que se ve (un decimal): 99.96 % se ve «100.0 %» y cuenta como meta. */
@@ -22,16 +23,29 @@ export type EstadoComparacion =
   | { estado: 'cargando' }
   | { estado: 'error' }
   | { estado: 'semanas' }
+  | { estado: 'aperturas' }
   | { estado: 'faltan'; periodo: { desde: string; hasta: string } }
-  | { estado: 'ok'; periodo: { desde: string; hasta: string }; anterior: ReturnType<typeof numerosClave> };
+  | { estado: 'ok'; periodo: { desde: string; hasta: string }; anterior: ReturnType<typeof numerosClave>;
+      /** Este periodo sin las tiendas que aún no abrían en el anterior; sin el campo, todas se comparan. */
+      actual?: ReturnType<typeof numerosClave> };
 
-/** Estado de la comparación de los KPI: nunca compara contra días faltantes ni incompletos (serían ceros falsos). */
-export function estadoComparacion(r: RespuestaKpis | null, error: boolean): EstadoComparacion {
+/**
+ * Estado de la comparación de los KPI: nunca compara contra días faltantes ni incompletos (serían ceros falsos) ni
+ * cuenta como crecimiento la venta de tiendas que aún no abrían (`total` son los KPI de este periodo).
+ */
+export function estadoComparacion(
+  r: RespuestaKpis | null,
+  error: boolean,
+  total?: RpcTablero['kpis'],
+): EstadoComparacion {
   if (!r) return error ? { estado: 'error' } : { estado: 'cargando' };
-  if ('sinComparacion' in r) return { estado: 'semanas' };
+  if ('sinComparacion' in r) return { estado: r.sinComparacion };
   if (!r.kpis || !r.cargas) return { estado: 'error' };
   if (r.cargas.con_carga < r.cargas.esperados || r.cargas.incompletos > 0) return { estado: 'faltan', periodo: r.periodo };
-  return { estado: 'ok', periodo: r.periodo, anterior: numerosClave({ kpis: r.kpis }) };
+  return {
+    estado: 'ok', periodo: r.periodo, anterior: numerosClave({ kpis: r.kpis }),
+    ...(total && r.fuera?.tickets ? { actual: numerosClave({ kpis: sinTiendas(total, r.fuera) }) } : {}),
+  };
 }
 
 /**

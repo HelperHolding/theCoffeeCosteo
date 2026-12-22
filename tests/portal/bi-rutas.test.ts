@@ -7,6 +7,10 @@ const s = vi.hoisted(() => ({
   llamadas: [] as { fn: string; p: Record<string, unknown>; hora?: number | null }[],
   fallaTablero: false,
   ultimoCorte: null as string | null,
+  /** Venta por tienda de bi_kpis (para sumar solo las que se piden); null = la respuesta fija. */
+  venta: null as null | ((company: number, desde: string) => number),
+  fallaNuevas: false,
+  fallaTiendas: false,
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ redirect: (p: string) => { throw new Error(`REDIRECT:${p}`); } }));
@@ -26,6 +30,13 @@ vi.mock('../../lib/supabase/servidor', () => ({
     rpc: async (fn: string, args: { p: Record<string, unknown>; p_hora_corte?: number | null }) => {
       s.llamadas.push({ fn, p: args.p, hora: args.p_hora_corte });
       if (fn === 'bi_tablero' && s.fallaTablero) return { data: null, error: { message: 'timeout' } };
+      if (fn === 'bi_kpis' && s.venta) {
+        const cs = args.p.companias as number[];
+        if (s.fallaNuevas && cs.join() === '805') return { data: null, error: { message: 'timeout' } };
+        const v = cs.reduce((a, c) => a + s.venta!(c, args.p.desde as string), 0);
+        return { data: { kpis: { venta_cent: v, venta_bruta_cent: v, tickets: v / 100, lineas: v / 100, unidades: v / 100 },
+          cargas: { esperados: 1, con_carga: 1, incompletos: 0 } }, error: null };
+      }
       const datos: Record<string, unknown> = {
         bi_opciones: { tiendas: s.companias.map((c) => ({ company_id: c, store_id: c, nombre: `T${c}`, franquiciatario: null, tipo: 'Franquicia' })),
           franquiciatarios: [], tipos: [], categorias: [], grupos: [], productos: [], pagos: [], semanas: [], ultimo_corte: s.ultimoCorte, tiendas_sin_rappi: 0 },
@@ -40,12 +51,23 @@ vi.mock('../../lib/supabase/servidor', () => ({
 
 import { GET as tablero } from '@/app/api/bi/tablero/route';
 import { GET as tendencias } from '@/app/api/bi/tendencias/route';
+vi.mock('@/lib/sucursales/corte-servidor', () => ({
+  clienteServicio: () => ({
+    from: () => ({
+      select: () => ({
+        in: async () => (s.fallaTiendas ? { data: null, error: { message: 'timeout' } } : { data: [], error: null }),
+      }),
+    }),
+  }),
+}));
+
 import { GET as kpis } from '@/app/api/bi/kpis/route';
+import { resumenBi } from '@/lib/inicio/resumenes';
 const pedir = (ruta: typeof tablero, q = '') => ruta(new Request(`http://x/api/bi/tablero${q}`));
 
 beforeEach(() => {
   s.usuario = 'u1'; s.modulos = [{ modulo: 'bi', nivel: 'lectura' }]; s.companias = [384, 612];
-  s.llamadas = []; s.fallaTablero = false; s.ultimoCorte = null;
+  s.llamadas = []; s.fallaTablero = false; s.ultimoCorte = null; s.venta = null; s.fallaNuevas = false; s.fallaTiendas = false;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-06T05:30:00Z')); // 23:30 del 5-nov en CDMX
 });
@@ -153,5 +175,55 @@ describe('/api/bi/kpis', () => {
     const r = await pedir(kpis, '?tiendas=999');
     expect((await r.json()).kpis).toBeNull();
     expect(s.llamadas.some((x) => x.fn === 'bi_kpis')).toBe(false);
+  });
+});
+
+describe('aperturas: se comparan las mismas tiendas', () => {
+  // Martes 22-dic-2026. Kauma (805) abrió el 17-dic: el lunes 14 todavía no.
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2026-12-22T18:00:00Z'));
+    s.companias = [384, 805];
+    s.venta = (c, desde) => (c === 805 ? 50_00 : desde === '2026-12-21' ? 110_00 : 100_00);
+  });
+  const pedidas = () => s.llamadas.filter((x) => x.fn === 'bi_kpis').map((x) => [x.p.desde, x.p.companias, x.hora]);
+
+  it('kpis: el periodo anterior sin la nueva, y su venta de este periodo aparte (completa, sin recorte de hora)', async () => {
+    s.ultimoCorte = '2026-12-22T17:30:00Z';
+    const r = await (await pedir(kpis)).json();
+    expect(pedidas()).toEqual([['2026-12-14', [384], 11], ['2026-12-21', [805], null]]);
+    expect(r.kpis.venta_cent).toBe(100_00);
+    expect(r.fuera.venta_cent).toBe(50_00);
+  });
+
+  it('kpis: desde que el periodo anterior empieza el día que abrió, ya se compara', async () => {
+    const r = await (await pedir(kpis, '?desde=2026-12-18&hasta=2026-12-18')).json();
+    expect(pedidas()).toEqual([['2026-12-17', [384, 805], null]]);
+    expect(r.fuera).toBeNull();
+  });
+
+  it('kpis: con puras tiendas nuevas no consulta y lo dice; si falla la lectura de las nuevas o de sus aperturas, 503', async () => {
+    expect(await (await pedir(kpis, '?tiendas=805')).json()).toEqual({ sinComparacion: 'aperturas' });
+    expect(pedidas()).toEqual([]);
+    s.fallaNuevas = true;
+    expect((await pedir(kpis)).status).toBe(503);
+    s.fallaNuevas = false;
+    expect((await pedir(kpis)).status).toBe(200);
+    s.fallaTiendas = true;
+    expect((await pedir(kpis)).status).toBe(503);
+  });
+
+  it('Inicio: la cifra es de todas y el cambio de las mismas; sin poder restar las nuevas, sin cambio', async () => {
+    const r = await resumenBi();
+    expect(r).toMatchObject({
+      ok: true,
+      datos: { actual: { ventaCent: 160_00 }, comparable: { ventaCent: 110_00 }, anterior: { ventaCent: 100_00 } },
+    });
+    for (const falla of ['fallaNuevas', 'fallaTiendas'] as const) {
+      s.fallaNuevas = s.fallaTiendas = false;
+      s[falla] = true;
+      const sin = await resumenBi();
+      expect(sin).toMatchObject({ ok: true, datos: { actual: { ventaCent: 160_00 }, anterior: null } });
+      expect(sin.ok && sin.datos.comparable).toBeUndefined();
+    }
   });
 });

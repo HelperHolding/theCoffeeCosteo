@@ -202,6 +202,21 @@ describe('construirAds', () => {
     expect(d.anterior?.roas).toBeCloseTo(30.00026, 5);
   });
 
+  it('una sucursal que abrió dentro de la semana anterior va sin cambio, aunque ya tuviera ventas de Ads', () => {
+    const conNueva = (semana: string) =>
+      construirAds(
+        rpc({
+          tiendas: [{ ...rpc().tiendas[0], rappi_tienda_id: 'MX1805', company_id: 805, ventas_atrib: 700 }],
+          tiendas_anterior: [{ rappi_tienda_id: 'MX1805', inversion: 10, ventas_atrib: 400 }],
+        }),
+        { desde: semana, hasta: semana },
+        '2027-01-12',
+        [{ companyId: 805, nombre: 'Kauma', ciudad: 'Monterrey' }],
+      ).porSucursal[0].cambio;
+    expect(conNueva('2026-12-21')).toBeNull(); // Abrió el jueves 17: la semana del 14 es parcial.
+    expect(conNueva('2026-12-28')).toBeCloseTo(0.75);
+  });
+
   it('la tendencia corta las semanas sin historia del principio y marca la elegida', () => {
     expect(d.tendencia.map((s) => s.desde)).toEqual(['2026-11-23', '2026-11-30']);
     expect(d.tendencia.every((s) => !s.parcial)).toBe(true);

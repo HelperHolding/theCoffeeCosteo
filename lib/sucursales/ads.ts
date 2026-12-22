@@ -1,3 +1,4 @@
+import { abiertaDesde, configDe } from './config';
 import type { CanalServicio } from './servicio';
 import { enZona, sumarDias } from './tiempo';
 
@@ -120,7 +121,7 @@ export interface FilaSucursalAds extends Metricas {
   ciudad: string | null;
   canales: CanalServicio[];
   roas: number | null;
-  /** Ventas atribuibles contra la semana anterior (null sin base). */
+  /** Ventas atribuibles contra la semana anterior (null sin base o si aún no abría al empezar esa semana). */
   cambio: number | null;
 }
 export interface InversionAds {
@@ -352,7 +353,10 @@ export function construirAds(
     .map(({ base, ...f }) => ({
       ...f,
       roas: roasDe(f.ventasAtrib, f.inversion),
-      cambio: base === null ? null : cambio(f.ventasAtrib, base),
+      cambio:
+        base === null || (f.companyId !== null && !abiertaDesde(configDe(f.companyId), sumarDias(semana.desde, -7)))
+          ? null
+          : cambio(f.ventasAtrib, base),
     }))
     .filter((f) => f.inversion > 0 || f.clics > 0 || f.ventasAtrib > 0)
     .sort(
