@@ -23,8 +23,9 @@ const textoLimpio = (s) =>
 
 /**
  * Menú de UNA tienda → { tienda, productos, toppings }.
- * - Producto disponible = `available` Y `active_state` (el «apagado» del portal); `active` en false es otra cosa
- *   (inactivo o eliminado), se guarda aparte.
+ * - Producto disponible = `available` Y `active_state`; `active` en false es otra cosa (inactivo o eliminado), se guarda
+ *   aparte. OJO: en un menú compartido este GET trae los apagados de la tienda MADRE del menú, no los de la tienda que
+ *   se pide (medido el 2026-12-23). El dato bueno de los productos lo pone conApagados; el de los toppings sí es propio.
  * - Topping disponible = `active_state`. Un topping se repite en varios productos: se cuenta una vez por tienda con la
  *   unión de sus productos.
  * - `sin_opcion_obligatoria`: grupos con mínimo ≥ 1 donde ninguna opción está disponible (el producto aparece pero no
@@ -96,6 +97,59 @@ export function menuCompacto(tienda, j) {
   }
   return { tienda, productos, toppings: [...toppings.values()] };
 }
+
+/**
+ * Motivo del apagado sin su origen: Rappi le pega el correo de quien lo hizo o el archivo de una carga masiva. Si aun
+ * así queda un correo, solo se conserva el código conocido.
+ */
+const motivoLimpio = (s) => {
+  const t = textoLimpio(s)
+    .replace(/__origin.*$/i, '')
+    .trim();
+  if (t.includes('@')) return t.match(/^(MANUAL_STOCKOUT_CMS|OUT_OF_STOCK|STOCKED_OUT)/i)?.[0] ?? null;
+  return t || null;
+};
+
+/**
+ * Apagados propios de UNA tienda, del GET menu-reviews-ms/menu/{id}/complete-menu → Map(producto_id → { apagado, hasta,
+ * motivo }). El apagado de la tienda es `is_stock_out`, que Rappi saca del ajuste (`overrides`) de tipo STORE con el id
+ * de esa tienda; los ajustes de las demás tiendas del menú vienen en la misma respuesta y no cuentan. `hasta` = null:
+ * apagado sin fecha de regreso.
+ */
+export function apagadosDeTienda(tienda, j) {
+  const id = Number(String(tienda).replace(/^MX/, ''));
+  if (!Array.isArray(j?.categories)) throw new Error(`Apagados de ${tienda}: sin categorías.`);
+  if (Number(j.store_id) !== id) throw new Error(`Apagados de ${tienda}: respondió la tienda ${j.store_id}.`);
+  const productos = new Map();
+  for (const c of j.categories)
+    for (const p of c.items ?? []) {
+      const propio = (p.overrides ?? []).find(
+        (o) => o.override_type === 'STORE' && Number(o.override_id) === id,
+      )?.fields;
+      const apagado = p.is_stock_out === true || p.is_available === false;
+      productos.set(Number(p.id), {
+        apagado,
+        hasta: apagado ? (propio?.suspend_until ?? p.suspend_until ?? null) : null,
+        motivo: apagado ? motivoLimpio(propio?.suspend_reason ?? p.suspend_reason) : null,
+      });
+    }
+  return productos;
+}
+
+/**
+ * El menú de la tienda con sus apagados propios. Un producto que no venga en `apagados` conserva el dato del menú.
+ * @param {ReturnType<typeof menuCompacto>} menu
+ * @param {ReturnType<typeof apagadosDeTienda>} apagados
+ */
+export const conApagados = (menu, apagados) => ({
+  ...menu,
+  productos: menu.productos.map((p) => {
+    const a = apagados.get(p.producto_id);
+    return a
+      ? { ...p, disponible: !a.apagado, apagado_hasta: a.hasta, apagado_motivo: a.motivo }
+      : { ...p, apagado_hasta: null, apagado_motivo: null };
+  }),
+});
 
 /**
  * ¿Esta corrida lee el menú? En vivo, cada 30 min en las corridas de :17 y :47 (no en la de :07, que ya trae los
