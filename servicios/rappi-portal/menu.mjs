@@ -137,19 +137,28 @@ export function apagadosDeTienda(tienda, j) {
 }
 
 /**
- * El menú de la tienda con sus apagados propios. Un producto que no venga en `apagados` conserva el dato del menú.
+ * El menú de la tienda con sus apagados propios. Si a un producto le falta su dato propio, falla (la tienda va en
+ * `fallidas`): nunca se guarda el estado del menú compartido como si fuera de la tienda.
  * @param {ReturnType<typeof menuCompacto>} menu
  * @param {ReturnType<typeof apagadosDeTienda>} apagados
  */
-export const conApagados = (menu, apagados) => ({
-  ...menu,
-  productos: menu.productos.map((p) => {
-    const a = apagados.get(p.producto_id);
-    return a
-      ? { ...p, disponible: !a.apagado, apagado_hasta: a.hasta, apagado_motivo: a.motivo }
-      : { ...p, apagado_hasta: null, apagado_motivo: null };
-  }),
-});
+export function conApagados(menu, apagados) {
+  const sinDato = menu.productos.filter((p) => !apagados.has(p.producto_id));
+  if (sinDato.length)
+    throw new Error(`Apagados de ${menu.tienda}: ${sinDato.length} productos sin dato propio.`);
+  return {
+    ...menu,
+    productos: menu.productos.map((p) => {
+      const a = apagados.get(p.producto_id);
+      return {
+        ...p,
+        disponible: !a?.apagado,
+        apagado_hasta: a?.hasta ?? null,
+        apagado_motivo: a?.motivo ?? null,
+      };
+    }),
+  };
+}
 
 /**
  * ¿Esta corrida lee el menú? En vivo, cada 30 min en las corridas de :17 y :47 (no en la de :07, que ya trae los

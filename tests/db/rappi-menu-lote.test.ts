@@ -177,9 +177,11 @@ describe('apagados propios de cada tienda (menú compartido)', () => {
     ]);
   });
 
-  it('un producto sin dato propio conserva el del menú; una respuesta de otra tienda o sin categorías falla', () => {
-    const m = conApagados(menuCompacto('MX1930370851', menu), apagadosDeTienda('MX1930370851', completo([])));
-    expect(m.productos.map((p) => p.disponible)).toEqual([true, false]);
+  it('nunca cae al estado del menú compartido: sin dato propio, de otra tienda o sin categorías, falla', () => {
+    const soloUno = apagadosDeTienda('MX1930370851', completo([item(32114755, false)]));
+    expect(() => conApagados(menuCompacto('MX1930370851', menu), soloUno)).toThrow(
+      /1 productos sin dato propio/,
+    );
     expect(() => apagadosDeTienda('MX1930370851', completo([], OTRA))).toThrow(/respondió la tienda/);
     expect(() => apagadosDeTienda('MX1930370851', {})).toThrow(/sin categorías/);
   });

@@ -45,7 +45,8 @@ indicadores con las skills, top de sucursales con items más apagados, por revis
   - **Trae además** `suspend_until` (hasta cuándo; null = sin fecha de regreso) y `suspend_reason` (casi siempre null).
     No trae desde cuándo. El motivo puede llevar el correo de una persona: el lector lo recorta antes de guardarlo.
   - **El lector** pide los dos: el de arriba para todo el menú y este para `disponible`, `apagado_hasta` y
-    `apagado_motivo`. Si falla el segundo, la tienda va en `fallidas` y conserva su último estado.
+    `apagado_motivo`. Si falla el segundo o le falta un producto, la tienda va en `fallidas` y conserva su último
+    estado; nunca se usa el del menú compartido. El lote lleva la marca `productos_de: 'tienda'` en la raíz.
   - **Historia:** los tramos de productos anteriores a este cambio son de la tienda madre; no sirven como «apagado
     desde» de una sucursal.
 - **Lo que NO trae:** desde cuándo está apagado, quién lo apagó ni si hay un apagado programado. La historia sale de

@@ -562,7 +562,14 @@ async function leerMenu(pagina, tiendas, inicio) {
       return null;
     }
   });
-  return { momento: new Date().toISOString(), tiendas: leidas.filter(Boolean), fallidas };
+  // `productos_de`: el apagado de los productos es el de cada tienda. Desde la primera lectura con esta marca vale su
+  // historia; las anteriores traían los de la tienda madre del menú.
+  return {
+    momento: new Date().toISOString(),
+    productos_de: 'tienda',
+    tiendas: leidas.filter(Boolean),
+    fallidas,
+  };
 }
 
 /**
