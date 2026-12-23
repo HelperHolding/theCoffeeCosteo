@@ -38,6 +38,8 @@ export interface CosteoRpc {
     costo_unitario: number | string;
     activo: boolean;
   }[];
+  /** Desde la migración 112: precios propios de la sucursal o de la base de su ciudad. */
+  costeo_sucursal?: { base: number; insumos: number };
   /** Desde la migración 26: lista cerrada de insumos sustitutos. */
   sustitutos?: { insumo: string; costo_unitario: number | string; activo: boolean }[];
 }
@@ -77,6 +79,9 @@ export async function puedeCostear(db: Db, companyId: number, perfil: { rol: str
 export function datosCosteoDeRpc(d: CosteoRpc, leidoEn: string): DatosCosteo {
   return {
     leidoEn,
+    ...(d.costeo_sucursal
+      ? { costeoSucursal: { base: Number(d.costeo_sucursal.base), insumos: Number(d.costeo_sucursal.insumos) } }
+      : {}),
     iva: Number(d.iva),
     enlaces: new Map(d.enlaces.map((e) => [e.codigo, { recetaId: e.receta_id, receta: e.receta }])),
     costos: new Map(

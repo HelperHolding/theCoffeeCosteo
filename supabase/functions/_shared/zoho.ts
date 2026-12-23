@@ -4,7 +4,19 @@ export type ZohoCfg = {
   accountsUrl?: string; apiUrl?: string; fetchFn?: typeof fetch; sleep?: (ms: number) => Promise<void>;
   /** Sin efectos externos: solo GET; POST y PUT lanzan sin llamar a Zoho (plan 2, decisión 4). */
   soloLectura?: boolean;
+  /**
+   * Access token compartido entre corridas (Zoho da como máximo 10 por refresh token cada 10 minutos). Mejor esfuerzo:
+   * si falla al leer o guardar, la corrida sigue con un token propio.
+   */
+  cacheToken?: CacheToken;
 };
+/** vence: milisegundos desde 1970, ya con margen antes del vencimiento real. */
+export type CacheToken = {
+  leer(): Promise<{ token: string; vence: number } | null>;
+  guardar(token: string, vence: number): Promise<void>;
+};
+/** Un token guardado que vence en menos de esto se renueva (la corrida puede durar varios minutos). */
+const MARGEN_CACHE_MS = 5 * 60_000;
 
 export class ZohoError extends Error {
   constructor(message: string, public status: number, public code?: number) { super(message); }
@@ -30,6 +42,15 @@ export class ZohoClient {
 
   private async obtenerToken(forzar = false): Promise<string> {
     if (!forzar && this.token && Date.now() < this.vence) return this.token;
+    const cache = this.cfg.cacheToken;
+    if (!forzar && cache) {
+      const g = await cache.leer().catch(() => null);
+      if (g?.token && g.vence - Date.now() > MARGEN_CACHE_MS) {
+        this.token = g.token;
+        this.vence = g.vence;
+        return g.token;
+      }
+    }
     const q = new URLSearchParams({
       refresh_token: this.cfg.refreshToken, client_id: this.cfg.clientId,
       client_secret: this.cfg.clientSecret, grant_type: "refresh_token",
@@ -39,6 +60,7 @@ export class ZohoClient {
     if (!r.ok || !j.access_token) throw new ZohoError(`token Zoho: ${j.error ?? r.status}`, r.status);
     this.token = j.access_token;
     this.vence = Date.now() + (Number(j.expires_in ?? 3600) - 120) * 1000;
+    if (cache) await cache.guardar(this.token!, this.vence).catch(() => {});
     return this.token!;
   }
 
@@ -106,7 +128,7 @@ export class ZohoClient {
  * tokenVar: secreto con el refresh token a usar (por omisión ZOHO_REFRESH_TOKEN). El reporte semanal usa su propio
  * token solo de lectura con permisos de ventas, sin tocar el de zoho-sync ni el de creación de OCs.
  */
-export function zohoDesdeEnv(opts: { soloLectura?: boolean; tokenVar?: string } = {}): ZohoClient {
+export function zohoDesdeEnv(opts: { soloLectura?: boolean; tokenVar?: string; cacheToken?: CacheToken } = {}): ZohoClient {
   const v = (k: string) => {
     const x = Deno.env.get(k);
     if (!x) throw new Error(`Falta el secreto ${k}`);
@@ -116,5 +138,6 @@ export function zohoDesdeEnv(opts: { soloLectura?: boolean; tokenVar?: string } 
     clientId: v("ZOHO_CLIENT_ID"), clientSecret: v("ZOHO_CLIENT_SECRET"),
     refreshToken: v(opts.tokenVar ?? "ZOHO_REFRESH_TOKEN"), orgId: v("ZOHO_ORG_ID"),
     soloLectura: opts.soloLectura ?? !efectosExternos(),
+    cacheToken: opts.cacheToken,
   });
 }

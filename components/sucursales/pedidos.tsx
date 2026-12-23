@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PedidoVista, RespuestaPedidos } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
@@ -15,6 +15,8 @@ import { AvisosLectura, ErrorCarga, Esqueleto } from './estados';
 import { dinero, fechaCorta, numero } from './formato';
 import { useLectura } from './use-lectura';
 import { COLOR_ORIGEN, Etiqueta, colorPago } from './colores';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosPedidos, hojasPedidos } from './ventas-sucursal-excel';
 
 const MAX_DIAS = 7;
 
@@ -52,6 +54,13 @@ export function Pedidos({
   const { datos, error, cargando, recargar } = useLectura<RespuestaPedidos>(
     valido ? `${base}/${companyId}/pedidos?${q}` : null,
   );
+  // Excel: los pedidos de la página cargada, con cada producto y personalización.
+  const hojas = useMemo(() => (datos ? hojasPedidos(datos) : null), [datos]);
+  const filtros = useMemo(
+    () => (datos ? filtrosPedidos(datos, { desde, hasta }) : undefined),
+    [datos, desde, hasta],
+  );
+  useHojasReporte('ventas-pedidos', hojas, { filtros, orden: 10 });
   // Cualquier cambio de filtro vuelve a la página 1.
   const cambiar = (fn: () => void) => {
     fn();
@@ -183,7 +192,7 @@ export function Pedidos({
                                   >
                                     Ver<span className="sr-only"> pedido {p.id}</span>
                                   </button>
-                                  <BotonEtiqueta pedido={p} sucursal={datos.sucursal.nombre} />
+                                  <BotonEtiqueta pedido={p} />
                                 </span>
                               </td>
                             </tr>
@@ -225,12 +234,7 @@ export function Pedidos({
           )}
         </>
       )}
-      <DetallePedido
-        pedido={pedido}
-        moneda={m}
-        alCerrar={() => setPedido(null)}
-        sucursal={datos?.sucursal.nombre ?? ''}
-      />
+      <DetallePedido pedido={pedido} moneda={m} alCerrar={() => setPedido(null)} />
     </div>
   );
 }

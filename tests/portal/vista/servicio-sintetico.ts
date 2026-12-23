@@ -193,7 +193,8 @@ export function servicioSintetico(desde: string, hasta: string, hoy: string, vac
 
 /**
  * Tablero de México · Nivel de servicio SINTÉTICO (?tablero-mexico&vista=servicio): cada sucursal con portal toma la
- * misma forma de servicioSintetico con sus propios IDs y una escala distinta; 3 tiendas desactivadas ahora.
+ * misma forma de servicioSintetico con sus propios IDs y una escala distinta; ahora hay tiendas cerradas con y sin
+ * motivo, una sucursal cerrada en los dos canales, una fuera de horario y dos Turbo que nunca se activaron.
  */
 export function servicioNacionalSintetico(
   sucursales: { companyId: number; nombre: string; rappiPortal?: boolean }[],
@@ -228,13 +229,24 @@ export function servicioNacionalSintetico(
             .filter((r) => r.tienda === original)
             .map((r) => ({ ...r, tienda: id, pedido: `${r.pedido}${s.companyId}` })),
         );
-        const apagada = i % 23 === 5 && canal === 'normal';
+        const caso =
+          canal === 'normal'
+            ? { 4: 'sinMotivo', 5: 'conexion', 9: 'horario', 28: 'suspendida' }[i]
+            : { 4: 'sinMotivo', 10: 'vieja', 20: 'vieja', 30: 'conexion' }[i];
+        const [estado, motivo, min] = {
+          sinMotivo: ['ON_HOLD', null, 95],
+          conexion: ['ON_HOLD', 'Cerrado por problemas de conectividad', 43],
+          horario: ['ON_HOLD', 'Se encuentra fuera de horario regular', 500],
+          suspendida: ['SUSPENDED', 'Suspendida por Rappi', 12],
+          vieja: ['INACTIVE', 'No está listo para vender', 36480],
+          activa: ['ACTIVE', null, 300],
+        }[caso ?? 'activa'] as [string, string | null, number];
         vigente.push({
           tienda: id,
-          estado: apagada ? 'INACTIVE' : 'ACTIVE',
-          motivo: apagada ? 'Not ready to sell' : null,
+          estado,
+          motivo,
           cierra: null,
-          desde: new Date(Date.now() - (apagada ? 95 : 300) * 60_000).toISOString(),
+          desde: new Date(Date.now() - min * 60_000).toISOString(),
           visto: new Date(Date.now() - 4 * 60_000).toISOString(),
         });
         if (canal === 'normal')

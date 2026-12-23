@@ -79,10 +79,18 @@ describe('lo que calcula la pantalla', () => {
     expect(av).toContain('hace más de 45 días no se cuenta');
     expect(av).toContain('1 apertura en proceso sin fecha');
     expect(av).toMatch(/artículos del plan no están en el catálogo \(INS-DES-002/);
-    expect(av).toContain('figuran en Zoho como Inactivo');
+    // Prueba, Compra Única y Hasta Agotar sí se compran (misma regla que Qué pedir): ya no avisan.
+    expect(av).not.toContain('en Zoho como');
     expect(av).toContain('con OC cuya fecha de arribo ya pasó');
     expect(av).toContain('la OC no trae fecha de arribo');
     expect(av).not.toContain('Q1');
+  });
+
+  it('avisos: solo lo Inactivo en Zoho se avisa como estatus', () => {
+    const conInactivo = { ...R, cat: R.cat.map((a) => (a.estatus === 'Prueba' ? { ...a, estatus: 'Inactivo' } : a)) };
+    const av = avisosImp(impCorrer(conInactivo, normalizarCfgMotor({})), conInactivo).join('\n');
+    expect(av).toMatch(/1 artículo del plan figura en Zoho como Inactivo \(MER-TAZ-001\)/);
+    expect(av).not.toMatch(/Hasta agotar|Compra única|Prueba/);
   });
 
   it('Qué pedir: esta semana / la próxima, solo con acción y la escala común de la línea de tiempo', () => {

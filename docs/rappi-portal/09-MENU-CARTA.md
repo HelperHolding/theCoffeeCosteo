@@ -33,9 +33,22 @@ indicadores con las skills, top de sucursales con items más apagados, por revis
     `toppings[]`.
   - Se lee `published_data`, con `data` de respaldo.
 - **Apagado:**
-  - Producto: `available` o `active_state` en false.
+  - Producto: `available` o `active_state` en false (ver la corrección de abajo).
   - Topping: `active_state` en false.
   - `active: false` es otra cosa (inactivo o eliminado).
+- **CORRECCIÓN 2026-12-23 · los apagados de productos no eran de la tienda.** Las 123 tiendas usan 7
+  menús compartidos y este GET le devuelve a cada una los apagados de la tienda **madre** del menú (Ventura para 71, Aleden Puerta Turbo
+  para 32, San Miguel de Allende Canal 16 para 7, Puerto Paraíso para 4). Medido en las 123: mostrábamos 420 apagados
+  y eran 945; faltaban 728 y 203 eran falsos. Tijuana: 0 contra 18 reales. Los toppings sí son de cada tienda (68 = 68).
+  - **El dato bueno:** `GET …/api/menu-reviews-ms/menu/{id sin MX}/complete-menu?country=MX`, campo `is_stock_out`.
+    Rappi lo saca de `overrides[]` con `override_type: STORE` y `override_id` = la tienda (coincide en los 123 menús).
+  - **Trae además** `suspend_until` (hasta cuándo; null = sin fecha de regreso) y `suspend_reason` (casi siempre null).
+    No trae desde cuándo. El motivo puede llevar el correo de una persona: el lector lo recorta antes de guardarlo.
+  - **El lector** pide los dos: el de arriba para todo el menú y este para `disponible`, `apagado_hasta` y
+    `apagado_motivo`. Si falla el segundo o le falta un producto, la tienda va en `fallidas` y conserva su último
+    estado; nunca se usa el del menú compartido. El lote lleva la marca `productos_de: 'tienda'` en la raíz.
+  - **Historia:** los tramos de productos anteriores a este cambio son de la tienda madre; no sirven como «apagado
+    desde» de una sucursal.
 - **Lo que NO trae:** desde cuándo está apagado, quién lo apagó ni si hay un apagado programado. La historia sale de
   nuestras lecturas: un producto que ya estaba apagado en la primera lectura dice «apagado desde antes del 23 nov»,
   nunca una hora inventada.
@@ -169,3 +182,44 @@ contenedor de indicadores, `Tarjeta`, tablas con `relative` en el scroll, color 
 | Acceso | La RPC devuelve null sin `sucursales_acceso`; la nacional filtra compañías |
 | «No se puede pedir» | Prueba con The Perfect Match (Turbo Essentia) |
 | UI | Arnés con muestras reales; escritorio y 375 px; modo noche; sin desborde |
+
+## Por canal: apagados en Rappi y en Rappi Turbo (2026-12-07)
+
+Pedido de Carlos: en el Tablero de México → Nivel de servicio → Menú, «Apagados en varias sucursales» mezclaba los dos
+canales. El lector lee el menú de cada tienda por separado, y la tienda normal y la Turbo de una sucursal son catálogos
+distintos (otros ids, a veces otros productos), con su canal en `rappi_tiendas.canal`. Así que juntar por nombre los dos
+canales contaba como un solo producto dos artículos distintos («107 de 116 tiendas»).
+
+- **Migración 105:** la base de la lectura nacional (`sucursales_menu_nacional_base`, de la 99) agrega
+  `presencia_canal`, que dice en cuántas tiendas de cada canal existe cada producto. Lo demás queda igual, y `presencia`
+  se conserva. La aplica a mano `scripts/sucursales/aplicar-105.ts`, con ensayo y revisión previa de que la función de
+  prod sea la del repo.
+- **Armado (`construirMenuNacional`):** `enVarias` va por canal (`{ normal, turbo }`). Cada producto se agrupa por canal
+  y nombre, y su abasto se mide contra las tiendas de su canal. Sin la 105 (respuesta vieja) usa la presencia de los dos
+  canales juntos.
+- **Pantalla:** en lugar de una lista hay dos, «Apagados en Rappi» y «Apagados en Rappi Turbo», cada una con su scroll.
+  El Tablero Guadalajara usa la misma vista.
+
+## Apagado por tienda (2026-12-23, migración 141)
+
+- **Qué pasó:** Rappi tiene 7 menús para las 123 tiendas. El GET `selfservice/menu/{storeId}` devuelve a cada tienda los
+  productos apagados de la tienda madre de su menú. Operaciones avisó que Tijuana tenía 18 apagados y el Tablero decía 0.
+- **Tamaño del error** (portal 13:43 contra la lectura de 13:19): 420 apagados mostrados contra 945 reales; 728 no se
+  veían, 203 sobraban y 217 coincidían. Solo 6 tiendas estaban exactas. Los toppings siempre estuvieron bien (68 = 68).
+- **Dato correcto:** `complete-menu` del portal, campo `is_stock_out` por tienda. Trae `suspend_until` (hasta cuándo;
+  null = sin fecha de regreso) y, casi nunca, el motivo. No trae desde cuándo.
+- **Comprobación con pedidos:** lo apagado en la lista nueva debía vender unas 49 piezas ese día si estuviera prendido y
+  vendió 8, casi todas antes de apagarse. En la lista vieja no había diferencia: 5 esperadas y 5 vendidas.
+- **Lote del lector:** lleva `productos_de: 'tienda'` en la raíz, y en cada producto `apagado_hasta` y `apagado_motivo`.
+- **Historia:** `rappi_tiendas.menu_productos_desde` guarda la primera lectura propia de cada tienda. Ahí se cierran los
+  tramos de productos anteriores. Se conservan guardados, pero no se muestran ni cuentan como cambio, porque no son de la
+  sucursal. Los toppings conservan toda su historia.
+- **Candados:**
+  - Un lote sin la marca ya no pisa a una tienda con lectura propia; queda como fallida en la corrida.
+  - La pantalla avisa si una tienda sigue con el menú compartido.
+  - La pantalla avisa si 10 o más tiendas, y 30 % o más del canal, traen exactamente los mismos apagados (dos o más).
+    Con la lectura vieja eran 71 de 85; con la correcta, el grupo igual más grande es de 4.
+- **«Por revisar» el primer día:** los productos empiezan a contar sus 24 h en la primera lectura propia, así que ese día
+  solo se ven toppings y lo que no se puede pedir.
+- **Orden de activación** (cada paso con OK de Carlos): 1) migración 141; 2) lector; 3) una lectura completa, cotejada
+  contra el portal; 4) merge de la pantalla.

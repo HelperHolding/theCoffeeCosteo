@@ -235,16 +235,17 @@ describe('rappi_importar', () => {
   });
 });
 
-describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58 y 86)', () => {
-  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (3, sin San Felipe): normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
+describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101, 103, 127, 132 y 139)', () => {
+  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (4), Costera Acapulco, San Felipe, Calle 47 Turbo, Vía San Ángel, Parque las Antenas y aperturas de diciembre (Sonata, Kauma, Sania, Mercado Romina, Paseo Tabasco): normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
     const r = await db.query<{ company_id: number; canales: string }>(
       `select company_id, string_agg(canal, ',' order by canal) canales from public.rappi_tiendas group by 1 order by 1`,
     );
     expect(r.rows.map((x) => x.company_id)).toEqual([
-      384, 457, 459, 460, 463, 466, 477, 478, 506, 507, 509, 513, 514, 515, 518, 519, 520, 532, 545, 546, 547, 549,
-      550, 551, 552, 553, 558, 567, 582, 583, 590, 593, 601, 606, 607, 608, 610, 611, 612, 613, 614, 615, 616, 625,
-      626, 631, 632, 642, 643, 644, 645, 646, 655, 664, 670, 674, 679, 681, 690, 705, 715, 716, 717, 718, 719, 721,
-      733, 734, 735, 743, 754, 761, 763, 770, 771, 777,
+      384, 457, 459, 460, 463, 466, 477, 478, 506, 507, 509, 513, 514, 515, 518, 519, 520, 532, 545, 546, 547,
+      549, 550, 551, 552, 553, 558, 567, 582, 583, 590, 593, 601, 606, 607, 608, 610, 611, 612, 613, 614, 615,
+      616, 625, 626, 631, 632, 642, 643, 644, 645, 646, 655, 664, 670, 674, 679, 681, 690, 705, 715, 716, 717,
+      718, 719, 721, 733, 734, 735, 743, 754, 761, 763, 770, 771, 777, 790, 795, 797, 800, 802, 805, 808, 823,
+      843,
     ]);
     const soloNormal = r.rows.filter((x) => x.canales !== 'normal,turbo');
     expect(soloNormal).toEqual([
@@ -257,7 +258,6 @@ describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58 y 86)', () => {
       { company_id: 582, canales: 'normal' },
       { company_id: 590, canales: 'normal' },
       { company_id: 593, canales: 'normal' },
-      { company_id: 601, canales: 'normal' },
       { company_id: 612, canales: 'normal' },
       { company_id: 613, canales: 'normal' },
       { company_id: 614, canales: 'normal' },
@@ -287,6 +287,15 @@ describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58 y 86)', () => {
       { company_id: 763, canales: 'normal' },
       { company_id: 771, canales: 'normal' },
       { company_id: 777, canales: 'normal' },
+      { company_id: 790, canales: 'normal' },
+      { company_id: 795, canales: 'normal' },
+      { company_id: 797, canales: 'normal' },
+      { company_id: 800, canales: 'normal' },
+      { company_id: 802, canales: 'normal' },
+      { company_id: 805, canales: 'normal' },
+      { company_id: 808, canales: 'normal' },
+      { company_id: 823, canales: 'normal' },
+      { company_id: 843, canales: 'normal' },
     ]);
   });
 });
@@ -338,6 +347,88 @@ describe('sucursales_rappi_portal', () => {
         db.query('select public.rappi_descuento_venta(p) from rappi_pedidos p limit 1'),
       ),
     ).rejects.toThrow(/permission denied/);
+  });
+
+  it('descuento_venta: solo quita las promociones que vienen dentro del descuento del aliado (migración 135)', async () => {
+    const d = (type_description: string, value: unknown, description: string | null, type = '7') => ({
+      type,
+      type_description,
+      value,
+      description,
+    });
+    const oferta = (v: number) => d('offer_by_product', v, 'Disfruta este descuento en tu pedido');
+    const casos: [string, number, number, unknown[], number][] = [
+      // Pro Rewards viene dentro del total: se resta.
+      [
+        '2485177711',
+        211,
+        161.64,
+        [
+          oferta(39.8),
+          oferta(39.8),
+          d('order_discount', 121.84, 'Pro Rewards - Premio The Coffee - $198', '6'),
+        ],
+        39.8,
+      ],
+      // «Te descontamos $80» no viene dentro: el descuento de la tienda queda completo (antes daba 0).
+      [
+        '2485177712',
+        142,
+        23.4,
+        [oferta(23.4), oferta(23.4), d('order_discount', 80, 'Te descontamos $80 en The Coffee', '6')],
+        23.4,
+      ],
+      [
+        '2485177713',
+        110,
+        44,
+        [oferta(44), oferta(22), d('order_discount', 44, 'Te descontamos $80 en toda la tienda', '6')],
+        44,
+      ],
+      // Con cupón de la tienda (tipo 17), que también paga la tienda.
+      [
+        '2485177714',
+        122,
+        31.2,
+        [
+          oferta(18.4),
+          d('percentage', 12.8, '15% Off The Coffee Turbo GDL', '17'),
+          d('order_discount', 80, 'Te descontamos $80 en The Coffee', '6'),
+        ],
+        31.2,
+      ],
+      // Sin nombre: dentro solo si la oferta no alcanza a explicar el total.
+      ['2485177715', 199, 159.2, [oferta(39.8), oferta(39.8), d('order_discount', 119.4, null, '6')], 39.8],
+      [
+        '2485177716',
+        196,
+        33,
+        [oferta(11), oferta(11), oferta(22), oferta(22), d('order_discount', 100, null, '6')],
+        33,
+      ],
+      // Las dos a la vez: solo se resta Pro Rewards.
+      [
+        '2485177717',
+        211,
+        154.6,
+        [
+          oferta(39.8),
+          d('order_discount', 114.8, 'Pro Rewards - Premio The Coffee', '6'),
+          d('order_discount', 56.4, 'Te descontamos $80 en The Coffee', '6'),
+        ],
+        39.8,
+      ],
+    ];
+    await importar(
+      lote(
+        casos.map(([id, bruto, descuento_aliado, descuentos]) =>
+          pedido(id, { bruto, descuento_aliado, descuentos }),
+        ),
+      ),
+    );
+    const pedidos = (await leer(gdl))?.pedidos as { id: string; descuento_venta: number }[];
+    for (const [id, , , , esperado] of casos)
+      expect(num(pedidos.find((p) => p.id === id)?.descuento_venta), id).toBeCloseTo(esperado, 2);
   });
 
   it('el periodo es de 62 días como máximo', async () => {

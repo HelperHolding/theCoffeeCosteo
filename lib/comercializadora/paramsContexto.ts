@@ -3,6 +3,7 @@ import 'server-only';
 import { impSkuKey, impVentasPlat, type CorridaImp } from '../../supabase/functions/_shared/planImp.ts';
 import type { CorridaCafe } from '../../supabase/functions/_shared/planCafe.ts';
 import { comSaldoCedis, type DatosPlan } from '../../supabase/functions/_shared/planDatos.ts';
+import { estatusVigente } from './estatus';
 import type { CandidatoImp, ContextoParamsCafe, ContextoParamsImp, MetaItemImp } from './paramsImpCafe';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -37,7 +38,8 @@ export function contextoParamsImp(c: CorridaImp, R: DatosPlan): ContextoParamsIm
   R.cat.forEach((r) => {
     if (enPlan[impSkuKey(r.sku)]) return;
     const imp = String(r.origen || '').toUpperCase() === 'IMPORTADO' || lt[r.sku] > cfg.compra.entrega_max;
-    if (!imp || r.estatus === 'Inactivo' || r.estatus === 'Compra Unica') return;
+    const est = estatusVigente(r);
+    if (!imp || est === 'Inactivo' || est === 'Compra Unica') return;
     let v = 0;
     if (vp.por[r.sku] > 0 && vp.suc > 0)
       v = Math.round((((vp.por[r.sku] / vp.W) * 30) / vp.suc) * 10000) / 10000;
@@ -50,7 +52,7 @@ export function contextoParamsImp(c: CorridaImp, R: DatosPlan): ContextoParamsIm
     candidatos.push({
       sku: r.sku,
       nombre: r.nombre || '',
-      estatus: r.estatus || '',
+      estatus: est,
       proveedor: r.proveedor_preferido || '',
       inventario: comSaldoCedis(r),
       item: {

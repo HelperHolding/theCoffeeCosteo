@@ -1,3 +1,4 @@
+import { esInactivo } from './estatus';
 import { fechaCorta, masDias } from './fechas';
 
 /** _cieU: último día para pedir = ini − ceil(LT) − 1 (LT inválido cuenta como 0). */
@@ -56,14 +57,16 @@ export function validarCierre(
 }
 
 /** _cieAfectados: artículos no inactivos del proveedor, o solo los de la lista. */
-export function afectados<T extends { sku: string; zoho_vendor_id: string | null; estatus?: string | null }>(
+export function afectados<
+  T extends { sku: string; zoho_vendor_id: string | null; estatus?: string | null; zoho_estatus?: string | null },
+>(
   c: { vendor_id: string; skus: string[] | null },
   catalogo: T[],
 ): T[] {
   const s = Array.isArray(c.skus) && c.skus.length ? c.skus : null;
   return catalogo.filter(
     (a) =>
-      a.estatus !== 'Inactivo' &&
+      !esInactivo(a) &&
       a.zoho_vendor_id != null &&
       String(a.zoho_vendor_id) === String(c.vendor_id) &&
       (!s || s.includes(a.sku)),

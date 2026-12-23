@@ -47,6 +47,8 @@ describe('lib/bi/metas', () => {
     expect(() => aCentavos('')).toThrow(/no válido/);
     expect(() => aCentavos('N/A')).toThrow(/no válido/);
     expect(() => leerMetas(leerCsv(CSV_ZOHO.replace(',2026,2,', ',2026,13,')))).toThrow(/Mes no válido/);
+    // Con filtro de meses, los renglones de otros meses no se validan.
+    expect(() => leerMetas(leerCsv(CSV_ZOHO.replace(',2026,2,', ',2026,13,')), ['2026-01-01'])).not.toThrow();
     expect(() => fechaApertura('31-02-2026x')).toThrow(/no válida/);
   });
 
@@ -79,5 +81,24 @@ describe('lib/bi/metas', () => {
   it('decodifica UTF-8 y, si no es válido, Windows-1252', () => {
     expect(decodificar(new TextEncoder().encode('Juárez'))).toBe('Juárez');
     expect(decodificar(new Uint8Array([0x4a, 0x75, 0xe1, 0x72, 0x65, 0x7a]))).toBe('Juárez');
+  });
+
+  describe('cruzarTiendas: alias de Zoho', () => {
+    it('«San Felipe CUU» de Zoho es «San Felipe» del portal; acentos y mayúsculas no importan', () => {
+      const r = cruzarTiendas(
+        [
+          { sucursal: 'San Felipe CUU' },
+          { sucursal: 'Parque Las Antenas' },
+          { sucursal: 'Via San Angel Puebla' },
+        ],
+        [
+          { company_id: 795, nombre: 'San Felipe' },
+          { company_id: 800, nombre: 'Parque las Antenas' },
+          { company_id: 797, nombre: 'Vía San Ángel Puebla' },
+        ],
+      );
+      expect(r.cruzadas.map((c) => c.companyId)).toEqual([795, 800, 797]);
+      expect(r.sinTienda).toEqual([]);
+    });
   });
 });

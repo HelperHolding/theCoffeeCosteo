@@ -3,6 +3,7 @@ import { PiezasApertura } from '@/components/comercializadora/piezas-apertura';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { puedeEditarCom } from '@/lib/portal/modulos';
 import { com, leerTodoCom } from '@/lib/comercializadora/consultas';
+import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 import { aperturasPlanLegado, pedidosAperturaLegado, pedidosPlanLegado } from '@/lib/comercializadora/legado';
 import { normalizarAperturas } from '@/lib/comercializadora/motor';
 import { normalizarCfgMotor } from '@/lib/comercializadora/indicadores';
@@ -17,12 +18,10 @@ export default async function PiezasAperturaPagina({
   const sp = await searchParams;
   const n = Math.max(3, Math.min(200, Math.round(Number(sp.n)) || 20));
   const [cat, map, cfg, pedidos, aperturas, pedAper] = await Promise.all([
-    leerTodoCom<{ sku: string; nombre: string | null; cantidad_por_apertura: number | null }>(
+    leerCatalogoVigente<{ sku: string; nombre: string | null; cantidad_por_apertura: number | null }>(
       db,
-      'com_catalogo',
       'sku,nombre,cantidad_por_apertura',
-      'sku',
-      (q) => q.neq('estatus', 'Inactivo'),
+      { sinInactivos: true },
     ),
     leerTodoCom<{ shopify_nombre: string; sku: string }>(
       db,

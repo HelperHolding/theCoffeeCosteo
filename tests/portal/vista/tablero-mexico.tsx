@@ -1,3 +1,4 @@
+import { BASE } from '../../../lib/ruta';
 import '../../../components/sucursales/tablero-mexico.css';
 import '../../../components/portal/vitrina.css';
 import { Marco } from '../../../components/portal/marco';
@@ -7,11 +8,30 @@ import { construirServicioNacional } from '../../../lib/sucursales/servicio-naci
 import { construirMenuNacional } from '../../../lib/sucursales/menu-rappi';
 import { menuNacionalSintetico } from './menu-sintetico';
 import { servicioNacionalSintetico } from './servicio-sintetico';
+import { adsSintetico, soloCuenta } from './ads-sintetico';
+import { ordenesSinteticas } from './ordenes-sintetico';
+import {
+  construirAds,
+  lunesDe,
+  semanaDe,
+  semanaPorOmision,
+  SEMANAS_TENDENCIA,
+} from '../../../lib/sucursales/ads';
 import { sucursalesConfiguradas as configuradas, type ConfigSucursal } from '../../../lib/sucursales/config';
-import { armarConsumoNacional, type RpcConsumoNacional } from '../../../lib/sucursales/consumo-nacional';
+import {
+  armarConsumoNacional,
+  armarConsumoRango,
+  type RpcConsumoNacional,
+  type RpcConsumoRango,
+} from '../../../lib/sucursales/consumo-nacional';
 import { diaLunes } from '../../../lib/sucursales/metricas';
 import type { Origen, PedidoNormal } from '../../../lib/sucursales/normalizar';
-import { leerConsulta } from '../../../lib/sucursales/tablero-fechas';
+import { leerConsulta, leerPeriodo, ventanasRango } from '../../../lib/sucursales/tablero-fechas';
+import {
+  armarProductoCiudad,
+  ventanasProducto,
+  type RpcProductoCiudad,
+} from '../../../lib/sucursales/producto-ciudad';
 import {
   armarCosteoCiudad,
   type CosteoCiudadRpc,
@@ -20,13 +40,13 @@ import {
 import {
   armarHoy,
   armarPeriodo,
-  armarRango,
+  respuestaRango,
   resumirDia,
   type FilaResumen,
   type RpcHoy,
   type RpcPeriodo,
 } from '../../../lib/sucursales/resumen';
-import { enZona, sumarDias } from '../../../lib/sucursales/tiempo';
+import { diasEntre, enZona, sumarDias } from '../../../lib/sucursales/tiempo';
 
 /**
  * Tablero de México con DATOS SINTÉTICOS (?tablero-mexico[&semanas=4|8|12][&vacio=1]): resúmenes armados con
@@ -214,6 +234,41 @@ function rpcPeriodo(desde: string, hasta: string): RpcPeriodo {
   };
 }
 
+/** Lo mismo que sucursales_ciudad_producto (migración 129) sobre los renglones sintéticos. */
+function rpcProducto(
+  companias: number[],
+  desde: string,
+  hasta: string,
+  pedida: string | null,
+  c: { desde: string; hasta: string; baseDesde: string; baseHasta: string } | null,
+): RpcProductoCiudad {
+  const de = (a: string, b: string) => filas.filter((f) => companias.includes(f.company_id) && f.fecha >= a && f.fecha <= b);
+  const periodo = rpcPeriodo(desde, hasta);
+  const productos = periodo.productos;
+  const porImporte = new Map<string, number>();
+  for (const p of productos) porImporte.set(p.clave, (porImporte.get(p.clave) ?? 0) + p.importe_cent);
+  const clave = pedida ?? [...porImporte].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const lineas: RpcProductoCiudad['lineas'] = [];
+  for (const f of [...de(desde, hasta), ...(c ? de(c.baseDesde, c.baseHasta) : [])])
+    for (const [k, , , por] of f.productos)
+      if (k === clave)
+        for (const [o, [l, imp]] of Object.entries(por) as [Origen, [number, number]][])
+          lineas.push({ company_id: f.company_id, fecha: f.fecha, origen: o, lineas: l, importe_cent: imp });
+  const cuenta = (id: number, a: string, b: string) => de(a, b).filter((f) => f.company_id === id).length;
+  return {
+    clave,
+    productos,
+    dias: companias.map((id) => ({
+      company_id: id,
+      dias: cuenta(id, desde, hasta),
+      incompletos: de(desde, hasta).filter((f) => f.company_id === id && !f.completa).length,
+      comp: c ? cuenta(id, c.desde, c.hasta) : null,
+      base: c ? cuenta(id, c.baseDesde, c.baseHasta) : null,
+    })),
+    lineas,
+  };
+}
+
 /** Consumo nacional sintético: 20 insumos de 4 categorías, tres meses, una sucursal incompleta. */
 const MESES_CONSUMO = ['2026-10-01', '2026-09-01', '2026-08-01'];
 const INSUMOS_CONSUMO: [string, string, string, string, number | null, number][] = [
@@ -309,6 +364,23 @@ function rpcConsumo(mes: string): RpcConsumoNacional {
 const fetchNavegador = window.fetch.bind(window);
 window.fetch = async (entrada, init) => {
   const url = new URL(String(entrada), window.location.origin);
+  // El portal pide con el prefijo (lib/ruta.ts, `publica`); aquí se compara sin él.
+  if (url.pathname.startsWith(`${BASE}/`)) url.pathname = url.pathname.slice(BASE.length);
+  if (url.pathname === '/api/sucursales/ordenes') {
+    // &lento=1500: cada día tarda eso. &falla=AAAA-MM-DD: ese día no se puede leer.
+    await new Promise((r) => setTimeout(r, Number(parametros.get('lento') ?? 250)));
+    if (parametros.get('falla') === url.searchParams.get('fecha'))
+      return Response.json({ error: 'La API The Coffee tardó demasiado en responder.' }, { status: 504 });
+    const elegidas = (url.searchParams.get('sucursal') ?? '').split(',');
+    return Response.json(
+      ordenesSinteticas(
+        url.searchParams.get('solo') === '1'
+          ? configuradas.filter((s) => elegidas.includes(String(s.companyId)))
+          : configuradas,
+        url.searchParams,
+      ),
+    );
+  }
   if (url.pathname === '/api/sucursales/costeo-ciudad') {
     await new Promise((r) => setTimeout(r, 250));
     const origen = (url.searchParams.get('origen') ?? 'todos') as OrigenCosteo;
@@ -316,11 +388,47 @@ window.fetch = async (entrada, init) => {
       armarCosteoCiudad(costeoSintetico(url.searchParams.get('mes')), sucursalesConfiguradas, origen),
     );
   }
+  if (url.pathname === '/api/sucursales/ads-nacional') {
+    await new Promise((r) => setTimeout(r, 250));
+    const hoyMx = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+    const pedida = url.searchParams.get('semana');
+    const semana = pedida ? semanaDe(lunesDe(pedida)) : semanaPorOmision(hoyMx);
+    const tendencia = sumarDias(semana.desde, -7 * (SEMANAS_TENDENCIA - 1));
+    // &ads-vacio=1: antes de la primera lectura.
+    const rpc =
+      parametros.get('ads-vacio') === '1'
+        ? {
+            leido_en: null,
+            dias_hasta: null,
+            marca_dia: [],
+            tipos: [],
+            prime: [],
+            tiendas: [],
+            tiendas_anterior: [],
+            inversiones: [],
+          }
+        : adsSintetico(sucursalesConfiguradas, semana.desde, semana.hasta, tendencia, hoyMx);
+    const cuenta = url.searchParams.get('cuenta');
+    return Response.json(
+      construirAds(
+        cuenta === 'normal' || cuenta === 'turbo' ? soloCuenta(rpc, cuenta) : rpc,
+        semana,
+        hoyMx,
+        sucursalesConfiguradas,
+        cuenta === 'normal' || cuenta === 'turbo' ? 1 : 2,
+      ),
+    );
+  }
   if (url.pathname === '/api/sucursales/menu-nacional') {
     await new Promise((r) => setTimeout(r, 200));
     return Response.json(
       construirMenuNacional(
-        menuNacionalSintetico(sucursalesConfiguradas),
+        // &menu=compartido: los apagados del menú compartido de Rappi, para ver el aviso.
+        menuNacionalSintetico(
+          sucursalesConfiguradas,
+          Date.now(),
+          new URLSearchParams(window.location.search).get('menu') === 'compartido',
+        ),
         sucursalesConfiguradas.map((s) => ({ ...s, rappiPortal: !!s.rappiPortal })),
       ),
     );
@@ -350,7 +458,7 @@ window.fetch = async (entrada, init) => {
     await new Promise((r) => setTimeout(r, 150));
     const insumoId = url.searchParams.get('insumo');
     const mes = `${url.searchParams.get('mes')}-01`;
-    const filas = rpcConsumo(mes).insumos.filter((i) => i.insumo_id === insumoId);
+    const filas = rpcConsumo(mes).insumos.filter((i) => !insumoId || i.insumo_id === insumoId);
     return Response.json({
       mes,
       filas: filas.flatMap((i) =>
@@ -362,6 +470,87 @@ window.fetch = async (entrada, init) => {
         })),
       ),
     });
+  }
+  // Rango de fechas de la ciudad (migración 128): el consumo de octubre repartido por día entre las de la ciudad, con
+  // consumo por día desde el 1 de octubre (antes no hay) y una sucursal sin el último día.
+  // Venta por producto del tablero de ciudad (migración 129), con las mismas fechas que la ruta.
+  if (url.pathname === '/api/sucursales/producto-ciudad') {
+    await new Promise((r) => setTimeout(r, 250));
+    const consulta = leerConsulta(url.searchParams, sumarDias(hoy, -1), hoy);
+    if ('error' in consulta) return Response.json({ error: consulta.error }, { status: 400 });
+    const v = ventanasProducto(consulta, hoy);
+    const ciudad = sucursalesConfiguradas.filter((c) => c.ciudad === 'Guadalajara');
+    const rpc = rpcProducto(
+      ciudad.map((c) => c.companyId),
+      v.desde,
+      v.hasta,
+      url.searchParams.get('clave'),
+      v.comparacion,
+    );
+    return Response.json(armarProductoCiudad(rpc, v, ciudad, new Date().toISOString()));
+  }
+  if (url.pathname === '/api/sucursales/consumo-nacional/rango') {
+    await new Promise((r) => setTimeout(r, 250));
+    const desde = url.searchParams.get('desde')!;
+    const hasta = url.searchParams.get('hasta')!;
+    const ciudad = sucursalesConfiguradas.filter((c) => c.ciudad === 'Guadalajara');
+    const PRIMER = '2026-10-01';
+    const diasCon = (d: string, h: string) => (h < PRIMER ? 0 : diasEntre(d < PRIMER ? PRIMER : d, h) + 1);
+    const n = diasEntre(desde, hasta) + 1;
+    const dias = diasCon(desde, hasta);
+    const peso = (c: ConfigSucursal) => PESOS_CONSUMO.get(c.companyId)! / sumaPesos;
+    const base = rpcConsumo(MESES_CONSUMO[0]);
+    const desglose = base.insumos.flatMap((i) =>
+      ciudad.map((c) => ({
+        company_id: c.companyId,
+        insumo_id: i.insumo_id,
+        origen: i.origen,
+        cantidad: Math.round(
+          ((Number(i.cantidad) * dias) / 31) *
+            peso(c) *
+            (c.companyId === 518 ? (dias - 1) / Math.max(dias, 1) : 1),
+        ),
+      })),
+    );
+    const suma = (xs: typeof desglose) =>
+      [
+        ...xs.reduce(
+          (m, x) =>
+            m.set(`${x.insumo_id}|${x.origen}`, (m.get(`${x.insumo_id}|${x.origen}`) ?? 0) + x.cantidad),
+          new Map<string, number>(),
+        ),
+      ].map(([k, cantidad]) => ({ insumo_id: k.split('|')[0], origen: k.split('|')[1] as Origen, cantidad }));
+    const totales = suma(desglose);
+    const conAnterior = diasCon(sumarDias(desde, -n), sumarDias(desde, -1)) === n && dias === n;
+    const comunes = desglose.filter((x) => x.company_id !== 518);
+    const rpc: RpcConsumoRango = {
+      meses: [],
+      primer_dia: PRIMER,
+      sucursales: dias
+        ? ciudad.map((c, i) => ({
+            ...base.sucursales.find((s) => s.company_id === c.companyId)!,
+            calculado_en: new Date().toISOString(),
+            completa: c.companyId !== 518 && dias === n,
+            dias: c.companyId === 518 ? dias - 1 : dias,
+            sin_receta: {
+              mostrador: [{ nombre: 'Sandwich del día', unidades: (3 + i) * dias, sinCodigo: false }],
+            },
+          }))
+        : [],
+      insumos: totales.map((t) => {
+        const [insumo, unidad, categoria, , presentacion] = INSUMOS_CONSUMO.find(
+          (x) => x[3] === t.insumo_id,
+        )!;
+        return { ...t, insumo, unidad, categoria, presentacion };
+      }),
+      desglose,
+      anterior: conAnterior
+        ? suma(comunes).map((x) => ({ ...x, cantidad: Math.round(x.cantidad * 0.94) }))
+        : [],
+      actual_comun: conAnterior ? suma(comunes) : [],
+      sucursales_anterior: conAnterior ? ciudad.length - 1 : 0,
+    };
+    return Response.json(armarConsumoRango(rpc, desde, hasta, ciudad, new Date().toISOString()));
   }
   if (url.pathname === '/api/sucursales/consumo-nacional') {
     await new Promise((r) => setTimeout(r, 250));
@@ -384,45 +573,34 @@ window.fetch = async (entrada, init) => {
   if (url.pathname !== '/api/sucursales/tablero') return fetchNavegador(entrada, init);
   await new Promise((r) => setTimeout(r, 250));
   const semanas = Number(url.searchParams.get('semanas') ?? 8);
-  const lunes = sumarDias(hoy, -diaLunes(hoy));
-  const hasta = sumarDias(lunes, -1);
-  const desde = sumarDias(lunes, -7 * semanas);
-  // Un día o un rango, igual que la ruta (lib/sucursales/tablero-fechas).
-  const consulta = leerConsulta(url.searchParams, sumarDias(hoy, -1));
+  // Un día o un rango, y el periodo de abajo, igual que la ruta (lib/sucursales/tablero-fechas).
+  const consulta = leerConsulta(url.searchParams, sumarDias(hoy, -1), hoy);
   if ('error' in consulta) return Response.json({ error: consulta.error }, { status: 400 });
+  const pr = leerPeriodo(url.searchParams, sumarDias(hoy, -1), hoy);
+  if (pr && 'error' in pr) return Response.json({ error: pr.error }, { status: 400 });
+  const lunes = sumarDias(hoy, -diaLunes(hoy));
+  const hasta = pr ? pr.hasta : sumarDias(lunes, -1);
+  const desde = pr ? pr.desde : sumarDias(lunes, -7 * semanas);
   const base = {
     generadoEn: new Date().toISOString(),
     semanas,
     periodo: armarPeriodo(rpcPeriodo(desde, hasta), desde, hasta, sucursalesConfiguradas),
   };
   if (consulta.modo === 'rango') {
-    const actual = armarPeriodo(
-      rpcPeriodo(consulta.desde, consulta.hasta),
-      consulta.desde,
-      consulta.hasta,
-      sucursalesConfiguradas,
-    );
-    const previo = armarPeriodo(
-      rpcPeriodo(consulta.previoDesde, consulta.previoHasta),
-      consulta.previoDesde,
-      consulta.previoHasta,
-      sucursalesConfiguradas,
-    );
+    // Las mismas lecturas que la ruta.
+    const v = ventanasRango(consulta);
+    const leer = (w: [string, string] | null) =>
+      w ? armarPeriodo(rpcPeriodo(w[0], w[1]), w[0], w[1], sucursalesConfiguradas) : null;
     return Response.json({
       ...base,
-      modo: 'rango',
-      rango: {
-        desde: consulta.desde,
-        hasta: consulta.hasta,
-        previoDesde: consulta.previoDesde,
-        previoHasta: consulta.previoHasta,
-        dias: actual.dias,
-        diasPrevio: previo.dias,
-        productos: actual.productos,
-        diasLeidos: actual.diasLeidos,
-        incompletos: actual.incompletos,
-      },
-      hoy: armarRango(actual, previo, sucursalesConfiguradas),
+      ...respuestaRango(
+        consulta,
+        leer([consulta.desde, consulta.hasta])!,
+        leer(v.barras)!,
+        leer(v.base),
+        leer(v.cerrados),
+        sucursalesConfiguradas,
+      ),
     });
   }
   if (consulta.modo === 'dia')
@@ -452,7 +630,11 @@ const PRODUCTOS_COSTEO: [string, number, number][] = [
   ['Açai Bowl', 13900, 0.31],
   ['Cappuccino', 6900, 0.7],
 ];
-const vacioParcial = () => ({ lineas: 0, importeCent: 0, motivos: { tamano: 0, personalizacion: 0, costo: 0 } });
+const vacioParcial = () => ({
+  lineas: 0,
+  importeCent: 0,
+  motivos: { tamano: 0, personalizacion: 0, costo: 0 },
+});
 function resumenSintetico(venta: number, pct: number, cob: number) {
   const importe = Math.round(venta * 1.16);
   const total = Math.round(importe / cob);
@@ -547,11 +729,12 @@ export function VistaTableroGuadalajara() {
         <Encabezado
           area="Sucursales"
           titulo="Tablero Guadalajara"
-          descripcion={`La venta (se actualiza cada 10 minutos), el costeo y el consumo por mes y el nivel de servicio en Rappi de las ${sucursalesConfiguradas.length} sucursales de Guadalajara.`}
+          descripcion={`La venta (se actualiza cada 10 minutos), el costeo y el consumo por mes o por fechas y el nivel de servicio en Rappi de las ${sucursalesConfiguradas.length} sucursales de Guadalajara.`}
         />
         <VistasMexico
           vistaInicial={
-            (['costeo', 'consumo', 'servicio'] as const).find((v) => v === parametros.get('vista')) ?? 'ventas'
+            (['costeo', 'consumo', 'servicio'] as const).find((v) => v === parametros.get('vista')) ??
+            'ventas'
           }
           ciudad={{ clave: 'guadalajara', nombre: 'Guadalajara' }}
           puedeCostear={parametros.get('sin-costeo') !== '1'}
@@ -581,8 +764,10 @@ export function VistaTableroMexico() {
         />
         <VistasMexico
           vistaInicial={
-            (['consumo', 'servicio'] as const).find((v) => v === parametros.get('vista')) ?? 'ventas'
+            (['consumo', 'servicio', 'ads', 'ordenes'] as const).find((v) => v === parametros.get('vista')) ??
+            'ventas'
           }
+          sucursales={configuradas.map(({ companyId, nombre }) => ({ companyId, nombre }))}
         />
       </div>
     </Marco>

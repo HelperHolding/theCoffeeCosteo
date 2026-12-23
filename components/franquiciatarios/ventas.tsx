@@ -42,7 +42,7 @@ export function VentasFranq({
       </div>
       <p className="text-xs text-muted-foreground">{alcance}</p>
       {vista === 'vivo' ? (
-        <EnVivo companyId={companyId} origen={origen} base={API} />
+        <EnVivo companyId={companyId} origen={origen} base={API} zona={zona} diasAtras={7} />
       ) : (
         <Pedidos companyId={companyId} origen={origen} zona={zona} base={API} diasAtras={7} />
       )}

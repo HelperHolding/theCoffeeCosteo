@@ -1,4 +1,5 @@
 'use client';
+import { BASE } from '@/lib/ruta';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
@@ -83,7 +84,7 @@ export function Ordenes(p: {
           ? 'Todavía no hay sincronización con Zoho.'
           : `Última sincronización con Zoho: hace ${minutos} min${minutos > 120 ? ' (revisa la conexión)' : ''}.`}
       </p>
-      <form action="/comercializadora/ordenes" className="flex flex-wrap items-center gap-2">
+      <form action={`${BASE}/comercializadora/ordenes`} className="flex flex-wrap items-center gap-2">
         <select
           name="estado"
           defaultValue={p.estado ?? ''}

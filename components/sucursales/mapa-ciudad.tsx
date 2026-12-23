@@ -1,4 +1,5 @@
 'use client';
+import { BASE } from '@/lib/ruta';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,18 +8,18 @@ import type { FeatureCollection, MultiLineString } from 'geojson';
 import { cn } from 'cn';
 import type { CiudadTablero } from '@/lib/sucursales/alcance';
 import { configDe } from '@/lib/sucursales/config';
-import type { ConsumoNacional, DesgloseConsumo } from '@/lib/sucursales/contratos';
+import type { ConsumoNacional } from '@/lib/sucursales/contratos';
 import { armarDesglose, type FilaInsumo } from '@/lib/sucursales/consumo-nacional';
 import type { FiltroOrigen } from '@/lib/sucursales/metricas';
 import { Tarjeta } from '@/components/portal/piezas';
-import { conCiudad } from './ciudad-tablero';
+import { BuscadorInsumo } from './buscador-insumo';
+import { useDesgloseConsumo } from './desglose-consumo';
 import { EnlaceSucursal } from './enlace-sucursal';
 import { ErrorCarga, Esqueleto } from './estados';
 import { estiloMapa, pinturaLimites, type TemaMapa } from './estilo-mapa';
 import { dinero } from './formato';
 import { Cambio, compacto, type Momento } from './graficas-mexico';
 import { LIMITES_GDL } from './mapa-guadalajara-limites';
-import { useLectura } from './use-lectura';
 
 /**
  * Mapa de una ciudad para su tablero (docs/sucursales/19): un mapa de calles real (MapLibre con los mosaicos de
@@ -175,7 +176,7 @@ export function MapaCiudad({
         const ml = await import('maplibre-gl');
         if (cancelado || !caja.current) return;
         // El worker se sirve desde public/ (los empaquetadores no lo copian); su nombre lleva la versión instalada.
-        ml.setWorkerUrl(`/maplibre/maplibre-gl-worker-${ml.getVersion()}.mjs`);
+        ml.setWorkerUrl(`${BASE}/maplibre/maplibre-gl-worker-${ml.getVersion()}.mjs`);
         const m = new ml.Map({
           container: caja.current,
           style: estiloMapa(temaPintado.current),
@@ -511,7 +512,7 @@ const cantidadCorta = (x: number, unidad: string) =>
 
 /**
  * Consumo en el mapa (G5, docs/sucursales/19): un ingrediente a la vez (las unidades no se suman entre ingredientes).
- * Cada etiqueta dice cuánto pidieron las recetas de esa sucursal en el mes.
+ * Cada etiqueta dice cuánto pidieron las recetas de esa sucursal en el periodo (mes o rango de fechas).
  */
 export function MapaConsumoCiudad({
   ciudad,
@@ -530,20 +531,9 @@ export function MapaConsumoCiudad({
   const [insumoId, setInsumoId] = useState<string | null>(null);
   const [activo, setActivo] = useState<number | null>(null);
   const fila = opciones.find((f) => f.insumoId === insumoId) ?? opciones[0];
-  const {
-    datos: d,
-    error,
-    recargar,
-  } = useLectura<DesgloseConsumo>(
-    fila
-      ? conCiudad(
-          `/api/sucursales/consumo-nacional/desglose?mes=${datos.mes!.slice(0, 7)}&insumo=${fila.insumoId}`,
-          ciudad,
-        )
-      : null,
-  );
+  const { filas: desglose, error, recargar } = useDesgloseConsumo(datos, fila?.insumoId ?? null, ciudad);
   if (!fila) return null;
-  const r = d ? armarDesglose(d.filas, fila.insumoId, origen, datos.sucursales) : null;
+  const r = desglose ? armarDesglose(desglose, fila.insumoId, origen, datos.sucursales) : null;
   const puntos: PuntoCiudad[] = (r?.sucursales ?? []).map((s, i) => ({
     companyId: s.companyId,
     nombre: s.nombre,
@@ -557,23 +547,20 @@ export function MapaConsumoCiudad({
       <Tarjeta
         className="xl:col-span-8"
         titulo={`${fila.insumo} en ${ciudad.nombre}`}
-        descripcion="Cada etiqueta es lo que pidieron las recetas de lo vendido en esa sucursal en el mes."
+        descripcion="Cada etiqueta es lo que pidieron las recetas de lo vendido en esa sucursal en el periodo."
         acciones={
-          <label htmlFor={idSelect} className="flex items-center gap-2 text-xs text-ink-2">
-            Ingrediente
-            <select
+          <div className="flex items-center gap-2 text-xs text-ink-2">
+            <label htmlFor={idSelect} className="text-xs">
+              Ingrediente
+            </label>
+            <BuscadorInsumo
               id={idSelect}
-              value={fila.insumoId}
-              onChange={(e) => setInsumoId(e.target.value)}
-              className="max-w-[14rem] rounded-lg border border-line bg-surface px-2 py-1.5 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-            >
-              {opciones.map((f) => (
-                <option key={f.insumoId} value={f.insumoId}>
-                  {f.categoria} · {f.insumo}
-                </option>
-              ))}
-            </select>
-          </label>
+              opciones={opciones}
+              elegido={fila.insumoId}
+              alElegir={setInsumoId}
+              cantidad={(f) => `${cantidadCorta(f.cantidad, f.unidad)}`}
+            />
+          </div>
         }
       >
         {!r ? (
@@ -598,7 +585,9 @@ export function MapaConsumoCiudad({
         descripcion={`${fila.insumo}, de más a menos.`}
       >
         {r && r.sucursales.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Ninguna sucursal usó este ingrediente en el mes.</p>
+          <p className="text-sm text-muted-foreground">
+            Ninguna sucursal usó este ingrediente en {datos.rango ? 'esas fechas' : 'el mes'}.
+          </p>
         ) : (
           <ol className="divide-y divide-line">
             {(r?.sucursales ?? []).map((s, i) => (

@@ -13,7 +13,7 @@ beforeEach(() => {
 it('confirma cuenta invitada y dirige a establecer contraseña', async () => {
   const r = await GET(new NextRequest('http://localhost/auth/confirm?token_hash=t&type=invite'));
   expect(m.verify).toHaveBeenCalledWith({ token_hash: 't', type: 'invite' });
-  expect(r.headers.get('location')).toBe('http://localhost/establecer-contrasena');
+  expect(r.headers.get('location')).toBe('http://localhost/thecoffee/establecer-contrasena');
 });
 it('no crea cuentas y rechaza token vencido o tipo de registro', async () => {
   m.verify.mockResolvedValue({ error: { message: 'expired' } });
@@ -34,6 +34,6 @@ it('acepta PKCE pero evita redirección externa incluso con tabuladores', async 
     const r = await GET(
       new NextRequest(`http://localhost/auth/confirm?code=c&next=${encodeURIComponent(next)}`),
     );
-    expect(r.headers.get('location')).toBe('http://localhost/');
+    expect(r.headers.get('location')).toBe('http://localhost/thecoffee/');
   }
 });

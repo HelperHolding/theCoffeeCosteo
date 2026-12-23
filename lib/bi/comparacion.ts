@@ -64,6 +64,11 @@ export function periodoAnterior(fr: string | undefined, p: Periodo): Periodo {
   }
 }
 
+/** KPI (todos sumables) de un total sin los de las tiendas que no se comparan. */
+export function sinTiendas<K extends Record<string, number>>(total: K, fuera: K): K {
+  return Object.fromEntries(Object.entries(total).map(([k, v]) => [k, v - (fuera[k] ?? 0)])) as K;
+}
+
 const ZONA = 'America/Mexico_City';
 const enMexico = (ms: number) => {
   const partes = new Intl.DateTimeFormat('en-CA', {

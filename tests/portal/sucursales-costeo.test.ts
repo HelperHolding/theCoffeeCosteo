@@ -67,7 +67,7 @@ const pedido = (...lineas: LineaNormal[]): PedidoNormal => ({
 });
 
 describe('tamaño verificado', () => {
-  it('lista explícita: Regular/Large solo donde hay evidencia; Chai Frap sin Grande; sin vaso solo en Único', () => {
+  it('lista explícita: Regular/Large solo donde hay evidencia; sin vaso = Único o Regular (Carlos, 2026-12-10)', () => {
     const d = datos();
     expect(tamanoVerificado(linea('5IL', 'Iced Latte', 7000, [c('Regular - 440ml')]), ICED_LATTE, d)).toBe(
       'Chica',
@@ -75,10 +75,14 @@ describe('tamaño verificado', () => {
     expect(tamanoVerificado(linea('5IL', 'Iced Latte', 8000, [c('Large - 600ml')]), ICED_LATTE, d)).toBe(
       'Grande',
     );
-    expect(
-      tamanoVerificado(linea('FRACHAAPP', 'Chai Frap', 9900, [c('Large - 600ml')]), CHAI_FRAP, d),
-    ).toBeNull();
-    expect(tamanoVerificado(linea('5IL', 'Iced Latte', 7000), ICED_LATTE, d)).toBeNull();
+    // Chai Frap Grande: 50 g de base, 200 ml de leche y 312 g de hielo, igual en Canva (2026-12-10).
+    expect(tamanoVerificado(linea('FRACHAAPP', 'Chai Frap', 9900, [c('Large - 600ml')]), CHAI_FRAP, d)).toBe(
+      'Grande',
+    );
+    // Sin vaso en una receta con tamaños: su Regular (Carlos, 2026-12-10).
+    expect(tamanoVerificado(linea('5IL', 'Iced Latte', 7000), ICED_LATTE, d)).toBe('Chica');
+    // Sin vaso y sin tamaños verificados: sigue sin tamaño.
+    expect(tamanoVerificado(linea('ICEBLMAPP', 'Iced Blueberry Matcha', 9000), BLUEBERRY, d)).toBeNull();
     expect(tamanoVerificado(linea('BRO', 'Brownie', 8900), BROWNIE, d)).toBe('Único');
     expect(
       tamanoVerificado(
@@ -88,11 +92,14 @@ describe('tamaño verificado', () => {
       ),
     ).toBeNull();
     // La lista no incluye los pendientes de E1; suma los 6 del recetario oficial (doc 42), el combo Matcha Iced
-    // Latte + Lemon Cake (doc 44), los 4 combos con vaso Regular y Large (doc 45) y Cold Drip V60 solo en Chica (el vaso
-    // chico que le pone Rappi, 2026-11-03) y los 4 Peppermint Mocha (alta 2026-11-17, docs/bi/04).
-    expect(Object.keys(TAMANOS_VERIFICADOS)).toHaveLength(47);
-    expect(TAMANOS_VERIFICADOS[CHAI_FRAP]).toEqual({ Regular: 'Chica' });
-    expect(TAMANOS_VERIFICADOS['7799a6fe-bf6f-4247-842c-a071588cd9ac']).toEqual({ Regular: 'Chica' });
+    // Latte + Lemon Cake (doc 44), los 4 combos con vaso Regular y Large (doc 45), los 4 Peppermint Mocha (alta
+    // 2026-11-17, docs/bi/04) y las 4 altas del recetario de Canva (Coconut Matcha, Foam Coconut Matcha y los 2
+    // Gingerbread, 2026-12-09) y el Iced Mocha (2026-12-10). Cold Drip V60 ya no: desde el 2026-12-09 es Único, sin
+    // vaso. Desde el 2026-12-10 suman Gelato Frappé Chai, True White + Pain au Chocolat e Iced Latte + Cookie.
+    expect(Object.keys(TAMANOS_VERIFICADOS)).toHaveLength(54);
+    expect(TAMANOS_VERIFICADOS[CHAI_FRAP]).toEqual({ Regular: 'Chica', Large: 'Grande' });
+    // Cold Drip V60: Único desde el 2026-12-09 (sin vaso), ya no está en la lista.
+    expect(TAMANOS_VERIFICADOS['7799a6fe-bf6f-4247-842c-a071588cd9ac']).toBeUndefined();
   });
 });
 
@@ -106,8 +113,8 @@ describe('costear', () => {
     pedido(linea('5IL', 'Iced Latte', 8000, [c('Large - 600ml'), c('Oatmilk', 1300)])),
     // Parcial por personalización gratuita: el catálogo de efectos aún no existe.
     pedido(linea('5IL', 'Iced Latte', 7000, [c('Regular - 440ml'), c('Average Honey')])),
-    // Parcial por tamaño: Chai Frap Grande y Blueberry sin verificar.
-    pedido(linea('FRACHAAPP', 'Chai Frap', 9900, [c('Large - 600ml')])),
+    // Parcial por tamaño: Blueberry sin verificar (Regular y Large).
+    pedido(linea('ICEBLMAPP', 'Iced Blueberry Matcha', 9900, [c('Large - 600ml')])),
     pedido(linea('ICEBLMAPP', 'Iced Blueberry Matcha', 9000, [c('Regular - 440ml')])),
     // Fuera de la cobertura: GENERIC, código sin enlace y línea sin código ambigua.
     pedido(linea('GENERIC', 'Generic', 5000)),

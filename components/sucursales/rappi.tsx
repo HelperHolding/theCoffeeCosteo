@@ -88,7 +88,7 @@ export function Rappi({
           alCambiarPeriodo={alCambiarPeriodo}
         />
       ) : vista === 'hoy' ? (
-        <EnVivo key={`${companyId}-rappi-hoy`} companyId={companyId} origen="rappi" />
+        <EnVivo key={`${companyId}-rappi-hoy`} companyId={companyId} origen="rappi" zona={sucursal.zona} />
       ) : (
         <Tendencias key={`${companyId}-rappi-semanas`} companyId={companyId} origen="rappi" />
       )}

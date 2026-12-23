@@ -41,6 +41,49 @@ Deno.test("los kits se consumen en su fecha de kit (los de hoy, el día 1)", () 
   assertEquals(r.filas.map((f) => [f.fecha_oc, f.cantidad]), [["2026-11-10", 14]]);
 });
 
+// Causa de las cantidades exageradas (2026-12-03): el mínimo y el máximo ya traen los kits de las aperturas que caen en
+// su ventana (LT + seguridad [+ cobertura]). Si la simulación además resta esos kits de la posición y compara contra el
+// mismo mínimo fijo, los cuenta dos veces: con 8 aperturas vencidas (kit "hoy" → día 1) pedía casi todo el máximo.
+Deno.test("kits: con ventanas, el mínimo y el máximo se recorren con los días (los kits ya consumidos no cuentan dos veces)", () => {
+  // kit 2 por apertura; 8 kits hoy, 2 al día 5 y 2 al día 11. Ventana mín 10 días → 10 kits (20 pzas); máx 12 → 12 kits (24).
+  const fechasKit = [...Array(8).fill("2026-11-06"), "2026-11-11", "2026-11-11", "2026-11-17", "2026-11-17"];
+  const entrada = (ventanas?: Record<string, { min: number; max: number }>) =>
+    base({ horizonte: 1, filas: [fila({ inventario: 22, minimo: 20, maximo: 24 })], curvas: { A: lineal(0, 30) },
+      kit: { A: 2 }, fechasKit, ventanas });
+  // Sin ventanas (comportamiento previo): día 1 pos 22 − 16 = 6 contra el mínimo fijo 20 → pide 24 − 6 = 18.
+  assertEquals(proyectar(entrada()).filas.map((f) => [f.fecha_oc, f.cantidad]), [["2026-11-07", 18]]);
+  // Con ventanas: día 0 igual que la OC automática (22 > 20, no pide). Día 1: quedan 4 kits por surtir (8 pzas) en la
+  // ventana → mínimo 8 y máximo 8; pos 6 → pide solo 2.
+  assertEquals(proyectar(entrada({ A: { min: 10, max: 12 } })).filas.map((f) => [f.fecha_oc, f.cantidad]),
+    [["2026-11-07", 2]]);
+});
+
+Deno.test("kits: con ventanas, un kit que entra a la ventana después sube el mínimo ese día", () => {
+  // Sin venta; kit 5 a los 15 días; ventana mín 10. Día 0: mínimo 0 (fila sin kits) → no pide. El día 5 el kit entra a la
+  // ventana (mínimo 5, máximo 5) y con 0 en mano pide 5. Sin ventanas nunca lo vería hasta consumirlo (día 15, pos −5).
+  const r = proyectar(base({ horizonte: 6, filas: [fila({ inventario: 0, minimo: 0, maximo: 0 })], curvas: { A: lineal(0, 30) },
+    kit: { A: 5 }, fechasKit: ["2026-11-21"], ventanas: { A: { min: 10, max: 10 } } }));
+  assertEquals(r.filas.map((f) => [f.fecha_oc, f.cantidad]), [["2026-11-11", 5]]);
+});
+
+Deno.test("kits: un mínimo o máximo capturado a mano no se recorre (no trae kits)", () => {
+  // Mismo caso que arriba, pero con mín 20 / máx 24 manuales: quedan fijos y el día 1 pide 24 − 6 = 18, como antes.
+  const fechasKit = [...Array(8).fill("2026-11-06"), "2026-11-11", "2026-11-11", "2026-11-17", "2026-11-17"];
+  const r = proyectar(base({ horizonte: 1, filas: [fila({ inventario: 22, minimo: 20, maximo: 24, minimoManual: true, maximoManual: true })],
+    curvas: { A: lineal(0, 30) }, kit: { A: 2 }, fechasKit, ventanas: { A: { min: 10, max: 12 } } }));
+  assertEquals(r.filas.map((f) => [f.fecha_oc, f.cantidad]), [["2026-11-07", 18]]);
+});
+
+Deno.test("kits: la cobertura de un cierre no cuenta dos veces los kits que ya trae el mínimo", () => {
+  // Sin venta; kit 5 con 1 apertura el día 2; mínimo 5 (= ese kit), ventana 10. Cierre del proveedor del día 2 al 5:
+  // la cobertura el día 1 debe llegar a R con el mínimo en mano. Necesidad: kit del día 2 (5) + mínimo visto desde R (0,
+  // ya no hay kits) − pos 5 = 0 → no adelanta nada. Antes: 5 (mínimo de hoy, con el kit) + 5 (kit otra vez) − 5 = 5.
+  const r = proyectar(base({ horizonte: 6, filas: [fila({ inventario: 5, minimo: 5, maximo: 5, lead_time: 1 })], curvas: { A: lineal(0, 30) },
+    kit: { A: 5 }, fechasKit: ["2026-11-08"], ventanas: { A: { min: 10, max: 10 } },
+    cierres: [{ id: 1, vendor_id: "V1", vendor_name: "Prov 1", ini: "2026-11-08", fin: "2026-11-11", skus: null, cancelado: false }] }));
+  assertEquals(r.filas.filter((f) => f.adelanto_cierre).map((f) => [f.fecha_oc, f.cantidad]), []);
+});
+
 Deno.test("OC abierta bloquea el día 0 y hasta su llegada; con llegada vencida, desde el día 1 sí compra", () => {
   const abiertas = [{ zoho_po_id: "P", sku: "A", vendor_id: "V1", vendor_name: "Prov 1", pendiente: 0.5, precio: 10,
     fecha_oc: "2026-10-01", fecha_entrega: "2026-11-08", facturada: false }];

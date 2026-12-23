@@ -3,18 +3,22 @@ import { finSemana } from "./fechas.ts";
 import { type Apertura, type Atencion, calcularAperturas, calcularAtencion, calcularNotas, type Notas } from "./atencion.ts";
 import { calcularSaldosExternos, calcularSaldosSucursales, type Foto, type SaldosExternos, type SaldosSucursales } from "./saldos.ts";
 import { calcularSurtido, origenIncidencia, type Surtido } from "./surtido.ts";
-import type { Factura, NotaCredito, Ov, Paquete, Seccion } from "./tipos.ts";
+import { calcularFaltantes } from "./faltantes.ts";
+import type { FaltanteOv, Factura, LineaOv, NotaCredito, Ov, Paquete, Seccion } from "./tipos.ts";
 import { calcularVentas, type Ventas } from "./ventas.ts";
 
 export type Lectura = {
   facturas: Seccion<Factura[]>; paquetes: Seccion<Paquete[]>; ovs: Seccion<Ov[]>;
-  descripciones: Seccion<Record<string, string>>; notas: Seccion<NotaCredito[]>; pendientes: Seccion<Factura[]>;
+  descripciones: Seccion<Record<string, string>>; lineas: Seccion<Record<string, LineaOv[]>>;
+  notas: Seccion<NotaCredito[]>; pendientes: Seccion<Factura[]>;
 };
 export type Reporte = {
   lunes: string; fin: string; corte: string; leidoEn: string;
   ventas: Seccion<Ventas>; surtido: Seccion<Surtido>; atencion: Seccion<Atencion>; notas: Seccion<Notas>;
   sucursales: Seccion<SaldosSucursales>; externos: Seccion<SaldosExternos & { anterior: number | null }>;
   aperturas: Seccion<Apertura[]>; sinClasificar: string[];
+  /** Faltante por artículo (Abasto vs Venta). Opcional: un reporte en caché de antes de 2026-12-21 no lo trae. */
+  faltantes?: Seccion<FaltanteOv[]>;
 };
 
 // deno-lint-ignore no-explicit-any
@@ -33,12 +37,14 @@ export function calcularReporte(l: Lectura, cfg: ConfigReporte, lunes: string, c
   return {
     lunes, fin: finSemana(lunes), corte, leidoEn,
     ventas: con([l.facturas], () => calcularVentas(d(l.facturas), cfg, lunes)),
-    surtido: con([l.ovs, l.paquetes], () => calcularSurtido(d(l.ovs), d(l.paquetes), cfg, lunes)),
+    surtido: con([l.ovs, l.paquetes, l.facturas], () => calcularSurtido(d(l.ovs), d(l.paquetes), d(l.facturas), cfg, lunes)),
     atencion: con([l.ovs, l.descripciones], () => calcularAtencion(d(l.ovs), d(l.descripciones), cfg, lunes)),
     notas: con([l.notas], () => calcularNotas(d(l.notas), lunes)),
     sucursales: con([l.pendientes], () => calcularSaldosSucursales(d(l.pendientes), cfg, corte)),
     externos: con([l.pendientes], () => ({ ...calcularSaldosExternos(d(l.pendientes), cfg, corte), anterior: fotoAnterior?.externos ?? null })),
     aperturas: con([l.ovs, l.paquetes], () => calcularAperturas(d(l.ovs), d(l.paquetes), cfg, lunes)),
+    faltantes: con([l.ovs, l.paquetes, l.lineas], () =>
+      calcularFaltantes(d(l.ovs), d(l.paquetes), l.lineas.ok ? l.lineas.datos : {}, l.descripciones.ok ? l.descripciones.datos : {}, cfg, lunes)),
     sinClasificar: [...sin].sort(),
   };
 }

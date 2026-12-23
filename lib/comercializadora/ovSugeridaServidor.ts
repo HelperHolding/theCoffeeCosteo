@@ -7,6 +7,7 @@ import { recetasServicio } from '../sucursales/consumo-mes-servidor';
 import { catalogoServicio, rappiServicio } from '../sucursales/corte-servidor';
 import { leerDias } from '../sucursales/datos';
 import type { CatalogoNombres } from '../sucursales/metricas';
+import { leerCatalogoVigente } from './catalogoVigente';
 import { com, leerTodoCom } from './consultas';
 import { enviarCorreoInterno, type ResultadoCorreo } from './correoServidor';
 import { hoyCdmx, masDias } from './fechas';
@@ -320,7 +321,7 @@ export function depsReales(db: SupabaseClient): DepsOvs {
     },
     comunes: async () => {
       const [catalogo, mapa, insumoSku, cfg, apertura] = await Promise.all([
-        leerTodoCom<FilaCatalogoOv>(db, 'com_catalogo', 'sku,nombre,estatus,costo_unitario', 'sku'),
+        leerCatalogoVigente<FilaCatalogoOv>(db, 'sku,nombre,estatus,costo_unitario'),
         leerTodoCom<{ shopify_nombre: string; sku: string }>(
           db,
           'com_sku_mapping',

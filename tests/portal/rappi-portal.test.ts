@@ -161,13 +161,15 @@ describe('pestaña Rappi', () => {
   it('lote 5: 7 con el portal; Fluvial y Aeropuerto Chiapas, sin tienda en el portal, solo con el POS', () => {
     for (const id of [705, 590, 645, 632, 558, 613, 664])
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
-    for (const id of [584, 781]) expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: false, rappiPortal: false });
+    for (const id of [584, 781])
+      expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: false, rappiPortal: false });
   });
 
   it('lote 6: 5 con el portal; Mayab y Tulum, sin tienda en el portal, solo con el POS', () => {
     for (const id of [552, 679, 644, 601, 655])
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
-    for (const id of [462, 627]) expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: false, rappiPortal: false });
+    for (const id of [462, 627])
+      expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: false, rappiPortal: false });
   });
 
   it('lote 7: las 10 con el portal', () => {
@@ -175,9 +177,37 @@ describe('pestaña Rappi', () => {
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
   });
 
-  it('lote 8: 3 con el portal; San Felipe, sin tienda en el portal, solo con el POS', () => {
-    for (const id of [681, 777, 690])
+  it('lote 8: las 4 con el portal (San Felipe desde la migración 101)', () => {
+    for (const id of [681, 777, 690, 795])
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
-    expect(sucursalInfo(configDe(795)!)).toMatchObject({ rappi: false, rappiPortal: false });
+  });
+
+  it('Costera Acapulco: con el portal desde la migración 100', () => {
+    expect(sucursalInfo(configDe(790)!)).toMatchObject({ rappi: true, rappiPortal: true });
+  });
+
+  it('Vía San Ángel y Parque las Antenas con el portal desde la migración 127; San Juan de los Lagos, solo POS', () => {
+    for (const id of [797, 800])
+      expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
+    expect(sucursalInfo(configDe(778)!)).toMatchObject({ rappiPortal: false });
+  });
+
+  it('aperturas de diciembre (Sania, Kauma Cumbres, Mercado Romina y Sonata) con el portal desde la migración 132', () => {
+    expect(configDe(808)).toMatchObject({ ciudad: 'Guadalajara', rappi: false, rappiPortal: true });
+    expect(configDe(805)).toMatchObject({ ciudad: 'Monterrey', zona: 'America/Monterrey', rappiPortal: true });
+    expect(configDe(843)).toMatchObject({ ciudad: 'Villahermosa', rappiPortal: true });
+    expect(configDe(802)).toMatchObject({ ciudad: 'Puebla', lookerStoreId: 715, aperturaLegado: 714, rappiPortal: true });
+    for (const id of [808, 805, 843, 802])
+      expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
+  });
+
+  it('Paseo Tabasco (Villahermosa) con el portal desde la migración 139, aparte de Mercado Romina', () => {
+    expect(configDe(823)).toMatchObject({
+      lookerStoreId: 733,
+      nombre: 'Paseo Tabasco',
+      ciudad: 'Villahermosa',
+      rappiPortal: true,
+    });
+    expect(sucursalInfo(configDe(823)!)).toMatchObject({ rappi: true, rappiPortal: true });
   });
 });

@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const a = await accesoSucursales();
   if (!a.ok) return json({ error: a.mensaje }, a.status);
   const q = new URL(req.url).searchParams;
-  const alcance = alcanceDe(q, a.companias);
+  const alcance = alcanceDe(q, a.companias, a.perfil.rol);
   if ('error' in alcance) return json({ error: alcance.error }, alcance.status);
   const sucursales = alcance.sucursales;
   if (!sucursales.length) return json({ error: vacioDe(alcance) }, 404);
@@ -31,8 +31,13 @@ export async function GET(req: Request) {
     console.error('[sucursales] desglose de consumo', r.error);
     return json({ error: 'No se pudo leer el desglose.' }, 503);
   }
-  const filas = (r.data as { company_id: number; insumo_id: string; origen: Origen; cantidad: number | string }[]).map(
-    (x) => ({ companyId: x.company_id, insumoId: x.insumo_id, origen: x.origen, cantidad: Number(x.cantidad) }),
-  );
+  const filas = (
+    r.data as { company_id: number; insumo_id: string; origen: Origen; cantidad: number | string }[]
+  ).map((x) => ({
+    companyId: x.company_id,
+    insumoId: x.insumo_id,
+    origen: x.origen,
+    cantidad: Number(x.cantidad),
+  }));
   return json<DesgloseConsumo>({ mes: m.mes, filas });
 }

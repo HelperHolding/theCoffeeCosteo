@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
 import { cn } from 'cn';
+import { nombreEstado } from '@/lib/sucursales/cerradas';
 import type { SucursalInfo } from '@/lib/sucursales/contratos';
 import {
   TIPOS_RECHAZO,
@@ -22,6 +22,7 @@ import { diaMes, fechaCorta, hace, horaDe, numero, porcentaje } from './formato'
 import { sumarDias } from '@/lib/sucursales/tiempo';
 import { rango, SelectorPeriodo, type Periodo } from './periodo';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
 import { ApartadosServicio, MenuRappi, apartadoDeUrl, type Apartado } from './menu-rappi';
 import './nivel-servicio.css';
 
@@ -82,18 +83,23 @@ export function SeccionServicio({
         : `/api/sucursales/${sucursal.companyId}/servicio?desde=${desde}&hasta=${hasta}`,
     { intervaloMs: 5 * 60_000 },
   );
-  const descargar = async () => {
-    if (!datos) return;
+  // El Excel de la vista (botón de arriba): el nivel de servicio del periodo con todo su detalle.
+  const hojas = useMemo(() => {
+    if (!datos || apartado !== 'servicio') return null;
     const h = hojasServicio({ ...datos, hasta: datos.indicadoresHasta ?? datos.hasta }, sucursal.nombre);
-    const XLSX = await import('xlsx');
-    const libro = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.resumen), 'Resumen');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.dias), 'Por día');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.porCanal), 'Por tienda');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.reclamos), 'Reclamos');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.conectividad), 'Conectividad');
-    XLSX.writeFile(libro, h.nombreArchivo);
-  };
+    return [
+      { nombre: 'Servicio resumen', filas: h.resumen },
+      { nombre: 'Servicio por día', filas: h.dias },
+      { nombre: 'Servicio por tienda', filas: h.porCanal },
+      { nombre: 'Reclamos', filas: h.reclamos },
+      { nombre: 'Conectividad', filas: h.conectividad },
+    ];
+  }, [datos, apartado, sucursal.nombre]);
+  const filtrosExcel = useMemo(
+    () => (datos ? ([['Periodo', ultimo ? `Último día publicado (${datos.desde === datos.hasta ? datos.hasta : `${datos.desde} al ${datos.hasta}`})` : `${datos.desde} al ${datos.hasta}`]] as [string, string][]) : undefined),
+    [datos, ultimo],
+  );
+  useHojasReporte('servicio', hojas, { filtros: filtrosExcel, orden: 10 });
   return (
     <div className="servicio space-y-6" aria-busy={apartado === 'servicio' && cargando}>
       <ApartadosServicio activo={apartado ?? 'servicio'} alCambiar={setApartado} />
@@ -117,15 +123,6 @@ export function SeccionServicio({
                 alElegir: () => setUltimo(true),
               }}
             />
-            <button
-              type="button"
-              onClick={descargar}
-              disabled={!datos}
-              className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50"
-            >
-              <Download size={15} aria-hidden="true" />
-              Descargar Excel
-            </button>
             {datos && (
               <AlDiaRappi
                 publicadoHasta={datos.publicadoHasta}
@@ -282,9 +279,9 @@ function AhoraEnRappi({ d, zona }: { d: RespuestaServicio; zona: string }) {
                       className="size-2.5 rounded-full"
                       style={{ backgroundColor: a.activa ? 'var(--color-ok)' : 'var(--color-bad)' }}
                     />
-                    {a.activa ? 'Activa' : 'Desactivada'}
+                    {nombreEstado(a.activa ? 'ACTIVE' : a.estadoRappi, a.motivo)}
                     <span className="text-sm font-normal text-ink-2">
-                      {a.activa ? (a.cierra ? `cierra a las ${a.cierra}` : '') : (a.motivo ?? a.estadoRappi)}
+                      {a.activa ? (a.cierra ? `cierra a las ${a.cierra}` : '') : (a.motivo ?? 'Rappi no da el motivo')}
                     </span>
                   </p>
                 ) : (
@@ -381,7 +378,11 @@ export function Indicadores({
       <header className="px-5 pt-5">
         <h2 id="indicadores-servicio">{titulo}</h2>
         <p className="mt-1 text-sm text-ink-2">
-          {hallazgo.length ? hallazgo.join(' · ') : 'Sin reclamos, rechazos ni tiempo sin disponibilidad.'}
+          {hallazgo.length
+            ? hallazgo.join(' · ')
+            : sinDisp === null
+              ? 'Sin reclamos ni rechazos. Rappi no tiene dato de disponibilidad en estos días.'
+              : 'Sin reclamos, rechazos ni tiempo sin disponibilidad.'}
         </p>
       </header>
       <dl className="mt-4 grid grid-cols-2 border-t border-line md:grid-cols-3 xl:grid-cols-6">
@@ -585,10 +586,14 @@ export function ReclamosPorDia({ d }: { d: { dias: { fecha: string; total: Total
 
 export function SinDisponibilidadPorDia({ d }: { d: { dias: { fecha: string; total: Totales }[] } }) {
   const parte = { color: 'var(--sin-disp)', nombre: 'Sin disponibilidad (% del horario)' };
+  // Un día sin dato se dibuja vacío, igual que uno sin fallas: se dice cuántos son.
+  const sinDato = d.dias.filter((x) => sinDisponibilidad(x.total) === null).length;
   return (
     <Columnas
       titulo="Tiempo sin disponibilidad por día"
-      descripcion="Parte del horario en que Rappi contó la tienda sin recibir pedidos (promedio de Rappi y Turbo), como en su portal."
+      descripcion={`Parte del horario en que Rappi contó la tienda sin recibir pedidos (promedio de Rappi y Turbo), como en su portal.${
+        sinDato ? ` ${sinDato === 1 ? '1 día' : `${numero(sinDato)} días`} sin dato.` : ''
+      }`}
       leyenda={[]}
       partes={[parte]}
       dias={d.dias.map((x) => ({ fecha: x.fecha, valores: [sinDisponibilidad(x.total) ?? 0] }))}

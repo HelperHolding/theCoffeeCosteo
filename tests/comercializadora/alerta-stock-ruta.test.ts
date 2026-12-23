@@ -35,6 +35,6 @@ describe('ruta del correo de la alerta de stock', () => {
   });
   it('el cron de Vercel la llama a las 13:00 UTC (07:00 CDMX) de lunes a sábado', () => {
     const v = JSON.parse(readFileSync('vercel.json', 'utf8')) as { crons: { path: string; schedule: string }[] };
-    expect(v.crons).toContainEqual({ path: '/api/comercializadora/alerta-stock', schedule: '0 13 * * 1-6' });
+    expect(v.crons).toContainEqual({ path: '/thecoffee/api/comercializadora/alerta-stock', schedule: '0 13 * * 1-6' });
   });
 });

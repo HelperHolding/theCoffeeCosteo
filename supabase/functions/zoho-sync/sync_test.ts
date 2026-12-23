@@ -10,11 +10,40 @@ Deno.test("filasCatalogo liga por SKU, separa desconocidos y sin SKU", () => {
     { item_id: "4", sku: "INS-CAF-003", stock_on_hand: -2, actual_available_stock: -3, cf_lead_time_proveedor: "" },
   ], new Set(["INS-DES-021", "INS-CAF-003"]), "2026-10-30T12:00:00Z");
   assertEquals(r.filas, [
-    { sku: "INS-DES-021", zoho_item_id: "1", zoho_stock: 36, zoho_stock_fisico: 30, zoho_vendor_id: "v1", zoho_vendor_name: "SIMBS", zoho_lead_time: 60, zoho_sync_at: "2026-10-30T12:00:00Z" },
-    { sku: "INS-CAF-003", zoho_item_id: "4", zoho_stock: -2, zoho_stock_fisico: -3, zoho_vendor_id: null, zoho_vendor_name: null, zoho_lead_time: null, zoho_sync_at: "2026-10-30T12:00:00Z" },
+    { sku: "INS-DES-021", zoho_item_id: "1", zoho_stock: 36, zoho_stock_fisico: 30, zoho_disponible_venta: null, zoho_vendor_id: "v1", zoho_vendor_name: "SIMBS", zoho_lead_time: 60, zoho_sync_at: "2026-10-30T12:00:00Z", zoho_estatus: null },
+    { sku: "INS-CAF-003", zoho_item_id: "4", zoho_stock: -2, zoho_stock_fisico: -3, zoho_disponible_venta: null, zoho_vendor_id: null, zoho_vendor_name: null, zoho_lead_time: null, zoho_sync_at: "2026-10-30T12:00:00Z", zoho_estatus: null },
   ]);
   assertEquals(r.desconocidos, ["NUEVO-1"]);
   assertEquals(r.sinSku, 1);
+});
+
+Deno.test("filasCatalogo: los SKUs nuevos de Zoho se dan de alta (menos los inactivos y los de un artículo ya ligado)", () => {
+  const r = filasCatalogo([
+    { item_id: "1", sku: "A", name: "Ya existe", stock_on_hand: 1 },
+    { item_id: "2", sku: "NUEVO-1", name: "Trapo nuevo", status: "active", cf_estatus_operativo: "Prueba", stock_on_hand: 5,
+      actual_available_stock: 4, vendor_id: "v1", vendor_name: "Prov", purchase_rate: 12.5, cf_lead_time_proveedor: "10", cf_local_o_importado: "local" },
+    { item_id: "3", sku: "NUEVO-2", name: "Sin estatus operativo", status: "active" },
+    { item_id: "4", sku: "VIEJO-INACTIVO", name: "Inactivo", status: "inactive" },
+    { item_id: "9", sku: "RENOMBRADO", name: "SKU cambiado en Zoho", status: "active" }, // su item_id ya está ligado a otro SKU
+  ], new Set(["A"]), "2026-12-03T12:00:00Z", undefined, {}, new Set(["1", "9"]));
+  assertEquals(r.desconocidos, ["NUEVO-1", "NUEVO-2", "VIEJO-INACTIVO", "RENOMBRADO"]);
+  assertEquals(r.altas, [
+    { sku: "NUEVO-1", nombre: "Trapo nuevo", estatus: "Prueba", origen: "LOCAL", costo_unitario: 12.5, proveedor_preferido: "Prov",
+      zoho_item_id: "2", zoho_stock: 5, zoho_stock_fisico: 4, zoho_disponible_venta: null, zoho_vendor_id: "v1", zoho_vendor_name: "Prov", zoho_lead_time: 10,
+      zoho_sync_at: "2026-12-03T12:00:00Z", zoho_estatus: "Prueba" },
+    { sku: "NUEVO-2", nombre: "Sin estatus operativo", zoho_item_id: "3", zoho_stock: 0, zoho_stock_fisico: null, zoho_disponible_venta: null, zoho_vendor_id: null,
+      zoho_vendor_name: null, zoho_lead_time: null, zoho_sync_at: "2026-12-03T12:00:00Z", zoho_estatus: null },
+  ]);
+});
+
+Deno.test("filasCatalogo: el estatus de Zoho se guarda en cada sync (zoho_estatus), también en modo registrar", () => {
+  const r = filasCatalogo([
+    { item_id: "1", sku: "A", status: "inactive", cf_estatus_operativo: "Compra Recurrente" },
+    { item_id: "2", sku: "B", status: "active", cf_estatus_operativo: "Inactivo" },
+    { item_id: "3", sku: "C", status: "active", cf_estatus_operativo: "Compra Recurrente" },
+    { item_id: "4", sku: "D", status: "active" },
+  ], new Set(["A", "B", "C", "D"]), "2026-12-03T12:00:00Z");
+  assertEquals(r.filas.map((f) => [f.sku, f.zoho_estatus]), [["A", "Inactivo"], ["B", "Inactivo"], ["C", "Compra Recurrente"], ["D", null]]);
 });
 
 Deno.test("filasCatalogo: físico ausente, vacío o no numérico se guarda como null (nunca 0)", () => {
@@ -56,16 +85,17 @@ Deno.test("filasOc usa sku de la línea o el del item, suma líneas repetidas y 
     purchaseorder_id: "p1", purchaseorder_number: "OC-1", status: "draft", last_modified_time: "t",
     vendor_id: "v1", vendor_name: "SIMBS", delivery_date: "2026-11-10", reference_number: "AUTO-20261030",
     line_items: [
-      { item_id: "1", quantity: 10, quantity_received: 2 },
-      { item_id: "1", quantity: 5 },
+      { item_id: "1", quantity: 10, quantity_received: 2, quantity_billed: 6 },
+      { item_id: "1", quantity: 5, quantity_billed: 1 },
       { item_id: "9", sku: "X-9", quantity: 1 },
     ],
   }, { "1": "INS-DES-021" }, "2026-10-30T12:00:00Z");
   assertEquals(filas.length, 2);
   assertEquals(filas[0], { zoho_po_id: "p1", po_number: "OC-1", status: "draft", po_modified: "t", vendor_id: "v1",
     vendor_name: "SIMBS", sku: "INS-DES-021", cantidad: 15, cantidad_recibida: 2, fecha_entrega: "2026-11-10",
-    es_auto: true, synced_at: "2026-10-30T12:00:00Z", precio: null, fecha_oc: null });
+    es_auto: true, synced_at: "2026-10-30T12:00:00Z", precio: null, fecha_oc: null, cantidad_facturada: 7 });
   assertEquals(filas[1].sku, "X-9");
+  assertEquals(filas[1].cantidad_facturada, 0);
 });
 
 // --- sincronizar con fakes ---
@@ -231,11 +261,19 @@ Deno.test("sincronizar: caché con precio null se refresca una vez y se escriben
   assertEquals(prov.o, { onConflict: "vendor_id" });
   assertEquals(prov.rows, [{ vendor_id: "v", nombre: "V", dias_credito: 30, etiqueta: "Net 30", synced_at: "2026-11-06T12:00:00Z" }]);
 
-  // con precio ya guardado, la caché se respeta
-  const f2 = fakeDb([{ ...previa, precio: 12.5 }]);
+  assertEquals(lineas.rows[0].cantidad_facturada, 0);
+
+  // con precio y lo facturado ya guardados, la caché se respeta
+  const f2 = fakeDb([{ ...previa, precio: 12.5, cantidad_facturada: 0 }]);
   const r2 = await sincronizar(f2.db, z, "2026-11-06T12:30:00Z");
   assertEquals(r2.detallesPedidos, 0);
   assertEquals(detalles, 1);
+
+  // con precio pero sin lo facturado (filas de antes de la columna), se vuelve a pedir el detalle una vez
+  const f3 = fakeDb([{ ...previa, precio: 12.5 }]);
+  const r3 = await sincronizar(f3.db, z, "2026-11-06T13:00:00Z");
+  assertEquals(r3.detallesPedidos, 1);
+  assertEquals(f3.upserts.find((u) => u.tabla === "com_zoho_oc_lineas")!.rows[0].cantidad_facturada, 0);
 });
 
 Deno.test("sincronizar: si falla guardar los días de crédito igual escribe las OCs y lo reporta sin lanzar", async () => {
@@ -771,4 +809,14 @@ Deno.test("mínimos: aplicar_zoho es compare-and-set; si la fila cambió no se p
   const u = de(f.log, "com_zoho_proveedor", "update")[0];
   assertEquals(u.filtros.some((x) => x[0] === "eq" && x[1] === "minimo_pendiente" && x[2] === false), true);
   assertEquals(u.filtros.some((x) => x[0] === "eq" && x[1] === "minimo_editado_at"), true);
+});
+
+Deno.test("filasCatalogo: guarda el disponible para la venta (contable − comprometido); ausente o no numérico → null", () => {
+  const r = filasCatalogo([
+    { item_id: "1", sku: "A", stock_on_hand: 58, available_for_sale: 54 },
+    { item_id: "2", sku: "B", stock_on_hand: -43.8, available_for_sale: -51.8 },
+    { item_id: "3", sku: "C", stock_on_hand: 7 },
+    { item_id: "4", sku: "D", stock_on_hand: 7, available_for_sale: "" as unknown as number },
+  ], new Set(["A", "B", "C", "D"]), "2026-12-09T12:00:00Z");
+  assertEquals(r.filas.map((f) => [f.sku, f.zoho_stock, f.zoho_disponible_venta]), [["A", 58, 54], ["B", -43.8, -51.8], ["C", 7, null], ["D", 7, null]]);
 });

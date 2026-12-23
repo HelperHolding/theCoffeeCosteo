@@ -53,6 +53,36 @@ describe('Qué pedir', () => {
     await userEvent.click(screen.getByLabelText('Solo lo que hay que pedir'));
     expect(screen.getByText('Vasos')).toBeInTheDocument();
   });
+  it('lead time: columna por SKU y, por proveedor, el de sus artículos (pedido del usuario 2026-12-03)', async () => {
+    const conLt = {
+      ...datos,
+      catalogo: [...datos.catalogo, { ...datos.catalogo[0], sku: 'C', nombre: 'Café grano' }],
+      minmax: [
+        { sku: 'A', venta_diaria: 2, lead_time: 3 },
+        { sku: 'B', venta_diaria: 5 },
+        { sku: 'C', venta_diaria: 1, lead_time: 7 },
+      ],
+    };
+    render(<QuePedir datos={conLt} hoy="2026-11-13" edadHoras={2} avisos={[]} />);
+    await userEvent.click(screen.getByLabelText('Solo lo que hay que pedir'));
+    const encabezados = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(encabezados).toContain('Lead time');
+    const celda = (texto: string) => {
+      const fila = screen.getByText(texto).closest('tr')!;
+      const i = encabezados.indexOf('Lead time');
+      return fila.querySelectorAll('td')[i].textContent;
+    };
+    expect(celda('Café molido')).toBe('3 días');
+    expect(celda('Vasos')).toBe('—');
+    await userEvent.click(screen.getByRole('button', { name: 'Por proveedor' }));
+    const provs = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    const iLt = provs.indexOf('Lead time');
+    expect(iLt).toBeGreaterThan(0);
+    const filaProv = (nombre: string) =>
+      screen.getByRole('button', { name: `Ver los artículos de ${nombre}` }).closest('tr')!;
+    expect(filaProv('Prov Uno').querySelectorAll('td')[iLt].textContent).toBe('3–7 días');
+    expect(filaProv('Prov Dos').querySelectorAll('td')[iLt].textContent).toBe('—');
+  });
   it('avisa cuando la simulación tiene más de 36 horas', () => {
     render(<QuePedir datos={datos} hoy="2026-11-13" edadHoras={40} avisos={[]} />);
     expect(screen.getByRole('status')).toHaveTextContent(/hace más de 36 horas/);

@@ -29,6 +29,8 @@ function LineaComparacion({
   if (c.estado === 'cargando')
     return <span aria-hidden="true" className="block h-4 w-32 animate-pulse rounded bg-surface-2" />;
   if (c.estado === 'semanas') return <p className="text-xs text-muted-foreground">Sin comparación con filtro de semanas</p>;
+  if (c.estado === 'aperturas')
+    return <p className="text-xs text-muted-foreground">Sin comparación: aún no abría en el periodo anterior</p>;
   if (c.estado === 'faltan')
     return (
       <p className="text-xs text-muted-foreground">
@@ -37,7 +39,8 @@ function LineaComparacion({
     );
   if (c.estado === 'error') return <p className="text-xs text-muted-foreground">Sin comparación</p>;
   const anterior = c.anterior[clave];
-  const d = cambio(actual, anterior);
+  // El número grande es de todas las tiendas; el cambio, solo de las que ya abrían en el periodo anterior.
+  const d = cambio(c.actual ? c.actual[clave] : actual, anterior);
   if (!d || anterior === null) return <p className="text-xs text-muted-foreground">Sin comparación</p>;
   const signo = d.dir === 'sube' ? '▲' : d.dir === 'baja' ? '▼' : '=';
   const color = d.dir === 'sube' ? 'text-ok' : d.dir === 'baja' ? 'text-bad' : 'text-muted-foreground';
@@ -53,6 +56,7 @@ function LineaComparacion({
       </p>
       <p className="text-muted-foreground">
         {fechaCorta(c.periodo.desde)} – {fechaCorta(c.periodo.hasta)}
+        {c.actual && ', sin tiendas nuevas'}
       </p>
     </div>
   );

@@ -1,10 +1,11 @@
+import { BASE } from '@/lib/ruta';
 import { cn } from 'cn';
 
 /** Logo de The Coffee (imagen). Se usa donde la marca de la tienda va sola, p. ej. la pantalla de OAuth. */
 export function Marca({ negativo = false, className = '' }: { negativo?: boolean; className?: string }) {
   return (
     <img
-      src="/the-coffee.png"
+      src={`${BASE}/the-coffee.png`}
       alt="The Coffee"
       width={447}
       height={447}
@@ -39,12 +40,16 @@ export function MarcaHolding({
       className={cn('inline-flex flex-col', negativo ? 'text-white' : 'text-ink', className)}
     >
       <img
-        src="/helper-holding.png"
+        src={`${BASE}/helper-holding.png`}
         alt=""
         aria-hidden="true"
         width={656}
         height={243}
-        className={cn('logo-holding w-auto self-start object-contain', negativo && 'logo-holding-negativo', t.logo)}
+        className={cn(
+          'logo-holding w-auto self-start object-contain',
+          negativo && 'logo-holding-negativo',
+          t.logo,
+        )}
       />
       <span
         aria-hidden="true"

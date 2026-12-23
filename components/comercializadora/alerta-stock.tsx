@@ -9,7 +9,7 @@ import { ETIQUETA_NIVEL, NIVELES, type FilaAlerta, type NivelAlerta } from '@/li
 import { hrefAlerta, type FiltrosAlerta } from '@/lib/comercializadora/alertaStockFiltros';
 import { ETIQUETA_CAT, type Cat } from '../../supabase/functions/_shared/compras/tablero.ts';
 
-const TONO: Record<NivelAlerta, string> = { agotado: 'text-bad', porAgotarse: 'text-warn', pedir: 'text-crema-strong', vigilar: 'text-ink-2' };
+const TONO: Record<NivelAlerta, string> = { agotado: 'text-bad', porAgotarse: 'text-warn', pedir: 'text-crema-strong', vigilar: 'text-ink-2', sinVenta: 'text-ink-2' };
 
 export function TarjetasAlerta({ conteo, montoPedir, filtros }: { conteo: Record<NivelAlerta, number>; montoPedir: number; filtros: FiltrosAlerta }) {
   const nota: Record<NivelAlerta, string> = {
@@ -17,9 +17,10 @@ export function TarjetasAlerta({ conteo, montoPedir, filtros }: { conteo: Record
     porAgotarse: 'Alcanza para menos de 7 días',
     pedir: `Bajo el mínimo · ${pesos(montoPedir)} por pedir`,
     vigilar: 'A 7 días de venta del mínimo',
+    sinVenta: 'Recurrentes sin historial: alta reciente o agotados',
   };
   return (
-    <div className="mb-4 grid gap-3 *:min-w-0 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="mb-4 grid gap-3 *:min-w-0 sm:grid-cols-2 xl:grid-cols-5">
       {NIVELES.map((x) => (
         <Link key={x} href={hrefAlerta(filtros, { nivel: filtros.nivel === x ? null : x })} aria-current={filtros.nivel === x ? 'page' : undefined}
           className={`rounded-2xl border bg-surface p-4 shadow-card ${filtros.nivel === x ? 'border-ink' : 'border-line'}`}>
@@ -75,9 +76,9 @@ export function TablaAlerta({ filas }: { filas: FilaAlerta[] }) {
           <tr key={f.sku} className="border-t border-line align-top">
             <td className={`px-3 py-2 font-semibold ${TONO[f.nivel]}`}>{ETIQUETA_NIVEL[f.nivel]}</td>
             <td className="px-3 py-2">{f.nombre}<div className="text-xs text-muted-foreground">{f.sku}</div></td>
-            <td className="px-3 py-2">{f.proveedor || '—'}</td>
+            <td className="px-3 py-2">{f.proveedor || <span className="text-xs text-bad">sin proveedor en Zoho</span>}</td>
             <td className="px-3 py-2 text-right">{numero(Math.max(0, f.disponible))}{f.faltante > 0 && <div className="text-xs text-bad">faltan {numero(f.faltante)} por surtir</div>}</td>
-            <td className="px-3 py-2 text-right">{numero(Math.round(f.dias * 10) / 10)}</td>
+            <td className="px-3 py-2 text-right">{f.ventaDiaria > 0 ? numero(Math.round(f.dias * 10) / 10) : <>sin venta{f.nuevo && f.alta && <div className="text-xs text-muted-foreground">alta {fechaCorta(f.alta)}</div>}</>}</td>
             <td className="px-3 py-2">{f.enCamino > 0 ? <>{numero(f.enCamino)}{f.llega && <> · llega <span className={f.llegaTarde || f.llegaAtrasada ? 'font-semibold text-bad' : ''}>{fechaCorta(f.llega)}</span>{f.llegaAtrasada && <> <span className="text-xs font-semibold text-bad">(atrasada)</span></>}</>}</> : '—'}</td>
             <td className="px-3 py-2 text-right">{f.pedir > 0 ? numero(f.pedir) : '—'}</td>
             <td className="px-3 py-2 text-right">{f.pedir > 0 ? (f.sinCosto ? 'sin costo' : pesos(f.monto)) : '—'}</td>

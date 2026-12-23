@@ -470,3 +470,12 @@ de metas de BI está vacía en producción para todas las sucursales**.
 
 1. Cargar los gastos fijos de Essentia: `zoho-gastos-fijos.ts --tienda 514 --aplicar`.
 2. Cargar las metas de BI: `scripts/bi/metas.ts metas --aplicar`.
+
+## Inventario completo también para baristas (decisión de Carlos, 2026-12-23)
+
+Cambia lo decidido el 2026-11-20: la cuenta de baristas **sí captura el inventario completo** (el del domingo).
+
+- «Inventario» aparece en el menú de la cuenta de baristas. Elige su nombre y cuenta todos los insumos activos.
+- Captura a ciegas: no ve costos, valor, lista editable, historial ni lo contado antes. Existencias, Compras,
+  Proveedores y P&L siguen cerrados para esa cuenta.
+- Sin migración: `franq_contar` ya acepta a cualquier rol de la sucursal y la RLS no cambia.

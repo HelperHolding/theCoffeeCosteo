@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { menuCompacto, normalizarNombre, tocaMenu } from '../../servicios/rappi-portal/menu.mjs';
+import {
+  apagadosDeTienda,
+  conApagados,
+  menuCompacto,
+  normalizarNombre,
+  tocaMenu,
+} from '../../servicios/rappi-portal/menu.mjs';
 
 // Forma del GET partners-selfservice/selfservice/menu/{storeId}, vista el 2026-11-23 en solo lectura
 // (docs/rappi-portal/09), recortada: cada nivel trae `data` (en edición) y `published_data` (lo publicado).
@@ -99,6 +105,87 @@ const menu = {
     ],
   },
 };
+
+// Forma del GET menu-reviews-ms/menu/{id}/complete-menu, vista el 2026-12-23 en solo lectura, recortada.
+const TIENDA = 1930370851;
+const OTRA = 1930213018;
+const ajuste = (
+  tienda: number,
+  suspend_until: string | null = null,
+  suspend_reason: string | null = null,
+) => ({
+  override_id: tienda,
+  override_type: 'STORE',
+  override_sku: '',
+  fields: { suspend_until, suspend_reason },
+});
+const item = (id: number, is_stock_out: boolean, overrides: unknown[] = []) => ({
+  id,
+  title: `Producto ${id}`,
+  is_available: true,
+  is_stock_out,
+  suspend_until: null,
+  suspend_reason: null,
+  items: [],
+  overrides,
+});
+const completo = (items: unknown[], store_id = TIENDA) => ({
+  menus: [{ id: 1602, store_id: OTRA }],
+  store_id,
+  categories: [{ id: 1523855, title: 'Combos', is_category_active: true, items }],
+});
+
+describe('apagados propios de cada tienda (menú compartido)', () => {
+  it('manda el ajuste de la tienda, no el apagado de la tienda madre ni el de otra tienda', () => {
+    const m = conApagados(
+      menuCompacto('MX1930370851', menu),
+      apagadosDeTienda(
+        'MX1930370851',
+        completo([
+          // El menú lo da prendido y la tienda lo tiene apagado hasta mañana.
+          item(32114755, true, [ajuste(OTRA), ajuste(TIENDA, '2026-12-24T06:00:00Z')]),
+          // El menú lo da apagado (por la madre) y en esta tienda está prendido.
+          item(32114756, false, [ajuste(OTRA)]),
+        ]),
+      ),
+    );
+    expect(m.productos.map((p) => [p.producto_id, p.disponible, p.apagado_hasta, p.apagado_motivo])).toEqual([
+      [32114755, false, '2026-12-24T06:00:00Z', null],
+      [32114756, true, null, null],
+    ]);
+    expect(m.toppings).toHaveLength(4);
+  });
+
+  it('el motivo se guarda sin correos ni archivos de origen', () => {
+    const motivos = [
+      'out_of_stock__origin: alguien@example.com',
+      'STOCKED_OUT__origin: massive/suspensions/mx/carga.csv',
+      'MANUAL_STOCKOUT_CMS_nombre.apellido@example.com',
+      'from menu-lib',
+      'otro_nombre@example.com',
+    ];
+    const a = apagadosDeTienda(
+      'MX1930370851',
+      completo(motivos.map((x, i) => item(i + 1, true, [ajuste(TIENDA, null, x)]))),
+    );
+    expect([...a.values()].map((x) => x.motivo)).toEqual([
+      'out_of_stock',
+      'STOCKED_OUT',
+      'MANUAL_STOCKOUT_CMS',
+      'from menu-lib',
+      null,
+    ]);
+  });
+
+  it('nunca cae al estado del menú compartido: sin dato propio, de otra tienda o sin categorías, falla', () => {
+    const soloUno = apagadosDeTienda('MX1930370851', completo([item(32114755, false)]));
+    expect(() => conApagados(menuCompacto('MX1930370851', menu), soloUno)).toThrow(
+      /1 productos sin dato propio/,
+    );
+    expect(() => apagadosDeTienda('MX1930370851', completo([], OTRA))).toThrow(/respondió la tienda/);
+    expect(() => apagadosDeTienda('MX1930370851', {})).toThrow(/sin categorías/);
+  });
+});
 
 describe('menú del lector de Rappi', () => {
   it('productos: apagado = available o active_state en false; grupos obligatorios sin opción disponible', () => {

@@ -1,11 +1,13 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, Download } from 'lucide-react';
+import { ArrowDown } from 'lucide-react';
 import { cn } from 'cn';
 import { nombreTop, TIPOS_RECLAMO, type TipoReclamo, type Totales } from '@/lib/sucursales/servicio';
+import { motivoEstado } from '@/lib/sucursales/cerradas';
 import type { RespuestaServicioNacional } from '@/lib/sucursales/servicio-nacional';
 import { hojasServicioNacional } from '@/lib/sucursales/servicio-excel';
 import { Tarjeta, Vacio } from '@/components/portal/piezas';
+import { AlertaCerradas } from './alerta-cerradas';
 import { ErrorCarga, Esqueleto } from './estados';
 import { hace, horaDe, numero, porcentaje } from './formato';
 import {
@@ -23,6 +25,7 @@ import {
 } from './nivel-servicio';
 import { rango, SelectorPeriodo, type Periodo } from './periodo';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
 import { ApartadosServicio, MenuRappiNacional, apartadoDeUrl, type Apartado } from './menu-rappi';
 import './nivel-servicio.css';
 import { EnlaceSucursal } from './enlace-sucursal';
@@ -54,18 +57,23 @@ export function ServicioNacionalVista() {
         : conCiudad(`/api/sucursales/servicio-nacional?desde=${desde}&hasta=${hasta}`, ciudad),
     { intervaloMs: 5 * 60_000 },
   );
-  const descargar = async () => {
-    if (!datos) return;
+  // El Excel de la vista (botón de arriba): el nivel de servicio del periodo con todo su detalle.
+  const hojas = useMemo(() => {
+    if (!datos || apartado !== 'servicio') return null;
     const h = hojasServicioNacional({ ...datos, hasta: datos.indicadoresHasta ?? datos.hasta });
-    const XLSX = await import('xlsx');
-    const libro = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.resumen), 'Resumen');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.porSucursal), 'Por sucursal');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.dias), 'Por día');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.reclamos), 'Reclamos');
-    XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(h.desactivadas), 'Desactivadas ahora');
-    XLSX.writeFile(libro, h.nombreArchivo);
-  };
+    return [
+      { nombre: 'Servicio resumen', filas: h.resumen },
+      { nombre: 'Servicio por sucursal', filas: h.porSucursal },
+      { nombre: 'Servicio por día', filas: h.dias },
+      { nombre: 'Reclamos', filas: h.reclamos },
+      { nombre: 'Desactivadas ahora', filas: h.desactivadas },
+    ];
+  }, [datos, apartado]);
+  const filtrosExcel = useMemo(
+    () => (datos ? ([['Periodo', ultimo ? `Último día publicado (${datos.desde === datos.hasta ? datos.hasta : `${datos.desde} al ${datos.hasta}`})` : `${datos.desde} al ${datos.hasta}`]] as [string, string][]) : undefined),
+    [datos, ultimo],
+  );
+  useHojasReporte('servicio', hojas, { filtros: filtrosExcel, orden: 10 });
   return (
     <div className="servicio space-y-6" aria-busy={apartado === 'servicio' && cargando}>
       <ApartadosServicio activo={apartado ?? 'servicio'} alCambiar={setApartado} />
@@ -75,6 +83,7 @@ export function ServicioNacionalVista() {
         <Esqueleto filas={3} />
       ) : (
         <>
+          {datos && <AlertaCerradas d={datos} />}
           <div className="placa flex flex-wrap items-end justify-between gap-3 p-3">
             <SelectorPeriodo
               periodo={periodo}
@@ -89,15 +98,6 @@ export function ServicioNacionalVista() {
                 alElegir: () => setUltimo(true),
               }}
             />
-            <button
-              type="button"
-              onClick={descargar}
-              disabled={!datos}
-              className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50"
-            >
-              <Download size={15} aria-hidden="true" />
-              Descargar Excel
-            </button>
             {datos && (
               <AlDiaRappi
                 publicadoHasta={datos.publicadoHasta}
@@ -218,7 +218,7 @@ function AhoraEnMexico({ d }: { d: RespuestaServicioNacional }) {
                     </EnlaceSucursal>
                   </td>
                   <td className="px-3 py-2 text-ink-2">{CANAL[x.canal]}</td>
-                  <td className="px-3 py-2 text-ink-2">{x.motivo ?? x.estado}</td>
+                  <td className="px-3 py-2 text-ink-2">{motivoEstado(x.estado, x.motivo)}</td>
                   <td className="whitespace-nowrap px-5 py-2 text-right tabular text-ink-2">
                     {horaDe(new Date(x.desde).getTime(), ZONA)}
                     <span className="block text-[11px] text-muted-foreground">
@@ -330,7 +330,7 @@ function Ranking({ d }: { d: RespuestaServicioNacional }) {
                         <span
                           key={c}
                           className="flex items-center gap-1"
-                          title={s.ahora[c]!.motivo ?? undefined}
+                          title={s.ahora[c]!.activa ? undefined : (s.ahora[c]!.motivo ?? 'Rappi no da el motivo')}
                         >
                           <span
                             aria-hidden="true"

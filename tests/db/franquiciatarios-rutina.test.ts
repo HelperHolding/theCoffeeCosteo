@@ -76,13 +76,15 @@ beforeAll(async () => {
 afterAll(async () => db.close());
 
 describe('migración 79 · plantilla v2', () => {
-  it('la v2 es la vigente con 4 fases y las 32 actividades del PDF; la v1 se conserva sin vigencia', async () => {
+  it('la v2 tiene 4 fases y las 32 actividades del PDF; la v1 se conserva sin vigencia', async () => {
     const pl = await db.query<F>(
       `select version, vigente from franq_plantillas where company_id is null order by version`,
     );
+    // Desde la migración 118 la vigente es la v3 (misma v2 salvo «durante»); la v2 se conserva sin vigencia.
     expect(pl.rows).toEqual([
       { version: 1, vigente: false },
-      { version: 2, vigente: true },
+      { version: 2, vigente: false },
+      { version: 3, vigente: true },
     ]);
     const conteo = await db.query<F>(
       `select s.clave, s.firmas, count(pt.id)::int n from franq_plantilla_secciones s
@@ -114,6 +116,16 @@ describe('migración 79 · plantilla v2', () => {
 });
 
 describe('migración 79 · rondas', () => {
+  // Un día que empezó con la v2 (antes de la 118): sus rondas siguen sin tope por turno.
+  beforeAll(async () => {
+    const dia = (await db.query<F>('select public.franq_dia_operacion() d')).rows[0].d;
+    await db.query(
+      `insert into franq_checklists (company_id, dia, seccion, seccion_id)
+       select $1, $2, 'durante', s.id from franq_plantilla_secciones s join franq_plantillas pl on pl.id = s.plantilla_id
+       where pl.version = 2 and s.clave = 'durante'`,
+      [E, dia],
+    );
+  });
   it('cada ronda es un registro propio con hora del servidor; repetir no corrige al anterior', async () => {
     const banos = (await puntosV2('durante')).find((p) => p.actividad === 'Revisar baños')!;
     const a = await responder(tienda, 'durante', banos.id, true, null, ana);
@@ -193,6 +205,15 @@ describe('migración 79 · rondas', () => {
 });
 
 describe('migración 79 · firmas y visto bueno', () => {
+  beforeAll(async () => {
+    const dia = (await db.query<F>('select public.franq_dia_operacion() d')).rows[0].d;
+    await db.query(
+      `insert into franq_checklists (company_id, dia, seccion, seccion_id)
+       select $1, $2, s.clave, s.id from franq_plantilla_secciones s join franq_plantillas pl on pl.id = s.plantilla_id
+       where pl.version = 2 and s.clave in ('apertura', 'cierre')`,
+      [E, dia],
+    );
+  });
   it('las rondas no bloquean; el cierre pide sus puntos únicos (con su dato) y luego el visto bueno del gerente', async () => {
     const cierre = await puntosV2('cierre');
     expect(

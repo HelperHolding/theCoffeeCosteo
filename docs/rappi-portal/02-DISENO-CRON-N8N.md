@@ -130,14 +130,15 @@ se llena a mano, por lote y con aprobación, como los enlaces POS.
 
 ## 7. Fallos y monitoreo
 
-| Situación                                                              | Estado de la corrida     | Aviso                                                                               |
-| ---------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------- |
-| Sesión caducada                                                        | `sesion_expirada`        | Correo a Carlo al aparecer y cada 6 h si sigue (patrón de Dodo)                     |
-| Portal lento o cambiado (no aparece el historial, JSON con otra forma) | `error` con el detalle   | Correo                                                                              |
-| Faltantes del portal que persisten tras el cierre                      | `ok` con `faltantes`     | Correo diario con la lista por día                                                  |
-| Pedido desaparecido                                                    | `ok` con `desaparecidos` | Correo                                                                              |
-| Corrida ocupada                                                        | `ocupado`                | Sin aviso                                                                           |
-| Cero pedidos                                                           | `sin_ordenes`            | Sin aviso. **A decidir:** avisar si no entra ninguno en N horas de horario de venta |
+| Situación                                                              | Estado de la corrida      | Aviso                                                                                |
+| ---------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------ |
+| Sesión caducada                                                        | `sesion_expirada`         | Correo a Carlo al aparecer y cada 6 h si sigue (patrón de Dodo)                      |
+| Portal lento o cambiado (no aparece el historial, JSON con otra forma) | `error` con el detalle    | Correo                                                                               |
+| Faltantes del portal que persisten tras el cierre                      | `ok` con `faltantes`      | Correo del cierre solo si pasan de 12 % de lo leído (`aviso.mjs`, #295)              |
+| Pedido desaparecido                                                    | `ok` con `desaparecidos`  | Correo                                                                               |
+| Corrida ocupada                                                        | `ocupado`                 | Sin aviso                                                                            |
+| Cero pedidos                                                           | `sin_ordenes`             | Sin aviso. **A decidir:** avisar si no entra ninguno en N horas de horario de venta  |
+| Tienda nueva en la cuenta de Partners (la lee Ads, 7:27 y 19:27)       | `ok` con `tiendas_nuevas` | Correo una sola vez por tienda; las copias y las sin sucursal van en `TIENDAS_FUERA` |
 
 Correo con la credencial SMTP que ya existe en n8n. Cada corrida queda en `rappi_corridas` para auditar.
 

@@ -24,12 +24,19 @@ import { AVISO_CALIDAD_RAPPI } from '../../components/sucursales/estados';
 import {
   __reiniciarParaPruebas,
   construirPedidos,
+  construirRango,
   construirVivo,
   sucursalInfo,
 } from '../../lib/sucursales/datos';
 import { configDe } from '../../lib/sucursales/config';
-import type { PedidoVista, RespuestaPedidos, RespuestaVivo } from '../../lib/sucursales/contratos';
+import type {
+  PedidoVista,
+  RespuestaPedidos,
+  RespuestaRango,
+  RespuestaVivo,
+} from '../../lib/sucursales/contratos';
 import { apiFalsa, pedido } from './sucursales-fixtures';
+import { enZona, sumarDias } from '../../lib/sucursales/tiempo';
 
 const cfg = configDe(612)!;
 /** Sección Ventas de la sucursal (sin permiso de Costeo), como la monta la página. */
@@ -46,6 +53,8 @@ const SucursalVentas = () => (
 const AHORA = Date.UTC(2026, 9, 22, 18, 0, 0);
 let vivoTodos: RespuestaVivo;
 let vivoApp: RespuestaVivo;
+let vivoAyer: RespuestaVivo;
+let rangoSemana: RespuestaRango;
 let pedidos30: RespuestaPedidos;
 let pedidos30p2: RespuestaPedidos;
 
@@ -68,6 +77,8 @@ beforeAll(async () => {
   });
   vivoTodos = await construirVivo(cfg, 'todos');
   vivoApp = await construirVivo(cfg, 'app');
+  vivoAyer = await construirVivo(cfg, 'todos', { fecha: '2026-10-20' });
+  rangoSemana = await construirRango(cfg, 'todos', '2026-10-16', '2026-10-22');
   pedidos30 = await construirPedidos(cfg, '2026-10-20', '2026-10-20', 'todos', null, 1);
   pedidos30p2 = await construirPedidos(cfg, '2026-10-20', '2026-10-20', 'todos', null, 2);
 });
@@ -111,13 +122,79 @@ describe('En vivo', () => {
     expect(screen.getByRole('img', { name: /Venta acumulada por hora/ })).toBeInTheDocument();
   });
 
+  it('«Ayer» pide el día cerrado y lo rotula como tal (sin «hoy» ni ritmo)', async () => {
+    const ayer = sumarDias(enZona(new Date(), 'America/Ciudad_Juarez').fecha, -1);
+    render(<EnVivo companyId={612} origen="todos" zona="America/Ciudad_Juarez" />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Ayer' }));
+    // Con o sin el prefijo /thecoffee de la página (depende de la URL que dejó la prueba anterior).
+    expect(pendientes.at(-1)!.url).toMatch(
+      new RegExp(`/api/sucursales/612/vivo\\?origen=todos&fecha=${ayer}$`),
+    );
+    await responder(pendientes.length - 1, vivoAyer);
+    expect(screen.getByText('Día cerrado')).toBeInTheDocument();
+    expect(screen.getByText('Venta cobrada')).toBeInTheDocument();
+    expect(screen.queryByText('Venta cobrada hoy')).toBeNull();
+    expect(screen.queryByText(/en 15 min/)).toBeNull();
+    expect(screen.getAllByText(/día completo/).length).toBeGreaterThan(0);
+    expect(new URLSearchParams(window.location.search).get('dia')).toBe(ayer);
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
+  it('«Rango» pide los últimos 7 días contra los 7 anteriores y muestra la venta por día', async () => {
+    const hoy = enZona(new Date(), 'America/Ciudad_Juarez').fecha;
+    const desde = sumarDias(hoy, -6);
+    render(<EnVivo companyId={612} origen="todos" zona="America/Ciudad_Juarez" />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Rango' }));
+    expect(pendientes.at(-1)!.url).toMatch(
+      new RegExp(`/api/sucursales/612/rango\\?origen=todos&desde=${desde}&hasta=${hoy}$`),
+    );
+    await responder(pendientes.length - 1, rangoSemana);
+    expect(screen.getByText('Venta cobrada')).toBeInTheDocument();
+    expect(screen.getByText('Venta promedio por día')).toBeInTheDocument();
+    expect(screen.getByText(/7 días, hoy hasta ahora · contra 9–15 oct/)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Venta por día frente a 9–15 oct/ })).toBeInTheDocument();
+    expect(screen.queryByText('Día cerrado')).toBeNull();
+    const q = new URLSearchParams(window.location.search);
+    expect([q.get('rdesde'), q.get('rhasta')]).toEqual([desde, hoy]);
+    // Cambiar la fecha inicial pide el nuevo rango; volver a «Hoy» quita el rango de la URL.
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: sumarDias(hoy, -2) } });
+    expect(pendientes.at(-1)!.url).toContain(`desde=${sumarDias(hoy, -2)}&hasta=${hoy}`);
+    // Un año a medio escribir (0202-…) no pide nada ni recorta el rango; se queda en el campo hasta salir de él.
+    const peticiones = pendientes.length;
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '0202-12-01' } });
+    expect(pendientes).toHaveLength(peticiones);
+    expect(screen.getByLabelText('Desde')).toHaveValue('0202-12-01');
+    fireEvent.blur(screen.getByLabelText('Desde'));
+    expect(screen.getByLabelText('Desde')).toHaveValue(sumarDias(hoy, -2));
+    fireEvent.click(screen.getByRole('radio', { name: 'Hoy' }));
+    expect(pendientes.at(-1)!.url).toMatch(/\/api\/sucursales\/612\/vivo\?origen=todos$/);
+    expect(new URLSearchParams(window.location.search).get('rdesde')).toBeNull();
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
+  it('con el teclado, entrar y salir de «Rango» deja el foco en la opción elegida', async () => {
+    render(<EnVivo companyId={612} origen="todos" zona="America/Ciudad_Juarez" />);
+    screen.getByRole('radio', { name: 'Hoy' }).focus();
+    // Hoy → Ayer → Otro día → Rango con la flecha derecha (patrón radiogroup).
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Rango' })));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Hoy' })));
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
+  it('Franquiciatarios (otra API, 7 días) no ofrece «Rango»', () => {
+    render(<EnVivo companyId={612} origen="todos" base="/api/franquiciatarios" diasAtras={7} />);
+    expect(screen.queryByRole('radio', { name: 'Rango' })).toBeNull();
+  });
+
   it('cambiar el origen descarta los datos anteriores y una respuesta tardía no los repone', async () => {
     render(<SucursalVentas />);
     fireEvent.click(screen.getByRole('radio', { name: 'App The Coffee' }));
     // La petición de "todos" quedó sin responder; la de "app" sale con su propia clave.
     expect(pendientes.map((p) => p.url)).toEqual([
-      '/api/sucursales/612/vivo?origen=todos',
-      '/api/sucursales/612/vivo?origen=app',
+      '/thecoffee/api/sucursales/612/vivo?origen=todos',
+      '/thecoffee/api/sucursales/612/vivo?origen=app',
     ]);
     await responder(0, vivoTodos);
     expect(screen.queryAllByText('$330')).toHaveLength(0);

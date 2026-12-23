@@ -13,6 +13,8 @@ import { useLectura } from './use-lectura';
 import { BarraCelda, Etiqueta, TIPOS, tipoPersonalizacion } from './colores';
 import { rango, SelectorPeriodo, type Periodo } from './periodo';
 import { infoProductos } from './info-tableros';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosProductos, hojasProductos } from './ventas-sucursal-excel';
 
 type Orden = 'importe' | 'pedidos' | 'lineas' | 'nombre';
 
@@ -52,6 +54,20 @@ export function Productos({
     };
     return [...f].sort(comp[orden]);
   }, [datos, buscar, orden]);
+
+  // Excel: los productos como se ven (búsqueda y orden), con tamaños y personalizaciones de cada uno.
+  const hojas = useMemo(() => (datos ? hojasProductos(datos, lista) : null), [datos, lista]);
+  const filtros = useMemo(
+    () =>
+      datos
+        ? filtrosProductos(datos, {
+            buscar,
+            orden: { importe: 'Importe', pedidos: 'Pedidos', lineas: 'Líneas', nombre: 'Nombre' }[orden],
+          })
+        : undefined,
+    [datos, buscar, orden],
+  );
+  useHojasReporte('ventas-productos', hojas, { filtros, orden: 10 });
 
   const m = datos?.sucursal.moneda ?? 'MXN';
   const maxImporte = Math.max(1, ...(datos?.productos ?? []).map((x) => x.importeCent));

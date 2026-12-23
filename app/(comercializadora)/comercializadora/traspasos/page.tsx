@@ -3,6 +3,7 @@ import { Traspasos } from '@/components/comercializadora/traspasos';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { puedeEditarCom } from '@/lib/portal/modulos';
 import { leerTodoCom } from '@/lib/comercializadora/consultas';
+import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 import { agruparTraspasos, type MovTraspaso } from '@/lib/comercializadora/traspasos';
 
@@ -16,9 +17,7 @@ export default async function TraspasosPagina() {
       'id',
       (q) => q.eq('tipo', 'traspaso'),
     ),
-    leerTodoCom<{ sku: string; nombre: string | null }>(db, 'com_catalogo', 'sku,nombre', 'sku', (q) =>
-      q.neq('estatus', 'Inactivo'),
-    ),
+    leerCatalogoVigente<{ sku: string; nombre: string | null }>(db, 'sku,nombre', { sinInactivos: true }),
   ]);
   return (
     <>

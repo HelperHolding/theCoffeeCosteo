@@ -3,12 +3,24 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ThinkingOrb } from 'thinking-orbs';
-import { LogOut, Menu, Search, X, Coffee, Layers, Store, Contact, Activity } from 'lucide-react';
+import {
+  LogOut,
+  Menu,
+  Search,
+  X,
+  Coffee,
+  Layers,
+  Store,
+  Contact,
+  Activity,
+  MessageSquarePlus,
+} from 'lucide-react';
 import { Navegacion, gruposDe, type Franquicia, type Seccion } from './navegacion';
 import type { IdModulo } from '@/lib/portal/modulos';
 import { MarcaHolding, MarcaTheCoffee } from './marca';
-import { marcaDe } from '@/lib/portal/roles';
+import { esExterno, marcaDe } from '@/lib/portal/roles';
 import { InterruptorLuz } from './interruptor-luz';
+import { CambiarMarca } from './cambiar-marca';
 import { Agente } from './agente';
 import { Button } from '@/components/ui/button';
 import {
@@ -58,6 +70,8 @@ const textos: Record<Seccion, { marca: [string, string]; buscar: string; registr
     buscar: 'Buscar pantalla…',
     registros: 'Sucursales',
   },
+  rh: { marca: ['RH', 'personal'], buscar: 'Buscar sucursal o pantalla…', registros: 'Sucursales' },
+  soporte: { marca: ['Ayuda', 'Help Desk'], buscar: 'Buscar pantalla…', registros: 'Registros' },
 };
 
 export function Marco({
@@ -126,6 +140,7 @@ export function Marco({
           seccion={seccion}
           visibles={visibles}
           franquicia={franquicia}
+          externo={esExterno(perfil.rol)}
         />
       </Suspense>
       <div className="flex-1" />
@@ -139,6 +154,7 @@ export function Marco({
             {perfil.rol === 'tienda' ? 'Cuenta de tienda' : perfil.rol}
           </p>
         </div>
+        <CambiarMarca />
         <form action={salir}>
           <button
             aria-label="Cerrar sesión"
@@ -215,7 +231,27 @@ export function Marco({
                 </kbd>
               </Button>
             )}
-            <InterruptorLuz className={conAgente ? undefined : 'lg:ml-auto'} />
+            {/* Reportar desde cualquier pantalla: el Help Desk prellena la sección con la ruta actual. */}
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className={`shrink-0 ${conAgente ? '' : 'lg:ml-auto'}`}
+            >
+              <Link
+                href={
+                  ruta.startsWith('/soporte')
+                    ? '/soporte/nuevo'
+                    : `/soporte/nuevo?desde=${encodeURIComponent(ruta)}`
+                }
+                aria-label="Reportar un problema o una mejora"
+                title="Reportar un problema o una mejora"
+              >
+                <MessageSquarePlus aria-hidden="true" />
+                <span className="hidden md:inline">Reportar</span>
+              </Link>
+            </Button>
+            <InterruptorLuz />
           </div>
         </div>
         <main className="mx-auto w-full min-w-0 max-w-[1400px] space-y-7 px-4 py-7 md:px-8 md:py-9">
@@ -235,7 +271,7 @@ export function Marco({
         <CommandList>
           <CommandEmpty>Sin resultados.</CommandEmpty>
           <CommandGroup heading="Pantallas">
-            {gruposDe(seccion, visibles, franquicia).flatMap((g) =>
+            {gruposDe(seccion, visibles, franquicia, esExterno(perfil.rol)).flatMap((g) =>
               g.enlaces.map(({ href, nombre, icono: Icono }) => (
                 <CommandItem key={href} value={`pantalla ${nombre}`} onSelect={() => ir(href)}>
                   <Icono aria-hidden="true" /> {nombre}

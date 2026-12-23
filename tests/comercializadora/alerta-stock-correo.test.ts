@@ -5,11 +5,11 @@ import type { FilaAlerta, NivelAlerta } from '@/lib/comercializadora/alertaStock
 
 const f = (o: Partial<FilaAlerta>): FilaAlerta => ({
   nivel: 'agotado', sku: 'INS-DES-001', nombre: 'Vaso 12 oz', estatus: 'Compra Recurrente', proveedor: 'Prov A', categoria: 'DES',
-  disponible: 0, faltante: 0, ventaDiaria: 5, dias: 0, enCamino: 0, llega: null, llegaTarde: false, llegaAtrasada: false,
-  minimo: 50, maximo: 200, bajoMinimo: true, pedir: 200, monto: 2000, sinCosto: false, ...o,
+  disponible: 0, fisico: null, faltante: 0, ventaDiaria: 5, dias: 0, enCamino: 0, llega: null, llegaTarde: false, llegaAtrasada: false,
+  minimo: 50, maximo: 200, bajoMinimo: true, pedir: 200, monto: 2000, sinCosto: false, alta: null, nuevo: false, ...o,
 });
 const datos = (filas: FilaAlerta[], ultimaSync: string | null = '2026-11-30T12:30:00Z') => {
-  const conteo = Object.fromEntries((['agotado', 'porAgotarse', 'pedir', 'vigilar'] as NivelAlerta[]).map((n) => [n, filas.filter((x) => x.nivel === n).length])) as Record<NivelAlerta, number>;
+  const conteo = Object.fromEntries((['agotado', 'porAgotarse', 'pedir', 'vigilar', 'sinVenta'] as NivelAlerta[]).map((n) => [n, filas.filter((x) => x.nivel === n).length])) as Record<NivelAlerta, number>;
   return { alerta: { filas, conteo, montoPedir: filas.filter((x) => x.bajoMinimo).reduce((a, x) => a + x.monto, 0) }, ultimaSync, maxEdadSyncHoras: 2 };
 };
 const AHORA = new Date('2026-11-30T13:00:00Z');
@@ -41,7 +41,7 @@ describe('correo de la alerta', () => {
     const c = correoAlerta(datos(filas), 'compras', AHORA)!;
     expect(c.asunto).toBe('Alerta de stock · 1 agotado · 1 por pedir');
     for (const t of ['Agotado', 'Por agotarse', 'Pedir ya', 'Vigilar', 'Pedir sugerido', '$1,550.00']) expect(c.html).toContain(t);
-    expect(c.html).toContain('https://portal.thecoffeemexico.com/comercializadora/alerta-stock');
+    expect(c.html).toMatch(/<a href="https:\/\/portal\.thecoffeemexico\.com\/thecoffee\/comercializadora\/alerta-stock" target="_blank"[^>]*>Abrir alerta de stock<\/a>/);
     expect(c.html).not.toMatch(/<script|<img|<link/);
   });
   it('ventas: solo Agotado y Por agotarse, sin pedir ni monto', () => {
@@ -50,6 +50,30 @@ describe('correo de la alerta', () => {
     expect(v.html).not.toContain('Pedir sugerido');
     expect(v.html).not.toContain('Vigilar');
     expect(v.html).not.toContain('$1,550.00');
+  });
+  it('muestra el físico junto al contable: en rojo si es 0 o menos, raya si Zoho no lo manda', () => {
+    const celdas = (fisico: number | null, tipo: 'compras' | 'ventas') => {
+      const { html } = correoAlerta(datos([f({ disponible: 12, fisico })]), tipo, AHORA)!;
+      const enc = [...html.matchAll(/<th [^>]*>(.*?)<\/th>/g)].map((m) => m[1]);
+      const tds = [...html.matchAll(/<td [^>]*>(.*?)<\/td>/g)].map((m) => m[1]);
+      expect(tds).toHaveLength(enc.length);
+      return Object.fromEntries(enc.map((h, i) => [h, tds[i]]));
+    };
+    for (const tipo of ['compras', 'ventas'] as const) {
+      expect(celdas(30, tipo)).toMatchObject({ 'Físico': '30', 'Contable disponible': '12' });
+      expect(celdas(null, tipo)['Físico']).toBe('—');
+      expect(celdas(-2, tipo)['Físico']).toMatch(/color:#b3362b[^>]*>-2</);
+    }
+  });
+  it('los artículos de DODO no salen ni cuentan en el asunto, el resumen o el monto', () => {
+    const dodo = [
+      f({ sku: 'DOD-FYV-006', nombre: 'Jitomate', nivel: 'agotado', monto: 999 }),
+      f({ sku: 'DOD-DES-001', nombre: 'Caja pizza', nivel: 'sinVenta', bajoMinimo: false, monto: 0 }),
+    ];
+    for (const tipo of ['compras', 'ventas'] as const) {
+      expect(correoAlerta(datos([...filas, ...dodo]), tipo, AHORA)).toEqual(correoAlerta(datos(filas), tipo, AHORA));
+      expect(correoAlerta(datos(dodo), tipo, AHORA)).toBeNull();
+    }
   });
   it('escapa el texto de Zoho y marca la llegada tardía', () => {
     const c = correoAlerta(datos(filas), 'compras', AHORA)!;

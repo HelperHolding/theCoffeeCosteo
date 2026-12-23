@@ -2,6 +2,7 @@
 import { useState, useTransition } from 'react';
 import {
   ArrowDownToLine,
+  ArrowLeftRight,
   Boxes,
   CircleAlert,
   CircleCheck,
@@ -19,6 +20,7 @@ import type { FranqEntrada, FranqInsumo, OrigenEntrada } from '@/lib/franquiciat
 import { Vacio } from '@/components/portal/piezas';
 import { diaCorto, hora } from './formato';
 import { TONO, type Tono } from './colores';
+import { textoPeso } from './peso';
 
 const campo =
   'h-10 w-full rounded-[10px] border border-line-strong bg-surface px-3 text-sm text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-crema/35';
@@ -29,6 +31,8 @@ const conSigno = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 const ORIGEN: Record<OrigenEntrada, { nombre: string; tono: Tono; icono: LucideIcon }> = {
   pedido: { nombre: 'Pedido a la Comercializadora', tono: 'pedidos', icono: Truck },
   proveedor: { nombre: 'Otro proveedor', tono: 'apertura', icono: PackageCheck },
+  compra: { nombre: 'Compra a proveedor', tono: 'durante', icono: PackageCheck },
+  traspaso: { nombre: 'Traspaso entre sucursales', tono: 'pedidos', icono: ArrowLeftRight },
 };
 
 function useAccion() {
@@ -211,6 +215,11 @@ function Captura({ companyId, insumos }: { companyId: number; insumos: FranqInsu
   );
 }
 
+/** Lista de entradas (Recepciones → Recibido): anular o corregir según el origen y el rol. */
+export function ListaEntradas(p: Parameters<typeof Lista>[0]) {
+  return <Lista {...p} />;
+}
+
 function Lista({
   companyId,
   insumos,
@@ -240,9 +249,11 @@ function Lista({
               companyId={companyId}
               e={e}
               insumo={porId.get(e.insumo_id)}
-              // Lo de hoy de otro proveedor lo anula cualquiera; lo demás, la gerencia con motivo.
-              editable={gestor || (e.dia === hoy && e.origen === 'proveedor')}
-              pideMotivo={e.dia !== hoy || e.origen === 'pedido'}
+              // Lo de hoy de otro proveedor lo anula cualquiera; lo de un pedido o una compra y lo de otro día, la
+              // gerencia con motivo.
+              // Las de un traspaso se manejan desde Traspasos (migración 133).
+              editable={e.origen !== 'traspaso' && (gestor || (e.dia === hoy && e.origen === 'proveedor'))}
+              pideMotivo={e.dia !== hoy || e.origen !== 'proveedor'}
               hoy={hoy}
             />
           ))}
@@ -291,6 +302,11 @@ function Entrada({
             {e.sku ? ` · ${e.sku}` : ''}
             {e.nota ? ` · ${e.nota}` : ''}
           </p>
+          {e.cantidad_nominal !== null && e.cantidad_nominal !== undefined && (
+            <p className="text-xs font-medium text-warn first-letter:uppercase">
+              {textoPeso(Number(e.cantidad), Number(e.cantidad_nominal), insumo?.unidad ?? '')}
+            </p>
+          )}
           <p className="mt-1 text-xs text-muted-foreground">
             {e.nombre} ·{' '}
             {e.dia === hoy ? hora(e.registrado_en) : `${diaCorto(e.dia)}, ${hora(e.registrado_en)}`}
@@ -425,11 +441,11 @@ export function ExistenciasFranq({
           Existencia esperada por insumo
         </h2>
         <p className="text-sm text-ink-2">
-          Último conteo de apertura + entradas − consumo por recetas − mermas. Se compara con el siguiente
-          conteo.
+          Último conteo de apertura + entradas − consumo por recetas − mermas − traspasos enviados. Se compara
+          con el siguiente conteo.
         </p>
         <div className="overflow-x-auto rounded-3xl border border-line bg-surface shadow-card">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[860px] text-sm">
             <thead className="bg-surface-2/60 text-left text-xs text-ink-2">
               <tr>
                 <th className="px-4 py-2.5 font-semibold">Insumo</th>
@@ -437,6 +453,7 @@ export function ExistenciasFranq({
                 <th className="px-3 py-2.5 text-right font-semibold">+ Entradas</th>
                 <th className="px-3 py-2.5 text-right font-semibold">− Consumo</th>
                 <th className="px-3 py-2.5 text-right font-semibold">− Mermas</th>
+                <th className="px-3 py-2.5 text-right font-semibold">− Traspasos</th>
                 <th className="px-3 py-2.5 text-right font-semibold">= Esperado hoy</th>
                 <th className="px-4 py-2.5 text-right font-semibold">Diferencia del conteo</th>
               </tr>
@@ -475,8 +492,16 @@ export function ExistenciasFranq({
                     )}
                   </td>
                   <td className="px-3 py-2.5 text-right tabular">{f.base ? `−${num(f.mermas)}` : '—'}</td>
+                  <td className="px-3 py-2.5 text-right tabular">{f.base ? `−${num(f.salidas)}` : '—'}</td>
                   <td className="px-3 py-2.5 text-right font-display text-base font-black tabular">
-                    {f.esperado === null ? '—' : num(f.esperado)}
+                    {f.esperado === null ? (
+                      '—'
+                    ) : (
+                      <span className="whitespace-nowrap">
+                        {num(f.esperado)}
+                        <span className="ml-1.5 font-sans text-xs font-semibold text-ink-2">{f.unidad}</span>
+                      </span>
+                    )}
                     {f.esperado !== null && f.esperado < 0 && (
                       <span className="block text-[11px] font-semibold text-bad">
                         Revisa entradas o conteo

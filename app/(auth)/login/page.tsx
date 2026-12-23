@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { FormularioAcceso } from '@/components/portal/formulario-acceso';
 import { MarcaHolding } from '@/components/portal/marca';
+import { CambiarMarca } from '@/components/portal/cambiar-marca';
 export default async function Login({
   searchParams,
 }: {
@@ -68,6 +69,7 @@ export default async function Login({
           <p className="text-xs text-muted-foreground">
             Acceso exclusivo para usuarios autorizados por Helper Holding.
           </p>
+          <CambiarMarca variante="texto" />
         </div>
       </section>
     </main>

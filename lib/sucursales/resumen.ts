@@ -1,6 +1,10 @@
-import type { ConfigSucursal } from './config';
+import { abiertaDesde, type ConfigSucursal } from './config';
 import { productos, type CatalogoNombres, type FiltroOrigen } from './metricas';
 import type { Origen, PedidoNormal } from './normalizar';
+import type { TableroMexico } from './contratos';
+import type { ConsultaTablero } from './tablero-fechas';
+import { preciosDelDia, type PreciosDia } from './precios-reales';
+import { sumarDias } from './tiempo';
 
 /**
  * Tablero de México (docs/sucursales/16). El corte guarda un renglón por sucursal y día (tabla
@@ -35,6 +39,8 @@ export interface FilaResumen {
   horas: PorOrigen<Serie>;
   tramos: PorOrigen<Serie> | null;
   productos: ProductoDia[];
+  /** Precios cobrados por código y origen (listas por sucursal de Costeo, migración 114). */
+  precios: PreciosDia;
 }
 
 const serie = (n: number): Serie => [Array<number>(n).fill(0), Array<number>(n).fill(0)];
@@ -89,6 +95,7 @@ export function resumirDia(a: {
     horas,
     tramos,
     productos: [...prods.values()],
+    precios: preciosDelDia(a.pedidos, a.catalogo),
   };
 }
 
@@ -177,6 +184,8 @@ export interface TableroHoy {
     baseHasta: PorOrigen<Serie>;
     hastaTramo: number;
     paso: number;
+    /** La parte de `hoy` de las sucursales sin base (la semana pasada aún no abrían): se resta para el cambio. */
+    sinBase?: PorOrigen<Serie>;
   };
 }
 
@@ -273,6 +282,7 @@ export function armarHoy(rpc: RpcHoy, sucursales: ConfigSucursal[]): TableroHoy 
     hastaTramo: referencia,
     paso: 1,
   };
+  const sinBase: PorOrigen<Serie> = {};
   const cerrado = (d?: DiaHoyRpc) => !!d && d.corte_segundo >= DIA_COMPLETO;
   // Tramos de 10 min; en un día cerrado que ya no los tiene, las horas (y toda la curva pasa a ir por hora).
   const tramosDe = (d?: DiaHoyRpc) => {
@@ -298,8 +308,12 @@ export function armarHoy(rpc: RpcHoy, sucursales: ConfigSucursal[]): TableroHoy 
     // Tramos completos: la comparación llega al inicio del tramo en curso, igual en los dos días. Dos días cerrados
     // se comparan completos, con todos sus totales.
     const k = hoy ? Math.floor(hoy.corte_segundo / TRAMO_SEGUNDOS) : 0;
+    // Si la semana pasada aún no abría, sin cambio: su cero (o sus pedidos de prueba) no es una base.
+    const abria = !base || abiertaDesde(cfg, base.fecha);
     const comparable =
-      hoy && base && cerrado(hoy) && cerrado(base)
+      !abria
+        ? null
+        : hoy && base && cerrado(hoy) && cerrado(base)
         ? { hoy: c, base: cifrasDe(base.origenes) }
         : hoy?.tramos && base?.tramos
           ? { hoy: hastaTramo(hoy.tramos, k), base: hastaTramo(base.tramos, k) }
@@ -307,8 +321,11 @@ export function armarHoy(rpc: RpcHoy, sucursales: ConfigSucursal[]): TableroHoy 
     const tope = Math.min(k, referencia);
     const th = tramosDe(hoy);
     const tb = tramosDe(base);
-    if (th) acumular(curva.hoy, th, tope);
-    if (tb) {
+    if (th) {
+      acumular(curva.hoy, th, tope);
+      if (!comparable) acumular(sinBase, th, tope);
+    }
+    if (tb && abria) {
       acumular(curva.base, tb, TRAMOS);
       // Sin renglón de hoy no hay con qué comparar: la semana pasada solo entra como referencia del día.
       if (hoy) acumular(curva.baseHasta, tb, tope);
@@ -326,7 +343,11 @@ export function armarHoy(rpc: RpcHoy, sucursales: ConfigSucursal[]): TableroHoy 
       comparadoA: comparable ? k * TRAMO_SEGUNDOS : null,
     };
   });
-  return { ultimoCorte: rpc.ultimo_corte, sucursales: filas, curva };
+  return {
+    ultimoCorte: rpc.ultimo_corte,
+    sucursales: filas,
+    curva: Object.keys(sinBase).length ? { ...curva, sinBase } : curva,
+  };
 }
 
 export function armarPeriodo(
@@ -395,18 +416,20 @@ export function armarPeriodo(
 }
 
 /**
- * Un rango de días cerrados con la forma de «hoy», para pintar el mismo tablero: cada sucursal con su total del rango
- * y, para el cambio, su total de los mismos días justo antes (`previo`). Sin curva: un rango no tiene tramos. Una
- * sucursal sin venta en el rango queda en cero (el periodo no distingue un día cerrado de uno sin leer; los días
- * incompletos los cuenta `incompletos`).
+ * Un rango de días con la forma de «hoy», para pintar el mismo tablero: cada sucursal con su total del rango y, para
+ * el cambio, su total de los mismos días justo antes (`previo`). Si el rango llega a hoy, el cambio compara solo sus
+ * días cerrados (`cerrados`, de `desde` a ayer) contra `previo`, que entonces tiene otros tantos días; con `null`
+ * (el rango es solo hoy) no hay cambio. Sin curva: un rango no tiene tramos. Una sucursal sin venta en el rango queda
+ * en cero (el periodo no distingue un día cerrado de uno sin leer; los días incompletos los cuenta `incompletos`).
  */
 export function armarRango(
   actual: TableroPeriodo,
   previo: TableroPeriodo,
   sucursales: ConfigSucursal[],
+  cerrados: TableroPeriodo | null = actual,
 ): TableroHoy {
   const de = (p: TableroPeriodo) => new Map(p.sucursales.map((s) => [s.companyId, s.cifras]));
-  const [a, b] = [de(actual), de(previo)];
+  const [a, b, c] = [de(actual), de(previo), cerrados ? de(cerrados) : null];
   return {
     ultimoCorte: null,
     sucursales: sucursales.map((cfg): SucursalTablero => {
@@ -421,11 +444,81 @@ export function armarRango(
         completa: true,
         corteSegundo: null,
         hoy,
-        comparable: base ? { hoy, base } : null,
+        comparable: base && c && abiertaDesde(cfg, previo.desde) ? { hoy: c.get(cfg.companyId) ?? {}, base } : null,
         comparadoA: null,
       };
     }),
     curva: { hoy: {}, base: {}, baseHasta: {}, hastaTramo: 0, paso: 1 },
+  };
+}
+
+/** Sucursales que no se comparan en los primeros días de un rango, con lo que hay que leer para restarlas. */
+export interface GrupoSinBase {
+  companias: number[];
+  /** Ventana de lectura: sus días del rango sin base y los de la semana anterior. */
+  desde: string;
+  /** Último día del rango sin base (y fin de la ventana). */
+  hasta: string;
+}
+
+/**
+ * Cada barra de un rango se compara con el mismo día de la semana anterior. Una sucursal que ese día aún no abría no
+ * entra en el cambio: se lee aparte para restarla de los dos lados. Van juntas las que dejan de estar sin base el
+ * mismo día (abrieron el mismo día, o después del rango).
+ */
+export function gruposSinBase(
+  desde: string,
+  hasta: string,
+  sucursales: Pick<ConfigSucursal, 'companyId' | 'apertura'>[],
+): GrupoSinBase[] {
+  const inicio = sumarDias(desde, -7);
+  const grupos = new Map<string, number[]>();
+  for (const s of sucursales) {
+    if (!s.apertura || s.apertura <= inicio) continue;
+    const ultimo = sumarDias(s.apertura, 6);
+    const fin = ultimo < hasta ? ultimo : hasta;
+    grupos.set(fin, [...(grupos.get(fin) ?? []), s.companyId]);
+  }
+  return [...grupos].map(([fin, companias]) => {
+    // La RPC lee hasta 120 días: en un rango más largo se recortan los primeros, de mucho antes de abrir.
+    const tope = sumarDias(fin, -119);
+    return { companias, desde: inicio > tope ? inicio : tope, hasta: fin };
+  });
+}
+
+/**
+ * La respuesta del tablero para un rango (la ruta y la vista de prueba), con lo que pide `ventanasRango`: `actual` es
+ * el rango, `barras` los días de antes, y `base` y `cerrados` lo que se lee aparte cuando el rango llega a hoy (null si
+ * no se leyó). `sinBase` es lo leído de `gruposSinBase`.
+ */
+export function respuestaRango(
+  c: Extract<ConsultaTablero, { modo: 'rango' }>,
+  actual: TableroPeriodo,
+  barras: TableroPeriodo,
+  base: TableroPeriodo | null,
+  cerrados: TableroPeriodo | null,
+  sucursales: ConfigSucursal[],
+  sinBase: { hasta: string; dias: TableroPeriodo['dias'] }[] = [],
+): Required<Pick<TableroMexico, 'modo' | 'rango' | 'hoy'>> {
+  return {
+    modo: 'rango',
+    rango: {
+      desde: c.desde,
+      hasta: c.hasta,
+      previoDesde: c.previoDesde,
+      previoHasta: c.previoHasta,
+      dias: actual.dias,
+      diasPrevio: barras.dias,
+      productos: actual.productos,
+      diasLeidos: actual.diasLeidos,
+      incompletos: actual.incompletos,
+      cerrados: c.cerrados,
+      enCurso: c.enCurso,
+      ...(sinBase.length ? { sinBase } : {}),
+    },
+    hoy: c.enCurso
+      ? armarRango(actual, base ?? barras, sucursales, base && cerrados)
+      : armarRango(actual, barras, sucursales),
   };
 }
 

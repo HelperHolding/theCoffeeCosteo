@@ -91,6 +91,20 @@ export async function sesionComercializadora(redirigir = true) {
   return { ...s, accesos: a, nivel: a.comercializadora };
 }
 
+/**
+ * RH: solo con la fila 'rh' en perfil_modulos (al arrancar, los 4 desarrolladores; migración 124). Lo exige el layout
+ * y cada página, así que entrar directo a /rh sin acceso manda a Inicio aunque el menú no lo muestre.
+ */
+export async function sesionRh(redirigir = true) {
+  const s = await sesion(undefined, redirigir, { sinCosteo: true });
+  const a = await accesos(s.db, s.perfil.user_id);
+  if (!a.rh) {
+    if (redirigir) redirect('/');
+    throw new Error('No tienes acceso a RH');
+  }
+  return { ...s, accesos: a, nivel: a.rh };
+}
+
 /** company_id asignadas al usuario en perfil_sucursales. Falla cerrado: cualquier error al leer = ninguna. */
 const companiasAsignadas = async (db: Db, userId: string): Promise<number[]> => {
   const r = await db.from('perfil_sucursales').select('company_id').eq('user_id', userId);
@@ -170,6 +184,8 @@ export async function sesionBi(redirigir = true) {
 /** Rol dentro del módulo Franquiciatarios en una sucursal. 'admin' = fila del módulo con nivel desarrollador. */
 export type RolFranq = 'admin' | 'franquiciatario' | 'gerente' | 'barista';
 export const esGestorFranq = (rol: RolFranq) => rol !== 'barista';
+/** P&L y metas: solo el franquiciatario y el admin (ni la gerencia ni la cuenta de baristas; Carlos, 2026-12-17). */
+export const vePylFranq = (rol: RolFranq) => rol === 'franquiciatario' || rol === 'admin';
 /** Vista previa del admin del módulo: con qué rol ve las pantallas (sus permisos en la base no cambian). */
 export const COOKIE_VER_COMO = 'franq_ver_como';
 export const ROLES_VISTA: RolFranq[] = ['admin', 'franquiciatario', 'gerente', 'barista'];
@@ -242,4 +258,15 @@ export async function sesionFranquiciatarios(redirigir = true) {
     throw new Error(a.mensaje);
   }
   return a;
+}
+
+/**
+ * Sesión del Help Desk: cualquier usuario autenticado y activo, interno o externo (sin perfil_modulos). `soporte` dice
+ * si además atiende (fila 'soporte' con edición); solo decide qué pantalla ver: la base vuelve a exigirlo.
+ */
+export async function sesionSoporte(redirigir = true) {
+  const s = await sesion(undefined, redirigir, { sinCosteo: true });
+  const a = await accesos(s.db, s.perfil.user_id);
+  const soporte = a.soporte === 'edicion' || a.soporte === 'desarrollador';
+  return { ...s, accesos: a, soporte };
 }

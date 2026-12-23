@@ -154,6 +154,22 @@ describe('motor del plan: carga (port de _planDatCargar) y caché', () => {
     expect(r.R.avisos).toEqual([]);
   });
 
+  it('catálogo del plan con el estatus vigente de Zoho: fuera lo inactivo en Zoho, dentro lo reactivado', async () => {
+    const s = sesion();
+    s.tablas.com_catalogo = [
+      { sku: 'A', nombre: 'Vaso', estatus: 'Compra Recurrente', zoho_estatus: 'Inactivo' },
+      { sku: 'B', nombre: 'Tapa', estatus: 'Inactivo', zoho_estatus: 'Compra Unica' },
+      { sku: 'C', nombre: 'Popote', estatus: 'Hasta Agotar Existencias', zoho_estatus: null },
+    ];
+    const r = await motorPlan(s.db, AHORA);
+    if (!r.ok) throw new Error(r.error);
+    // El estatus que ven los motores (Compra Única, Hasta Agotar…) es el vigente.
+    expect(r.R.cat.map((c) => [c.sku, c.estatus])).toEqual([
+      ['B', 'Compra Unica'],
+      ['C', 'Hasta Agotar Existencias'],
+    ]);
+  });
+
   it('sin puente o sin llave de servicio: no calcula y lo dice claro', async () => {
     m.puente = dbFalsa({}, [{ tabla: 'com_legado_pedidos', op: 'select' }]).db;
     expect(await motorPlan(sesion().db, AHORA)).toEqual({ ok: false, error: SIN_PUENTE });

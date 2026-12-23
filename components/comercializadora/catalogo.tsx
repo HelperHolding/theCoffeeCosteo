@@ -9,6 +9,8 @@ import {
   guardarCampoCatalogo,
   guardarMinMaxManual,
 } from '@/app/(comercializadora)/comercializadora/acciones';
+import { claveMarca, esDeMarca, TODAS, type OpcionMarca } from '@/lib/comercializadora/marca';
+import { FiltroMarca, useMarca } from './filtro-marca';
 import type { ArticuloCatalogoFila } from '@/app/(comercializadora)/comercializadora/catalogo/page';
 
 const POR_PAGINA = 25;
@@ -30,9 +32,13 @@ export function Catalogo(p: {
   leadTimes: Record<string, number | null>;
   minmax: Record<string, MM>;
   editable: boolean;
+  /** Opciones del filtro de marca (opcionesMarca) y la marca con que abre la página. */
+  marcas?: OpcionMarca[];
+  marca?: string;
 }) {
   const router = useRouter();
   const [q, setQ] = useState('');
+  const [marca, setMarca] = useMarca(p.marca ?? TODAS);
   const [ver, setVer] = useState(POR_PAGINA);
   const [msg, setMsg] = useState<Record<string, { ok: boolean; t: string }>>({});
   const [, iniciar] = useTransition();
@@ -41,14 +47,15 @@ export function Catalogo(p: {
   const texto = q.trim().toLowerCase();
   const visibles = p.filas.filter(
     (f) =>
-      !texto ||
-      f.sku.toLowerCase().includes(texto) ||
-      String(f.nombre ?? '')
-        .toLowerCase()
-        .includes(texto) ||
-      String(f.zoho_vendor_name ?? '')
-        .toLowerCase()
-        .includes(texto),
+      esDeMarca(claveMarca(f.modelo_negocio), marca) &&
+      (!texto ||
+        f.sku.toLowerCase().includes(texto) ||
+        String(f.nombre ?? '')
+          .toLowerCase()
+          .includes(texto) ||
+        String(f.zoho_vendor_name ?? '')
+          .toLowerCase()
+          .includes(texto)),
   );
 
   const correr = (clave: string, fn: () => Promise<{ error: string } | { ok: true }>) =>
@@ -99,16 +106,26 @@ export function Catalogo(p: {
 
   return (
     <div className="space-y-5">
-      <input
-        type="search"
-        aria-label="Buscar artículo"
-        placeholder="Buscar SKU, nombre o proveedor"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        className={`${claseCampo} max-w-sm`}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          aria-label="Buscar artículo"
+          placeholder="Buscar SKU, nombre o proveedor"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className={`${claseCampo} max-w-sm`}
+        />
+        <FiltroMarca
+          opciones={p.marcas ?? []}
+          valor={marca}
+          onCambio={(m) => {
+            setMarca(m);
+            setVer(POR_PAGINA);
+          }}
+        />
+      </div>
       {visibles.length === 0 ? (
-        <Vacio titulo="Sin artículos con esta búsqueda" />
+        <Vacio titulo={marca === TODAS ? 'Sin artículos con esta búsqueda' : 'Sin artículos de esta marca con esta búsqueda'} />
       ) : (
         <div className="placa overflow-x-auto">
           <table className="tabla">

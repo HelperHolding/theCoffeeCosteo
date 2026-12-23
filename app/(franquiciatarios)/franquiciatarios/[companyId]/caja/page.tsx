@@ -1,3 +1,4 @@
+import { BASE } from '@/lib/ruta';
 import { contextoSucursal } from '@/lib/franquiciatarios/pagina';
 import { baristaElegido, leerBaristas } from '@/lib/franquiciatarios/servidor';
 import { diaOperacion, esFecha } from '@/lib/franquiciatarios/dia';
@@ -55,7 +56,10 @@ export default async function PaginaCaja({
       {encabezado}
       {elegido && <NombreDeclarado companyId={c.companyId} nombre={elegido.nombre} />}
       {c.gestor && (
-        <form className="flex flex-wrap items-end gap-2" action={`/franquiciatarios/${c.companyId}/caja`}>
+        <form
+          className="flex flex-wrap items-end gap-2"
+          action={`${BASE}/franquiciatarios/${c.companyId}/caja`}
+        >
           <label className="text-sm font-medium text-ink">
             Día de operación
             <input

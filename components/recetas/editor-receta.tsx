@@ -1,4 +1,5 @@
 'use client';
+import { publica } from '@/lib/ruta';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -347,9 +348,9 @@ export function EditorReceta({
             target="_blank"
             rel="noreferrer"
             className="underline"
-            href={
-              inicial.id ? `/${d.tipo === 'producto' ? 'productos' : 'subrecetas'}/${inicial.id}` : '/login'
-            }
+            href={publica(
+              inicial.id ? `/${d.tipo === 'producto' ? 'productos' : 'subrecetas'}/${inicial.id}` : '/login',
+            )}
           >
             Abrir en otra pestaña
           </a>

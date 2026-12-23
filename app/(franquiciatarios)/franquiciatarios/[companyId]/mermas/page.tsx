@@ -60,7 +60,7 @@ export default async function PaginaMermas({
               aria-current={d === dia ? 'page' : undefined}
               className={
                 d === dia
-                  ? 'rounded-full border border-ink bg-ink px-3 py-1.5 text-sm text-surface'
+                  ? 'rounded-full border border-ink bg-ink px-3 py-1.5 text-sm text-white'
                   : 'rounded-full border border-line-strong px-3 py-1.5 text-sm text-ink-2 hover:text-ink'
               }
             >

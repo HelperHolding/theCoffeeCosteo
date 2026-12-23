@@ -115,7 +115,9 @@ export default async function PaginaChecklist({
                     {s.firmasRequeridas.length === 0
                       ? s.atrasos > 0
                         ? `${s.atrasos} atrasada${s.atrasos === 1 ? '' : 's'}`
-                        : `${s.puntos.reduce((n, p) => n + p.rondas.length, 0)} registros`
+                        : s.puntos.some((p) => p.porTurno)
+                          ? `${s.avance.hechos}/${s.avance.total} registros`
+                          : `${s.puntos.reduce((n, p) => n + p.rondas.length, 0)} registros`
                       : s.estado === 'completa'
                         ? 'Completa'
                         : `${s.respondidos}/${s.puntos.length}`}
@@ -132,6 +134,7 @@ export default async function PaginaChecklist({
             quien={elegido?.nombre ?? c.perfil.nombre}
             gestor={c.gestor}
             editable={esHoy}
+            turno={estado.turno}
           />
         </>
       )}

@@ -6,11 +6,21 @@ import { claseCampo } from '@/lib/crm/formato';
 import { numero, pesos } from '@/lib/comercializadora/formato';
 import { fechaCorta } from '@/lib/comercializadora/fechas';
 import type { FilaInventarioAperturas } from '@/lib/comercializadora/inventario';
+import { esDeMarca, TODAS, type OpcionMarca } from '@/lib/comercializadora/marca';
 import { DescargarCsv } from './descargar-csv';
 import { Ajuste3pl } from './ajuste-3pl';
+import { FiltroMarca, fijarParamUrl, useMarca } from './filtro-marca';
+import {
+  estatusValido,
+  FALTANTES,
+  opcionesEstatus,
+  PARAM_ESTATUS,
+  pasaEstatus,
+  SIN_INACTIVOS,
+  TODOS,
+} from '@/lib/comercializadora/filtroEstatus';
 
 const POR_PAGINA = 25;
-const ESTATUS = ['Activo', 'Compra Recurrente', 'Prueba', 'Hasta Agotar Existencias', 'Inactivo'];
 
 export function Inventario(p: {
   filas: FilaInventarioAperturas[];
@@ -25,21 +35,34 @@ export function Inventario(p: {
   saldos3pl: Record<string, number | null>;
   /** Si no se pudieron leer los pedidos, venta/día y cobertura no se muestran y se dice por qué. */
   ventaAviso: string | null;
+  /** Filtro de marca: opciones (opcionesMarca), marca con que abre, marca de cada SKU y valor de inventario por marca. */
+  marcas?: OpcionMarca[];
+  marca?: string;
+  marcaDe?: Record<string, string | null>;
+  valorPorMarca?: Record<string, { valor: number; sinCosto: number }>;
+  /** Filtro de estatus con que abre (estatusInicial de ?estatus=); por omisión, todos menos inactivos. */
+  estatus?: string;
 }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
-  const [est, setEst] = useState('');
+  // Opciones de estatus: las que traen los artículos (no una lista fija: Zoho no usa «Activo» y sí «Compra Unica»).
+  const estatusOpciones = opcionesEstatus(p.filas);
+  const [est, setEst] = useState(() => estatusValido(p.estatus ?? SIN_INACTIVOS, estatusOpciones));
   const [ver, setVer] = useState(POR_PAGINA);
   const [ajuste, setAjuste] = useState(false);
+  const [marca, setMarca] = useMarca(p.marca ?? TODAS);
   const texto = q.trim().toLowerCase();
-  const categorias = [...new Set(p.filas.map((f) => f.categoria).filter(Boolean))].sort((a, b) =>
+  // La marca va antes que todo: KPIs, categorías y filas solo cuentan los artículos de la marca elegida.
+  const deMarca = p.filas.filter((f) => esDeMarca(p.marcaDe?.[f.sku], marca));
+  const valor = p.valorPorMarca?.[marca] ?? p.valor;
+  const categorias = [...new Set(deMarca.map((f) => f.categoria).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, 'es'),
   );
-  const visibles = p.filas.filter(
+  const visibles = deMarca.filter(
     (f) =>
       (!texto || f.sku.toLowerCase().includes(texto) || f.nombre.toLowerCase().includes(texto)) &&
       (!cat || f.categoria === cat) &&
-      (!est || (est === 'faltantes' ? f.inventario != null && f.inventario <= 0 : f.estatus === est)),
+      pasaEstatus(f, est),
   );
   const minutos = p.ultimoSync
     ? Math.round((new Date(p.hoy + 'T12:00:00Z').getTime() - new Date(p.ultimoSync).getTime()) / 60000)
@@ -50,16 +73,14 @@ export function Inventario(p: {
       <div className="grid gap-4 sm:grid-cols-2">
         <Kpi
           etiqueta="Valor total de inventario (CEDIS + 3PL)"
-          valor={pesos(p.valor.valor)}
-          nota={
-            p.valor.sinCosto ? `${p.valor.sinCosto} SKUs con stock pero sin costo no se incluyen` : undefined
-          }
+          valor={pesos(valor.valor)}
+          nota={valor.sinCosto ? `${valor.sinCosto} SKUs con stock pero sin costo no se incluyen` : undefined}
           icono={Boxes}
         />
         <Kpi
           etiqueta="Faltantes (inventario ≤ 0)"
           valor={
-            p.filas.filter((f) => f.inventario != null && f.inventario <= 0 && f.estatus !== 'Inactivo')
+            deMarca.filter((f) => f.inventario != null && f.inventario <= 0 && f.estatus !== 'Inactivo')
               .length
           }
           icono={PackageX}
@@ -90,6 +111,15 @@ export function Inventario(p: {
           onChange={(e) => setQ(e.target.value)}
           className={`${claseCampo} max-w-xs`}
         />
+        <FiltroMarca
+          opciones={p.marcas ?? []}
+          valor={marca}
+          onCambio={(m) => {
+            setMarca(m);
+            setCat('');
+            setVer(POR_PAGINA);
+          }}
+        />
         <select
           aria-label="Categoría"
           value={cat}
@@ -106,16 +136,21 @@ export function Inventario(p: {
         <select
           aria-label="Estatus"
           value={est}
-          onChange={(e) => setEst(e.target.value)}
+          onChange={(e) => {
+            setEst(e.target.value);
+            setVer(POR_PAGINA);
+            fijarParamUrl(PARAM_ESTATUS, e.target.value, SIN_INACTIVOS);
+          }}
           className={`${claseCampo} max-w-xs`}
         >
-          <option value="">Todos los estatus</option>
-          {ESTATUS.map((e) => (
+          <option value={SIN_INACTIVOS}>Todos menos inactivos</option>
+          <option value={TODOS}>Todos los estatus</option>
+          {estatusOpciones.map((e) => (
             <option key={e} value={e}>
               {e}
             </option>
           ))}
-          <option value="faltantes">Solo faltantes</option>
+          <option value={FALTANTES}>Solo faltantes</option>
         </select>
         {p.editable ? (
           <button
@@ -136,7 +171,8 @@ export function Inventario(p: {
             ['sku', 'SKU'],
             ['nombre', 'Nombre'],
             ['categoria', 'Categoria'],
-            ['inventario', 'Inventario (contable)'],
+            ['inventario', 'Disponible para la venta (contable - comprometido)'],
+            ['contable', 'Contable (Zoho)'],
             ['fisicoZoho', 'Fisico (informativo)'],
             ['camino', 'En camino (OC emitidas)'],
             ['ocsCamino', 'OC en camino'],
@@ -169,13 +205,18 @@ export function Inventario(p: {
             <thead>
               <tr>
                 <th>Nombre</th>
-                <th className="text-right">Inventario</th>
+                <th
+                  className="text-right"
+                  title="Disponible para la venta de Zoho: el contable menos lo comprometido en órdenes de venta."
+                >
+                  Inventario
+                </th>
                 <th className="text-right" title="Físico de Zoho. No se usa en ningún cálculo.">
                   Físico (Informativo)
                 </th>
                 <th
                   className="text-right"
-                  title="Pendiente de recibir de OCs emitidas, parcialmente recibidas o facturadas en Zoho (sin borradores)"
+                  title="Por partida de OCs emitidas en Zoho (sin borradores): cantidad − máx(recibido, facturado). Lo facturado sin recibir ya está en el inventario."
                 >
                   En camino
                 </th>
@@ -203,7 +244,14 @@ export function Inventario(p: {
                     <div className="font-medium">{f.nombre}</div>
                     <div className="text-xs text-muted-foreground">{f.sku}</div>
                   </td>
-                  <td className="text-right font-semibold tabular-nums">
+                  <td
+                    className="text-right font-semibold tabular-nums"
+                    title={
+                      f.contable == null || f.inventario == null
+                        ? undefined
+                        : `Contable ${numero(f.contable)} − comprometido ${numero(f.contable - f.inventario)}`
+                    }
+                  >
                     {f.inventario == null ? '—' : numero(f.inventario)}
                   </td>
                   <td className="text-right tabular-nums text-muted-foreground">

@@ -6,6 +6,7 @@ import {
   type PedidoPlan,
 } from '../../supabase/functions/_shared/planEngine.ts';
 import { validarCorreos } from './config';
+import { esInactivo } from './estatus';
 import { masDias } from './fechas';
 
 /**
@@ -33,6 +34,7 @@ export interface FilaCatalogoOv {
   sku: string;
   nombre: string | null;
   estatus: string | null;
+  zoho_estatus?: string | null;
   costo_unitario: number | null;
 }
 export interface InsumoSku {
@@ -252,7 +254,7 @@ export function calcularLineas(a: {
     const c = cat.get(sku);
     const base = a.recetaDiaria.get(sku) ?? 0;
     const deReceta = a.skusReceta.has(sku) || a.recetaDiaria.has(sku);
-    if (c?.estatus === 'Inactivo') {
+    if (c && esInactivo(c)) {
       if (base > 0) inactivos.push({ sku, nombre: c.nombre });
       continue;
     }

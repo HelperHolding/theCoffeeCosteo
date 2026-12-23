@@ -1,3 +1,4 @@
+import { BASE } from '@/lib/ruta';
 import Link from 'next/link';
 import { Download } from 'lucide-react';
 import { contextoGestor } from '@/lib/franquiciatarios/pagina';
@@ -34,7 +35,7 @@ export default async function PaginaAvisos({
         descripcion="Los «No» vigentes con su observación y las incidencias del periodo. Una corrección queda junto al registro original."
       >
         <a
-          href={`/api/franquiciatarios/${c.companyId}/avisos?desde=${desde}&hasta=${hasta}`}
+          href={`${BASE}/api/franquiciatarios/${c.companyId}/avisos?desde=${desde}&hasta=${hasta}`}
           className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 text-sm font-semibold text-ink shadow-card hover:border-ink/40"
         >
           <Download size={16} aria-hidden="true" /> Descargar CSV

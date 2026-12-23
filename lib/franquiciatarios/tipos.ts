@@ -54,6 +54,8 @@ export interface FranqPunto {
   dato: string | null;
   /** Punto de «enviar corte»: enlaza a la tira parcial o del día. */
   corte: TipoCorte | null;
+  /** Ronda por turno (v3): cuántas veces se hace en cada turno (mañana y tarde). null = sin tope por turno. */
+  veces_turno?: number | null;
 }
 export interface FranqChecklist {
   id: number;
@@ -79,7 +81,12 @@ export interface FranqRespuesta {
   corrige_id: number | null;
   motivo: string | null;
   dato: string | null;
+  /** Ronda por turno (migración 118): turno y número de la ronda dentro del turno. */
+  turno?: Turno | null;
+  ronda?: number | null;
 }
+/** Turno del día de operación: la tarde empieza con la firma «Entrega» del medio turno. */
+export type Turno = 'manana' | 'tarde';
 export interface FranqFirma {
   id: number;
   checklist_id: number;
@@ -138,6 +145,25 @@ export interface FranqRecepcion {
   dispositivo: string | null;
 }
 
+/** Archivo de factura ligado a una recepción (migración 125): foto o PDF en el bucket privado franq-facturas. */
+export interface FranqFactura {
+  id: number;
+  company_id: number;
+  recepcion_id: number | null;
+  compra_recepcion_id: number | null;
+  compra_id: number | null;
+  archivo: string;
+  nombre_archivo: string | null;
+  tipo: string;
+  tamano: number | null;
+  barista_id: number | null;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+  sesion: string | null;
+  dispositivo: string | null;
+}
+
 /** Insumo a contar en la sucursal (migración 83). Sin valores: el costo nunca sale de la base. */
 export interface FranqInsumo {
   id: number;
@@ -147,11 +173,26 @@ export interface FranqInsumo {
   unidad: string;
   orden: number;
   activo: boolean;
-  origen: 'sugerido' | 'manual';
+  origen: 'sugerido' | 'manual' | 'importado';
+  /** Categoría para agrupar el conteo y el inventario (migración 111). */
+  categoria?: string | null;
+  /** Entra al conteo diario de apertura y medio turno (migración 112: vasos, leche y café en grano). */
+  conteo_diario?: boolean;
   creado_por: string;
   creado_en: string;
   actualizado_por: string | null;
   actualizado_en: string | null;
+}
+/** Costo por unidad de conteo de un insumo de la lista (migración 111). Solo gerencia; el último manda. */
+export interface FranqInsumoCosto {
+  id: number;
+  company_id: number;
+  insumo_id: number;
+  costo: number;
+  fuente: 'manual' | 'importado';
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
 }
 export type MomentoConteo = 'apertura' | 'medio';
 /** Solo la gerencia lee los conteos (RLS). */
@@ -169,6 +210,8 @@ export interface FranqConteo {
   sesion: string | null;
   dispositivo: string | null;
   corrige_id: number | null;
+  /** Hora en que se capturó la cantidad (migración 126); null en los anteriores: vale registrado_en. */
+  contado_en?: string | null;
 }
 /** Estado de un momento del día sin cantidades (lo ve también la cuenta de baristas). */
 export interface EstadoConteo {
@@ -305,7 +348,7 @@ export interface FranqMermasCierre {
   cerrado_en: string;
 }
 /** Existencias (migración 96): lo que entra a la sucursal, en la unidad de conteo del insumo. Solo inserción. */
-export type OrigenEntrada = 'pedido' | 'proveedor';
+export type OrigenEntrada = 'pedido' | 'proveedor' | 'compra' | 'traspaso';
 export interface FranqEntrada {
   id: number;
   company_id: number;
@@ -314,6 +357,12 @@ export interface FranqEntrada {
   cantidad: number;
   origen: OrigenEntrada;
   recepcion_id: number | null;
+  /** Recepción de una compra a proveedor (origen 'compra', migración 109). */
+  compra_recepcion_id?: number | null;
+  /** Lo que decía el ticket o el pedido cuando pesó distinto; cantidad es lo que pesó (migración 113). */
+  cantidad_nominal?: number | null;
+  /** Traspaso que la originó (origen 'traspaso', migración 133). */
+  traspaso_id?: number | null;
   sku: string | null;
   proveedor: string | null;
   nota: string | null;
@@ -328,16 +377,249 @@ export interface FranqEntrada {
 /** Entrada de un pedido, ya convertida a la unidad de la lista (la arma el servidor al recibir). */
 export interface EntradaPedido {
   insumo: number;
+  /** Lo que entra al inventario: lo que pesó si se pesó; si no, lo del pedido por equivalencia. */
   cantidad: number;
+  /** Solo si se pesó: lo que daba el pedido por equivalencia (migración 113). */
+  nominal?: number;
   sku: string | null;
 }
 
+/** Proveedor de la sucursal (migración 109). Se desactiva, no se borra. Solo gerencia. */
+export interface FranqProveedor {
+  id: number;
+  company_id: number;
+  nombre: string;
+  contacto: string | null;
+  telefono: string | null;
+  correo: string | null;
+  notas: string | null;
+  activo: boolean;
+  creado_por: string;
+  creado_en: string;
+  actualizado_por: string | null;
+  actualizado_en: string | null;
+}
+/** Compra a un proveedor (solicitud o entrada directa `sin_solicitud`). Solo inserción. */
+export interface FranqCompra {
+  id: number;
+  company_id: number;
+  proveedor_id: number;
+  sin_solicitud: boolean;
+  fecha_esperada: string | null;
+  nota: string | null;
+  barista_id: number | null;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqCompraLinea {
+  id: number;
+  compra_id: number;
+  company_id: number;
+  orden: number;
+  insumo_id: number | null;
+  descripcion: string;
+  unidad: string;
+  cantidad: number;
+  /** Precio unitario con IVA; null en una entrada directa sin precio aún. */
+  precio: number | null;
+}
+export interface FranqCompraPrecio {
+  id: number;
+  linea_id: number;
+  company_id: number;
+  precio: number;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqCompraCancelacion {
+  compra_id: number;
+  company_id: number;
+  motivo: string;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqCompraRecepcion {
+  id: number;
+  compra_id: number;
+  company_id: number;
+  completo: boolean;
+  observacion: string | null;
+  barista_id: number | null;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqCompraRecibido {
+  recepcion_id: number;
+  linea_id: number;
+  company_id: number;
+  recibido: number;
+  /** Lo que pesó en báscula (migración 113); null = no se pesó. */
+  pesado?: number | null;
+}
+/** Renglón de compra para recibir (franq_compras_recepcion): sin precio. */
+export interface RenglonCompra {
+  insumo?: number | null;
+  descripcion?: string | null;
+  unidad?: string | null;
+  cantidad: number;
+  precio?: number | null;
+  /** Lo que pesó en báscula (migración 113): entra al inventario en lugar de la cantidad. */
+  pesado?: number | null;
+}
+
+// Traspasos entre sucursales (migración 133). company_id = la que envía; destino_id = la que recibe.
+export interface FranqTraspaso {
+  id: number;
+  company_id: number;
+  destino_id: number;
+  dia: string;
+  nota: string | null;
+  idempotencia: string;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqTraspasoLinea {
+  id: number;
+  traspaso_id: number;
+  company_id: number;
+  destino_id: number;
+  orden: number;
+  insumo_id: number;
+  insumo_destino_id: number;
+  nombre: string;
+  unidad: string;
+  nombre_destino: string;
+  unidad_destino: string;
+  /** En la unidad de la que envía. */
+  cantidad: number;
+  /** cantidad × factor = cantidad_destino (unidad de la que recibe). */
+  factor: number;
+  cantidad_destino: number;
+  /** El artículo se dio de alta en la lista de la que recibe con este traspaso. */
+  alta_destino: boolean;
+  registrado_en: string;
+}
+export interface FranqTraspasoCosto {
+  linea_id: number;
+  company_id: number;
+  destino_id: number;
+  /** Por unidad de la que envía, con IVA; null sin costo conocido. */
+  costo_unitario: number | null;
+  fuente: 'sucursal' | 'ciudad' | 'costeo' | 'sin-costo';
+}
+export interface FranqTraspasoCancelacion {
+  traspaso_id: number;
+  company_id: number;
+  destino_id: number;
+  motivo: string;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqTraspasoRecepcion {
+  id: number;
+  traspaso_id: number;
+  company_id: number;
+  destino_id: number;
+  completo: boolean;
+  observacion: string | null;
+  barista_id: number | null;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+export interface FranqTraspasoRecibido {
+  recepcion_id: number;
+  linea_id: number;
+  company_id: number;
+  destino_id: number;
+  /** En la unidad de la que recibe. */
+  recibido: number;
+}
+export type ResultadoTransito = 'regreso' | 'perdida';
+export interface FranqTraspasoResolucion {
+  linea_id: number;
+  company_id: number;
+  destino_id: number;
+  resultado: ResultadoTransito;
+  /** En la unidad de la que envía. */
+  cantidad: number;
+  nota: string | null;
+  nombre: string;
+  registrado_por: string;
+  registrado_en: string;
+}
+
 export interface FuncionesFranq {
+  franq_proveedor_guardar: {
+    Args: {
+      p_company: number;
+      p_id: number | null;
+      p_nombre: string;
+      p_contacto: string | null;
+      p_telefono: string | null;
+      p_correo: string | null;
+      p_notas: string | null;
+      p_activo: boolean;
+    };
+    Returns: number;
+  };
+  franq_proveedores_nombres: { Args: { p_company: number }; Returns: { id: number; nombre: string }[] };
+  franq_compra_crear: {
+    Args: {
+      p_company: number;
+      p_proveedor: number;
+      p_fecha_esperada: string | null;
+      p_nota: string | null;
+      p_lineas: RenglonCompra[];
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
+  franq_compra_cancelar: {
+    Args: { p_company: number; p_compra: number; p_motivo: string };
+    Returns: undefined;
+  };
+  franq_compra_precio: { Args: { p_company: number; p_linea: number; p_precio: number }; Returns: number };
+  franq_recibir_compra: {
+    Args: {
+      p_company: number;
+      p_compra: number;
+      p_recibido: { linea: number; recibido: number; pesado?: number | null }[];
+      p_observacion: string | null;
+      p_barista: number | null;
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
+  franq_entrada_directa: {
+    Args: {
+      p_company: number;
+      p_proveedor: number;
+      p_lineas: RenglonCompra[];
+      p_nota: string | null;
+      p_barista: number | null;
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
+  franq_compras_recepcion: { Args: { p_company: number; p_desde: string }; Returns: unknown };
   franq_ficha_recetas: { Args: { p_company: number }; Returns: unknown };
   franq_nivel_servicio: { Args: { p_company: number; p_desde: string; p_hasta: string }; Returns: unknown };
   franq_roles_base: { Args: { p_company: number }; Returns: number };
   franq_posicion_guardar: {
-    Args: { p_company: number; p_id: number | null; p_nombre: string; p_orden: number | null; p_activo: boolean };
+    Args: {
+      p_company: number;
+      p_id: number | null;
+      p_nombre: string;
+      p_orden: number | null;
+      p_activo: boolean;
+    };
     Returns: number;
   };
   franq_turno_guardar: {
@@ -426,7 +708,13 @@ export interface FuncionesFranq {
       p_unidad: string;
       p_orden: number | null;
       p_activo: boolean;
+      p_categoria?: string | null;
+      p_conteo_diario?: boolean | null;
     };
+    Returns: number;
+  };
+  franq_insumo_costo_guardar: {
+    Args: { p_company: number; p_insumo: number; p_costo: number };
     Returns: number;
   };
   franq_contar: {
@@ -440,6 +728,17 @@ export interface FuncionesFranq {
     Returns: number;
   };
   franq_conteo_estado: { Args: { p_company: number; p_dia: string }; Returns: EstadoConteo[] };
+  franq_factura_registrar: {
+    Args: {
+      p_company: number;
+      p_tipo: 'pedido' | 'compra';
+      p_id: number;
+      p_archivos: { ruta: string; nombre: string | null; tipo: string; tamano: number | null }[];
+      p_barista: number | null;
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
   franq_recibir: {
     Args: {
       p_company: number;
@@ -514,4 +813,41 @@ export interface FuncionesFranq {
     Returns: number;
   };
   franq_avisos: { Args: { p_company: number; p_desde: string; p_hasta: string }; Returns: FranqAviso[] };
+  franq_traspaso_destinos: { Args: { p_company: number }; Returns: number[] };
+  franq_traspaso_enviar: {
+    Args: {
+      p_company: number;
+      p_destino: number;
+      p_lineas: { insumo: number; cantidad: number; destino?: number | null }[];
+      p_nota: string | null;
+      p_idempotencia: string;
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
+  franq_traspaso_recibir: {
+    Args: {
+      p_company: number;
+      p_traspaso: number;
+      p_recibido: { linea: number; recibido: number }[];
+      p_observacion: string | null;
+      p_barista: number | null;
+      p_dispositivo: string | null;
+    };
+    Returns: number;
+  };
+  franq_traspaso_cancelar: {
+    Args: { p_company: number; p_traspaso: number; p_motivo: string; p_dispositivo: string | null };
+    Returns: undefined;
+  };
+  franq_traspaso_resolver: {
+    Args: {
+      p_company: number;
+      p_linea: number;
+      p_resultado: ResultadoTransito;
+      p_nota: string | null;
+      p_dispositivo: string | null;
+    };
+    Returns: undefined;
+  };
 }

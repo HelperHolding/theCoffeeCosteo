@@ -2,14 +2,12 @@
  * Tamaños verificados por producto (receta de Costeo): qué vaso del POS («Regular - …ml» / «Large - …ml») corresponde
  * a qué tamaño de Costeo. Lista explícita, NUNCA una regla global: solo productos con evidencia de precio por tamaño en
  * 532 (E1 del doc 16, lotes 3 y 4) o con la receta del recetario oficial 2026 (doc 42: Fresh Sodas, Iced Blueberry Matcha,
- * Matcha Iced Mint y los Gelato Frappés Coffee y Matcha). Quedan fuera, por ejemplo, el Grande de Chai Frap y el Gelato
- * Frappé Chai (el POS lo vende sin vaso: es de tamaño Único). «Sin vaso» solo se costea en productos de tamaño Único (ver costeo.ts).
+ * Matcha Iced Mint y los Gelato Frappés Coffee y Matcha). Queda fuera, por ejemplo, el Gelato Frappé Chai (el POS lo
+ * vende sin vaso: es de tamaño Único). «Sin vaso» se costea como Único o, si la receta tiene tamaños, como su Regular
+ * (Carlos, 2026-12-10; ver costeo.ts).
  * Cambiar esta lista exige evidencia y revisión, como un lote.
  */
 export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Large', 'Chica' | 'Grande'>>> = {
-  // Cold Drip V60 (1CDV60): Chica y Grande en Costeo. Ni el POS ni Rappi traen vaso; en Rappi va el chico por omisión
-  // (Carlo, 2026-11-03, VASO_UNICO_RAPPI). El «sin vaso» del POS sigue sin mapeo (E2, doc 16).
-  '7799a6fe-bf6f-4247-842c-a071588cd9ac': { Regular: 'Chica' },
   // True White (4TW)
   'a96339d6-80e7-440b-a33b-bca51440d8e6': { Regular: 'Chica', Large: 'Grande' }, // E1, doc 16
   // Americano (2AM)
@@ -23,6 +21,11 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   // Combos que el POS vende con Regular y Large (+$10): pasan a Chica y Grande con tamanos-combos-lote-1 (doc 45)
   // Iced Latte + Ham & Cheese Sandwich (MISICEDAPP)
   'e95e45e9-b5fc-4d10-ab5c-170e13cedf15': { Regular: 'Chica', Large: 'Grande' }, // doc 45
+  // Chica y Grande desde 2026-12-10 (Carlos: el Grande con las cantidades de la bebida grande; Gelato Chai, recetario de
+  // Canva p.47). Van con el SQL de tamaños: Único → Chica, Grande nuevo.
+  '0252e4e5-3d19-49c1-9f01-2b0f72c1e21b': { Regular: 'Chica', Large: 'Grande' }, // Gelato Frappé Chai (SHCI)
+  '370a151c-2cc8-4d54-bea6-0b81310637e7': { Regular: 'Chica', Large: 'Grande' }, // True White + Pain au Chocolat
+  '480a3080-d543-4540-adfc-d4e64ba06248': { Regular: 'Chica', Large: 'Grande' }, // Iced Latte + Cookie Tradicional
   // True White + Croissant filled with cheese and ham (TRWCROAPP)
   'fd4c5628-6681-47dd-ab01-2d0de8ae6d28': { Regular: 'Chica', Large: 'Grande' }, // doc 45
   // True White + Croissant Serrano & Gouda (TRUGOUAPP)
@@ -57,6 +60,9 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   'cb33752f-e335-46ec-b091-a8a2229eb946': { Regular: 'Chica', Large: 'Grande' }, // E1, doc 16
   // Iced Chocolate (ICECHOAPP)
   'c55e8b1f-300e-42f7-9c4a-f57b038c987e': { Regular: 'Chica', Large: 'Grande' }, // E1, doc 16
+  // Iced Mocha (ICEMOCAPP): vaso 14 oz Chica y 20 oz Grande en la receta; Rappi «Tradicional 440 ml» y «Grande 590 ml»
+  // (+$12), igual que el Iced Chocolate (2026-12-10)
+  '52ca3526-121b-4b47-b833-fe8b6aec473a': { Regular: 'Chica', Large: 'Grande' },
   // Sora Latte (Signature) (SOLAAUAPP)
   '2cc57a88-1966-4f7d-9604-461978c7c252': { Regular: 'Chica', Large: 'Grande' }, // E1, doc 16
   // Matcha Latte (5MC)
@@ -73,6 +79,16 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   '4fa37a2c-e30b-4e0b-89bc-210faa97522c': { Regular: 'Chica', Large: 'Grande' },
   // Peppermint Mocha Matcha Latte (PEPMMLAPP)
   '7378c4b9-2dc9-460b-8f35-5d27a38be89f': { Regular: 'Chica', Large: 'Grande' },
+  // Altas del recetario de Canva (2026-12-09): en los pedidos del POS del 6 y 8-dic llegan con «Regular - 240ml» /
+  // «Large - 355ml» (calientes) y «Regular - 440ml» / «Large - 600ml» (fríos), Large a +$12.
+  // Coconut Matcha Latte (COCMALAAP)
+  '58fff580-f38b-45f8-a14d-dfff4c2e8ad1': { Regular: 'Chica', Large: 'Grande' },
+  // Foam Coconut Matcha (FOACMAAPP)
+  '00c5e340-933f-44fa-a7f1-fc0ab38fc713': { Regular: 'Chica', Large: 'Grande' },
+  // Gingerbread Latte (GINBLAAPP)
+  '7e2f7ab3-908a-478e-b6b2-a2afdb043ae0': { Regular: 'Chica', Large: 'Grande' },
+  // Gingerbread Iced Latte (GINBILAPP)
+  'b0e6edcd-a1ac-4c53-ac20-7b7c4dd339db': { Regular: 'Chica', Large: 'Grande' },
   // Pumpkin Iced Latte (CPUMICAPP)
   '38847fe5-2d6f-4050-9fd7-aa94bb3d4024': { Regular: 'Chica', Large: 'Grande' }, // lote 3, doc 26
   // Pumpkin Latte (CPUMLAAPP)
@@ -88,7 +104,8 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   // Matcha Frap (FRAMATAPP)
   'bb72c7a6-d900-4d47-bf56-4a74654ccf4b': { Regular: 'Chica', Large: 'Grande' }, // lote 3, doc 26
   // Chai Frap (FRACHAAPP)
-  'a00da002-92a3-4a48-ab47-b62ee9aa6a13': { Regular: 'Chica' }, // lote 3, doc 26: Grande sin precio comparable
+  // Grande: 50 g de base, 200 ml de leche y 312 g de hielo, igual en el recetario de Canva (Carlos, 2026-12-10)
+  'a00da002-92a3-4a48-ab47-b62ee9aa6a13': { Regular: 'Chica', Large: 'Grande' }, // lote 3, doc 26
   // Iced Latte (5IL)
   'fcf0d45d-76b2-48a4-8d96-d8abc228eca8': { Regular: 'Chica', Large: 'Grande' }, // lote 4, doc 28
   // Urban Chocolate (4UC)
@@ -106,3 +123,15 @@ export const TAMANOS_VERIFICADOS: Record<string, Partial<Record<'Regular' | 'Lar
   // Matcha Iced Mint (7IC)
   '4b651700-0745-42fe-8e78-7b44dbdb66ee': { Regular: 'Chica', Large: 'Grande' }, // recetario oficial p.37, doc 42
 };
+
+/**
+ * Panes y alimentos de tamaño Único: un vaso en el ticket (p. ej. «Large») es un error de captura y se costea el Único
+ * (Carlos, 2026-12-10: «es un pan, no tiene tamaño»).
+ */
+export const SIN_TAMANO: ReadonlySet<string> = new Set([
+  'dfc7c79e-a484-4e61-8306-063acc0fe9c8', // Banana Cake
+  // Sándwiches de tamaño Único: Rappi a veces manda un vaso (2026-12-11, misma regla)
+  'ff0a88ca-d7c0-4d73-84a3-125815f9274e', // Grilled Ham Cheese and Tomato Sandwich (BR3)
+  'ae3742b2-0188-4fc3-88c4-533a8ecb40c9', // Grilled Ham & Cheese Sandwich (MQ1)
+  '9c5f7529-8809-464a-a61a-911d507e2d03', // Grilled Cheese Sandwich (QQ2)
+]);

@@ -31,40 +31,60 @@ const pedido: PedidoVista = {
   ],
 };
 
-describe('etiqueta de pedido', () => {
-  it('una etiqueta por producto, con tamaño aparte, opciones y para quién es; sin precios', () => {
-    const e = datosEtiquetas(pedido, 'Essentia');
+describe('etiqueta de pedido (diseño 2026-12-10, 80 × 50 mm)', () => {
+  it('una etiqueta por producto: encabezado, tamaño aparte, opciones tal cual del POS y canal; sin precios', () => {
+    const e = datosEtiquetas(pedido);
     expect(e).toHaveLength(2);
     expect(e[0]).toEqual({
+      encabezado: 'Pedido #2490326996 • 20 de Nov • 05:15 pm',
       producto: 'Chai Iced Latte',
-      tamano: { nombre: 'REGULAR', ml: '440 ml' },
+      tamano: 'REGULAR • 440 mL',
       opciones: ['Double shot (36ml)', 'Lactose free', 'Without Honey'],
-      paraGrande: 'RAPPI',
-      paraDetalle: 'Orden #2490326996',
-      cuando: '17:15 · 20 nov',
-      numero: 1,
-      total: 2,
-      sucursal: 'Essentia',
+      para: 'Rappi',
     });
     expect(JSON.stringify(e)).not.toMatch(/92|9200|\$/);
   });
 
-  it('solo los productos pedidos; mostrador lleva el número del POS', () => {
-    const e = datosEtiquetas({ ...pedido, origen: 'mostrador', numeroPedidoRappi: null }, 'Essentia', [1]);
-    expect(e.map((x) => [x.producto, x.numero, x.total, x.paraGrande, x.paraDetalle])).toEqual([
-      ['Croissant <relleno> & "jamón"', 2, 2, '#6996', 'Mostrador'],
+  it('solo los productos pedidos; mostrador lleva los últimos 4 del ticket y «Punto de Venta»', () => {
+    const e = datosEtiquetas(
+      { ...pedido, origen: 'mostrador', numeroPedidoRappi: null, hora: '08:45:10' },
+      [1],
+    );
+    expect(e.map((x) => [x.producto, x.encabezado, x.para])).toEqual([
+      ['Croissant <relleno> & "jamón"', 'Pedido #6996 • 20 de Nov • 08:45 am', 'Punto de Venta'],
     ]);
   });
 
-  it('el HTML escapa el texto y define el tamaño de la etiqueta', () => {
-    const html = htmlEtiquetas(datosEtiquetas(pedido, 'Essentia'));
-    expect(html).toContain('@page { size: 50mm 80mm');
+  it('hora de 12 h: medianoche y mediodía; app y origen sin dato; tamaño sin ml', () => {
+    const base = { ...pedido, lineas: [{ ...pedido.lineas[0], customs: [c('Large')] }] };
+    expect(datosEtiquetas({ ...base, hora: '00:05:00', origen: 'app' })[0]).toMatchObject({
+      encabezado: 'Pedido #6996 • 20 de Nov • 12:05 am',
+      para: 'App The Coffee',
+      tamano: 'LARGE',
+      opciones: [],
+    });
+    expect(datosEtiquetas({ ...base, hora: '12:30:00', origen: 'desconocido' })[0].encabezado).toMatch(
+      /12:30 pm$/,
+    );
+    // Rappi sin orden validada: cae al id del pedido.
+    expect(datosEtiquetas({ ...base, numeroPedidoRappi: null })[0].encabezado).toMatch(
+      /^Pedido #2490326996 /,
+    );
+  });
+
+  it('el HTML escapa el texto, define 80 × 50 mm, la franja de marca y el ajuste para que todo quepa', () => {
+    const html = htmlEtiquetas(datosEtiquetas(pedido));
+    expect(html).toContain('@page { size: 80mm 50mm');
     expect(html).toContain('Croissant &lt;relleno&gt; &amp; &quot;jamón&quot;');
     expect(html).not.toContain('<relleno>');
     expect(html.match(/class="et"/g)).toHaveLength(2);
     expect(html).toContain('the coffee.');
-    expect(html).toContain('Zen+Kaku+Gothic+New');
-    expect(html).toContain('Sin cambios · como viene');
-    expect(html).toContain('REGULAR <b>440 ml</b>');
+    expect(html).toContain('ザ・コーヒー');
+    expect(html).toContain('family=Roboto');
+    expect(html).toContain('<li>Sin modificaciones</li>');
+    expect(html).toContain('<p class="tm">REGULAR • 440 mL</p>');
+    expect(html).toContain('<span>PARA</span> Rappi');
+    expect(html).toContain('window.ajustarEtiquetas');
+    expect(html).toContain('.et:last-of-type');
   });
 });

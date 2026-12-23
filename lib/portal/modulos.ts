@@ -2,14 +2,23 @@ import type { NivelModulo } from '../supabase/database.types';
 import { tieneCosteo } from './roles';
 
 /** Módulos del portal. Para agregar uno: una entrada aquí, su route group y su navegación. */
-export type IdModulo = 'costeo' | 'crm' | 'sucursales' | 'bi' | 'comercializadora' | 'franquiciatarios';
+export type IdModulo =
+  'costeo' | 'crm' | 'sucursales' | 'bi' | 'comercializadora' | 'franquiciatarios' | 'rh';
 /**
  * Accesos explícitos por módulo (tabla perfil_modulos). Costeo no la necesita (sale de perfiles.rol).
+ * 'soporte': atiende el Help Desk (no es un módulo visible; «Ayuda» la ven todos).
  * 'sucursales_costeo': ver el Costeo de sus sucursales dentro de Sucursales, sin entrar al módulo Costeo.
  */
 export type Accesos = Partial<
   Record<
-    'crm' | 'sucursales' | 'sucursales_costeo' | 'bi' | 'comercializadora' | 'franquiciatarios',
+    | 'crm'
+    | 'sucursales'
+    | 'sucursales_costeo'
+    | 'bi'
+    | 'comercializadora'
+    | 'franquiciatarios'
+    | 'soporte'
+    | 'rh',
     NivelModulo
   >
 >;
@@ -68,6 +77,14 @@ export const modulos: Modulo[] = [
     href: '/franquiciatarios',
     // Además del módulo, cada sucursal requiere una membresía activa (franq_miembros); lo exige franq_rol.
     acceso: (a) => a.franquiciatarios !== undefined,
+  },
+  {
+    id: 'rh',
+    nombre: 'RH',
+    descripcion: 'Plantilla, cobertura y rotación de personal, leídas en vivo de los Sheets de RH.',
+    href: '/rh',
+    // Solo con la fila 'rh' en perfil_modulos (al arrancar, los 4 desarrolladores; migración 124).
+    acceso: (a) => a.rh !== undefined,
   },
 ];
 

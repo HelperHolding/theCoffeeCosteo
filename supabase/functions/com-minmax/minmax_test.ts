@@ -30,7 +30,7 @@ const base: Entradas = {
 Deno.test("calcular: venta sin aperturas, LT de com_lead_times, kit y exclusiones", () => {
   const r = calcular(base);
   assertEquals(r.kits, [{ sku: "V", promedio_calc: 4, aperturas_muestra: 1 }]);
-  assertEquals(r.minmax.map((m) => m.sku), ["V"]);          // café y Compra Unica fuera
+  assertEquals(r.minmax.map((m) => m.sku), ["V", "U"]);     // café fuera; Compra Unica dentro (solo Inactivo queda fuera, 2026-12-03)
   const v = r.minmax[0];
   assertEquals(v.venta_diaria, 20);                          // 600/30, sin el pedido de apertura
   assertEquals(v.lead_time, 9);
@@ -38,6 +38,29 @@ Deno.test("calcular: venta sin aperturas, LT de com_lead_times, kit y exclusione
   assertEquals(v.minimo_calc, 20 * 19 + 4);
   assertEquals(v.maximo_calc, 20 * 34 + 4);
   assertEquals(r.aperturasProximas, 1);
+});
+
+Deno.test("calcular: el estatus de Zoho (zoho_estatus) manda sobre el del catálogo, aunque el sync esté en modo registrar", () => {
+  const sku = (s: string, estatus: string, zoho_estatus: string | null) =>
+    ({ sku: s, estatus, zoho_estatus, created_at: "2025-01-01T12:00:00Z", zoho_lead_time: 3 });
+  const r = calcular({ ...base, catalogo: [
+    sku("INACTIVO-EN-ZOHO", "Compra Recurrente", "Inactivo"),     // inactivado en Zoho: fuera
+    sku("NUEVO-ACTIVO", "Prueba", "Compra Recurrente"),           // nuevo, activo en Zoho y sin historial: dentro
+    sku("SIN-DATO", "Compra Recurrente", null),                    // Zoho sin estatus operativo: queda el del catálogo
+    sku("HASTA-AGOTAR", "Compra Recurrente", "Hasta Agotar Existencias"),
+    sku("PRUEBA", "Inactivo", "Prueba"),
+    sku("UNICA", "Compra Recurrente", "Compra Unica"),
+    sku("INACTIVO-CATALOGO", "Inactivo", null),                    // sin dato de Zoho e inactivo en el catálogo: fuera
+  ] });
+  // Pedido del usuario 2026-12-03: entran Compra Recurrente, Prueba, Compra Única y Hasta Agotar Existencias; solo Inactivo fuera.
+  assertEquals(r.minmax.map((m) => m.sku), ["NUEVO-ACTIVO", "SIN-DATO", "HASTA-AGOTAR", "PRUEBA", "UNICA"]);
+  const nuevo = r.minmax[0];
+  assertEquals([nuevo.venta_diaria, nuevo.lead_time], [0, 3]);    // sin historial: entra con venta 0
+});
+
+Deno.test("calcular: ventanas del mínimo y del máximo por SKU (LT + seguridad [+ cobertura]) para la proyección", () => {
+  const r = calcular(base);
+  assertEquals(r.ventanas, { V: { min: 9 + 10, max: 9 + 10 + 15 }, U: { min: 5 + 10, max: 5 + 10 + 15 } });
 });
 
 Deno.test("calcular: con la configuración de producción los pedidos de apertura siguen fuera de la venta", () => {
@@ -96,28 +119,50 @@ Deno.test("calcular: sin LT en ningún lado usa lt_default y lo anota", () => {
 
 function dbEscritura() {
   const ops: string[] = [];
+  const borrados: string[][] = [];
   const db = {
     from: (t: string) => ({
       upsert: () => { ops.push("upsert:" + t); return Promise.resolve({ error: null }); },
-      delete: () => ({ not: () => { ops.push("delete:" + t); return Promise.resolve({ error: null }); } }),
+      delete: () => {
+        // Encadena los filtros del borrado (not, is…) y los anota.
+        const filtros: string[] = [];
+        const q = {
+          not: (c: string, op: string, v: string) => (filtros.push(`not ${c} ${op} ${v}`), q),
+          is: (c: string, v: unknown) => (filtros.push(`is ${c} ${v}`), q),
+          then: (ok: (v: unknown) => unknown) => {
+            ops.push("delete:" + t);
+            borrados.push(filtros);
+            return Promise.resolve({ error: null }).then(ok);
+          },
+        };
+        return q;
+      },
     }),
   } as never;
-  return { db, ops };
+  return { db, ops, borrados };
 }
 
 const sinSerie = { u: {}, hist: 30, vida: {}, sinMapa: 0 };
 
 Deno.test("escribir: sin filas de mín/máx no borra la tabla", async () => {
   const { db, ops } = dbEscritura();
-  await escribir(db, { kits: [], minmax: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], serie: sinSerie }, "2026-10-30T12:30:00Z");
+  await escribir(db, { kits: [], minmax: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, serie: sinSerie }, "2026-10-30T12:30:00Z");
   assertEquals(ops, []);
 });
 
 Deno.test("escribir: con filas hace upsert y limpia las no vigentes", async () => {
   const { db, ops } = dbEscritura();
-  await escribir(db, { kits: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], serie: sinSerie, minmax: [{ sku: "V", venta_diaria: 1, lead_time: 7,
+  await escribir(db, { kits: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, serie: sinSerie, minmax: [{ sku: "V", venta_diaria: 1, lead_time: 7,
     kits_min: 0, kits_max: 0, minimo_calc: 17, maximo_calc: 32, nota: null }] }, "2026-10-30T12:30:00Z");
   assertEquals(ops, ["upsert:com_minmax", "delete:com_minmax"]);
+});
+
+Deno.test("escribir: no borra las filas con mín/máx capturados a mano (p. ej. de un artículo inactivado en Zoho)", async () => {
+  const { db, borrados } = dbEscritura();
+  await escribir(db, { kits: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, serie: sinSerie, minmax: [{ sku: "V", venta_diaria: 1, lead_time: 7,
+    kits_min: 0, kits_max: 0, minimo_calc: 17, maximo_calc: 32, nota: null }] }, "2026-10-30T12:30:00Z");
+  // Solo salen las filas fuera del cálculo sin ningún valor manual: al reactivarse, el artículo recupera su mín/máx.
+  assertEquals(borrados, [['not sku in ("V")', "is minimo_manual null", "is maximo_manual null"]]);
 });
 
 const cat1 = (x: Record<string, unknown>) => [{ sku: "V", estatus: "Compra Recurrente", created_at: "2025-01-01T12:00:00Z", zoho_lead_time: null, ...x }];
@@ -155,9 +200,9 @@ Deno.test("calcular: dias_seguridad negativo o NaN usa el global", () => {
 
 Deno.test("calcular: kitUsado (manual o promedio) y fechasKit para la proyección de pagos", () => {
   const r = calcular(base);
-  assertEquals(r.kitUsado, { V: 4 });
+  assertEquals(r.kitUsado, { V: 4, U: 0 });
   assertEquals(r.fechasKit.length, r.aperturasProximas);
-  assertEquals(calcular({ ...base, kitManual: { V: 7 } }).kitUsado, { V: 7 });
+  assertEquals(calcular({ ...base, kitManual: { V: 7 } }).kitUsado, { V: 7, U: 0 });
 });
 
 Deno.test("curvasDemanda: D(0)=0, no decrece y coincide con la demanda del mínimo", () => {

@@ -22,7 +22,10 @@ import type {
 import { configDe } from '../../../lib/sucursales/config';
 import { construirTira, sinDatosSensibles } from '../../../lib/franquiciatarios/ventas';
 import { enZona, sumarDias } from '../../../lib/sucursales/tiempo';
-import { restaurarEstado, sembrado, tienda } from './franq-acciones';
+import { facturasArnes, restaurarEstado, sembrado, SUCURSAL, tienda } from './franq-acciones';
+import { InventarioSemanal } from '../../../components/franquiciatarios/inventario-semanal';
+import { inventarioDeHoy, ultimoInventario } from '../../../lib/franquiciatarios/conteos';
+import type { FacturaVista } from '../../../lib/franquiciatarios/facturas';
 import { GRABAR, REAL } from './franq-real';
 import { rappiArnes } from './sucursales';
 import { PropuestaGerente } from './propuesta-gerente';
@@ -54,7 +57,31 @@ import { armarPyl, fijosVigentes, metasDe } from '../../../lib/franquiciatarios/
 import type { PylMes } from '../../../lib/franquiciatarios/pyl-servidor';
 import { armarPedidos } from '../../../lib/franquiciatarios/pedidos';
 import { EntradasFranq, ExistenciasFranq } from '../../../components/franquiciatarios/existencias';
-import { armarExistencias, vigentesEntrada, type ConsumoPorDia } from '../../../lib/franquiciatarios/existencias';
+import {
+  armarExistencias,
+  conversionesDePedido,
+  pesablesDePedido,
+  vigentesEntrada,
+  type ConsumoPorDia,
+} from '../../../lib/franquiciatarios/existencias';
+import {
+  CompraPorRecibir,
+  CompraRecibida,
+  SinSolicitud,
+} from '../../../components/franquiciatarios/recepciones';
+import { CompraGestor, NuevaCompra } from '../../../components/franquiciatarios/compras';
+import { ProveedoresFranq } from '../../../components/franquiciatarios/proveedores';
+import { ValorInventarioFranq } from '../../../components/franquiciatarios/valor';
+import { armarValor, type CosteoInsumo } from '../../../lib/franquiciatarios/valor';
+import { costosInsumo } from './franq-acciones';
+import { armarComprasGestor } from '../../../lib/franquiciatarios/compras';
+import { armarTraspasos, porRecibir } from '../../../lib/franquiciatarios/traspasos';
+import {
+  NuevoTraspaso,
+  TraspasoPorRecibir,
+  TraspasoTarjeta,
+} from '../../../components/franquiciatarios/traspasos';
+import { ClipboardCheck as IcoPorRecibir, History as IcoHistorial, Send as IcoEnviar } from 'lucide-react';
 
 /**
  * Franquiciatarios con DATOS SINTÉTICOS (sin Auth ni base): las acciones corren contra un estado en memoria con las
@@ -73,13 +100,14 @@ tienda.rol = (p.get('rol') ?? 'barista') as typeof tienda.rol;
 tienda.sinRed = p.get('sinred') === '1';
 tienda.dia = diaOperacion();
 
-// Plantilla v2 (la misma de la migración 79: rutina de turno del PDF de Operaciones).
+// Plantilla v3 (migración 118: la v2 del PDF de Operaciones con «durante» 2 veces por turno).
 type PuntoArnes = {
   a: string;
   e: string;
   tipo?: 'recurrente';
   cada?: number;
   margen?: number;
+  veces?: number;
   dato?: string;
   corte?: 'parcial' | 'dia';
 };
@@ -120,41 +148,41 @@ const PLANTILLA: [SeccionClave, string, TipoFirma[], PuntoArnes[]][] = [
     [
       {
         a: 'Reabastecer barra',
-        e: 'Logística · insumos de barra: desechables, leches y café; según demanda',
+        e: 'Logística · insumos de barra: desechables, leches y café; 2 veces por turno',
         tipo: 'recurrente',
+        veces: 2,
       },
       {
         a: 'Hacer previas',
-        e: 'Preparación · mise en place: jarabes, toppings y bases; según consumo',
+        e: 'Preparación · mise en place: jarabes, toppings y bases; 2 veces por turno',
         tipo: 'recurrente',
+        veces: 2,
       },
       {
         a: 'Hacer preparados',
-        e: 'Producción · recetas base: mezclas estándar de la casa; por lote o demanda',
+        e: 'Producción · recetas base: mezclas estándar de la casa; 2 veces por turno',
         tipo: 'recurrente',
+        veces: 2,
         dato: 'Qué se preparó',
       },
       {
         a: 'Revisar cold brew',
-        e: 'Calidad · bebidas frías: tiempo de extracción y nivel; cada 2 a 4 horas',
+        e: 'Calidad · bebidas frías: tiempo de extracción y nivel; 2 veces por turno',
         tipo: 'recurrente',
-        cada: 120,
-        margen: 120,
+        veces: 2,
         dato: 'Inicio de extracción y nivel',
       },
       {
         a: 'Cambiar sanitizantes',
-        e: 'Higiene · inocuidad: reemplazo total de la solución; cada 2 horas',
+        e: 'Higiene · inocuidad: reemplazo total de la solución; 2 veces por turno',
         tipo: 'recurrente',
-        cada: 120,
-        margen: 15,
+        veces: 2,
       },
       {
         a: 'Revisar baños',
-        e: 'Servicio · experiencia de cliente: limpieza, papel y jabón; cada hora',
+        e: 'Servicio · experiencia de cliente: limpieza, papel y jabón; 2 veces por turno',
         tipo: 'recurrente',
-        cada: 60,
-        margen: 15,
+        veces: 2,
       },
     ],
   ],
@@ -221,6 +249,7 @@ PLANTILLA.forEach(([clave, nombre, firmas, ps], i) => {
       tipo: x.tipo ?? 'unico',
       cada_min: x.cada ?? null,
       margen_min: x.margen ?? null,
+      veces_turno: x.veces ?? null,
       dato: x.dato ?? null,
       corte: x.corte ?? null,
     };
@@ -690,7 +719,9 @@ window.fetch = async (entrada, init) => {
       GRABAR ? { rappi: rappiArnes } : {},
     );
     return Response.json(
-      sinDatosSensibles(GRABAR ? t : { ...t, sucursal: { ...t.sucursal, nombre: 'Essentia', ciudad: 'Guadalajara' } }),
+      sinDatosSensibles(
+        GRABAR ? t : { ...t, sucursal: { ...t.sucursal, nombre: 'Essentia', ciudad: 'Guadalajara' } },
+      ),
     );
   }
   const r = await fetchPrevio(`/api/sucursales/${cfgVentas.companyId}/${m[2]}${url.search}`, init);
@@ -754,7 +785,9 @@ export function VistaFranquiciatarios() {
   const gestor = tienda.rol !== 'barista';
   // Solo la cuenta de baristas declara un nombre en el dispositivo (como en las páginas reales).
   const elegido =
-    tienda.rol === 'barista' ? (tienda.baristas.find((b) => b.id === tienda.elegido && b.activo) ?? null) : null;
+    tienda.rol === 'barista'
+      ? (tienda.baristas.find((b) => b.id === tienda.elegido && b.activo) ?? null)
+      : null;
   if (GRABAR) tienda.perfil = tienda.rol === 'franquiciatario' ? 'Halim' : 'Gerente Essentia';
   const necesitaNombre = tienda.rol === 'barista' && !elegido;
   const base = '/franquiciatarios/514';
@@ -777,6 +810,12 @@ export function VistaFranquiciatarios() {
       mermas: 'Mermas',
       roles: gestor ? 'Roles por posición' : 'Roles de hoy',
       recetas: 'Recetas',
+      traspasos: 'Traspasos',
+      proveedores: 'Proveedores',
+      compras: 'Compras',
+      recepciones: 'Recepciones',
+      'inventario-semanal': 'Inventario',
+      valor: 'Inventario',
       servicio: 'Tiempo de preparación',
       sucursales: 'Mis sucursales',
     }[vista] ?? 'Hoy';
@@ -791,12 +830,31 @@ export function VistaFranquiciatarios() {
       }}
       seccion="franquiciatarios"
       visibles={['franquiciatarios']}
-      franquicia={vista === 'sucursales' ? undefined : { companyId: 514, nombre: 'Essentia', gestor, varias: tienda.rol === 'franquiciatario' }}
+      franquicia={
+        vista === 'sucursales'
+          ? undefined
+          : {
+              companyId: SUCURSAL,
+              nombre: SUCURSAL === 514 ? 'Essentia' : (NOMBRE_GDL[SUCURSAL] ?? 'Essentia'),
+              gestor,
+              pyl: tienda.rol === 'franquiciatario',
+              varias: tienda.rol === 'franquiciatario',
+              traspasos: true,
+            }
+      }
     >
-      {!GRABAR && <p className="aviso">PRUEBA VISUAL · DATOS SINTÉTICOS · Sin Auth ni conexión a bases de datos</p>}
+      {!GRABAR && (
+        <p className="aviso">PRUEBA VISUAL · DATOS SINTÉTICOS · Sin Auth ni conexión a bases de datos</p>
+      )}
       {p.get('admin') === '1' && <VerComo rol={tienda.rol} />}
       <Encabezado
-        area={vista === 'sucursales' ? 'Operación' : 'Essentia'}
+        area={
+          vista === 'sucursales'
+            ? 'Operación'
+            : SUCURSAL === 514
+              ? 'Essentia'
+              : (NOMBRE_GDL[SUCURSAL] ?? 'Essentia')
+        }
         titulo={titulo}
         descripcion={
           descripcionFija ?? (
@@ -806,7 +864,7 @@ export function VistaFranquiciatarios() {
           )
         }
       />
-      {(vista === 'hoy' || vista === 'checklist') && necesitaNombre ? (
+      {['hoy', 'checklist', 'inventario-semanal'].includes(vista) && necesitaNombre ? (
         <QuienEres companyId={514} nombres={tienda.baristas.filter((b) => b.activo)} />
       ) : vista === 'hoy' ? (
         <>
@@ -825,6 +883,7 @@ export function VistaFranquiciatarios() {
             quien={elegido?.nombre ?? tienda.perfil}
             gestor={gestor}
             editable
+            turno={dia.turno}
           />
         </>
       ) : vista === 'ventas' ? (
@@ -835,6 +894,16 @@ export function VistaFranquiciatarios() {
           rappi
           dias={Array.from({ length: 7 }, (_, i) => sumarDias(hoyVentas, -i))}
         />
+      ) : vista === 'valor' ? (
+        <ValorInventarioFranq companyId={514} datos={valorArnes()} />
+      ) : vista === 'recepciones' ? (
+        <RecepcionesArnes />
+      ) : vista === 'traspasos' ? (
+        <TraspasosArnes />
+      ) : vista === 'compras' ? (
+        <ComprasArnes />
+      ) : vista === 'proveedores' ? (
+        <ProveedoresFranq companyId={514} proveedores={tienda.proveedores} />
       ) : vista === 'pedidos' ? (
         <PedidosFranq
           companyId={514}
@@ -898,10 +967,13 @@ export function VistaFranquiciatarios() {
         <ServicioFranq s={servicioArnes()} />
       ) : vista === 'pyl' ? (
         <PylFranq companyId={514} datos={pylArnes()} enCurso />
+      ) : vista === 'inventario-semanal' ? (
+        <InventarioSemanalArnes />
       ) : vista === 'inventario' ? (
         <InventarioFranq
           companyId={514}
           insumos={tienda.insumos}
+          ultimo={ultimoInventario(tienda.insumos, tienda.conteos)}
           {...armarHistorial(tienda.insumos, tienda.conteos)}
         />
       ) : vista === 'propuesta' ? (
@@ -916,7 +988,14 @@ export function VistaFranquiciatarios() {
 }
 
 // Ficha sintética (nombres del recetario; cantidades ilustrativas).
-const L = (receta_id: string, tamano: string | null, insumo: string, unidad: string, cantidad: number, sub?: string) => ({
+const L = (
+  receta_id: string,
+  tamano: string | null,
+  insumo: string,
+  unidad: string,
+  cantidad: number,
+  sub?: string,
+) => ({
   receta_id,
   tamano,
   orden: 0,
@@ -999,8 +1078,24 @@ function sembrarF6() {
     tienda.posiciones.push({ id: 900 + i, company_id: 514, nombre, orden: i + 1, activo: true }),
   );
   tienda.turnos.push(
-    { id: 950, company_id: 514, nombre: 'Matutino', entrada: '07:00:00', salida: '15:00:00', orden: 1, activo: true },
-    { id: 951, company_id: 514, nombre: 'Vespertino', entrada: '15:00:00', salida: '22:00:00', orden: 2, activo: true },
+    {
+      id: 950,
+      company_id: 514,
+      nombre: 'Matutino',
+      entrada: '07:00:00',
+      salida: '15:00:00',
+      orden: 1,
+      activo: true,
+    },
+    {
+      id: 951,
+      company_id: 514,
+      nombre: 'Vespertino',
+      entrada: '15:00:00',
+      salida: '22:00:00',
+      orden: 2,
+      activo: true,
+    },
   );
   const lunes = lunesDe(tienda.dia);
   let aid = 5000;
@@ -1027,7 +1122,14 @@ function sembrarF6() {
         registrado_en: '2026-11-15T15:00:00Z',
       });
     });
-  const m = (insumo: number, cantidad: number, motivo: MotivoMerma, nombre: string, h: number, nota?: string) =>
+  const m = (
+    insumo: number,
+    cantidad: number,
+    motivo: MotivoMerma,
+    nombre: string,
+    h: number,
+    nota?: string,
+  ) =>
     tienda.mermas.push({
       id: aid++,
       company_id: 514,
@@ -1063,7 +1165,7 @@ function mermasArnes(gestor: boolean): MermasDia {
   insumos.forEach((i, k) => {
     if (!i.insumo_id) return;
     const pres = Number(/paquete de (\d+)/.exec(i.unidad)?.[1] ?? 1);
-    costeo.set(i.insumo_id, { presentacion: pres, costoUnitario: pres > 1 ? 0.45 / pres * 100 : 12 + k });
+    costeo.set(i.insumo_id, { presentacion: pres, costoUnitario: pres > 1 ? (0.45 / pres) * 100 : 12 + k });
     consumo.set(i.insumo_id, (k % 4 === 1 ? 0 : 6 + k * 3) * (pres > 1 ? pres : 1));
   });
   return {
@@ -1123,6 +1225,7 @@ function existenciasArnes() {
         conteos: tienda.conteos,
         entradas: tienda.entradas,
         mermas: tienda.mermas,
+        salidas: tienda.traspasoLineas.filter((l) => l.company_id === 514),
         consumo: r.consumo.dias ? consumo : null,
         presentaciones: tienda.presentaciones,
         hoy: tienda.dia,
@@ -1151,6 +1254,7 @@ function existenciasArnes() {
       conteos: tienda.conteos,
       entradas: tienda.entradas,
       mermas: tienda.mermas,
+      salidas: tienda.traspasoLineas.filter((l) => l.company_id === 514),
       consumo,
       presentaciones: tienda.presentaciones,
       hoy: tienda.dia,
@@ -1220,8 +1324,24 @@ function sembrarReal() {
     tienda.posiciones.push({ id: 900 + i, company_id: 514, nombre, orden: i + 1, activo: true }),
   );
   tienda.turnos.push(
-    { id: 950, company_id: 514, nombre: 'Matutino', entrada: '07:00:00', salida: '15:00:00', orden: 1, activo: true },
-    { id: 951, company_id: 514, nombre: 'Vespertino', entrada: '15:00:00', salida: '22:00:00', orden: 2, activo: true },
+    {
+      id: 950,
+      company_id: 514,
+      nombre: 'Matutino',
+      entrada: '07:00:00',
+      salida: '15:00:00',
+      orden: 1,
+      activo: true,
+    },
+    {
+      id: 951,
+      company_id: 514,
+      nombre: 'Vespertino',
+      entrada: '15:00:00',
+      salida: '22:00:00',
+      orden: 2,
+      activo: true,
+    },
   );
   const lunes = lunesDe(tienda.dia);
   let aid = 5000;
@@ -1252,9 +1372,12 @@ if (GRABAR && !restaurarEstado()) {
 
 /** Descripciones de las páginas reales (app/(franquiciatarios)/…/page.tsx), para que el video se vea como el portal. */
 const DESCRIPCIONES: Record<string, string> = {
-  sucursales: 'El día de cada sucursal: avance de los checklists, avisos y venta de hoy. Ábrela para ver el detalle.',
-  avisos: 'Los «No» vigentes con su observación y las incidencias del periodo. Una corrección queda junto al registro original.',
-  equipo: 'Nombres de la cuenta de baristas de la sucursal. Cada registro guarda el nombre que eligió quien lo hizo.',
+  sucursales:
+    'El día de cada sucursal: avance de los checklists, avisos y venta de hoy. Ábrela para ver el detalle.',
+  avisos:
+    'Los «No» vigentes con su observación y las incidencias del periodo. Una corrección queda junto al registro original.',
+  equipo:
+    'Nombres de la cuenta de baristas de la sucursal. Cada registro guarda el nombre que eligió quien lo hizo.',
   existencias: 'Lo que debería haber de cada insumo crítico: conteo, entradas, consumo por recetas y mermas.',
   inventario: 'Insumos críticos que se cuentan en cada turno y lo que se contó en la última semana.',
   pedidos:
@@ -1272,7 +1395,9 @@ const DESCRIPCIONES: Record<string, string> = {
  * cada sucursal (copia del resumen del corte); las demás todavía no llenan checklists.
  */
 function MisSucursales() {
-  const lista = (REAL?.sucursales ?? [{ companyId: 514, nombre: 'Essentia', ciudad: 'Guadalajara', ubicacion: null }])
+  const lista = (
+    REAL?.sucursales ?? [{ companyId: 514, nombre: 'Essentia', ciudad: 'Guadalajara', ubicacion: null }]
+  )
     .slice()
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const dia = armarDia({
@@ -1303,10 +1428,14 @@ function MisSucursales() {
               secciones: dia.secciones.map((s) => ({
                 clave: s.clave,
                 nombre: s.nombre,
-                avance: x.companyId === 514 && s.puntos.length ? Math.min(1, s.respondidos / s.puntos.length) : 0,
+                avance:
+                  x.companyId === 514 && s.puntos.length ? Math.min(1, s.respondidos / s.puntos.length) : 0,
                 estado: s.estado,
               })),
-              avisos: x.companyId === 514 ? dia.secciones.reduce((a, s) => a + s.noes, 0) + dia.incidencias.length : 0,
+              avisos:
+                x.companyId === 514
+                  ? dia.secciones.reduce((a, s) => a + s.noes, 0) + dia.incidencias.length
+                  : 0,
               ventaCent: x.ventaCent ?? null,
               corteSegundo: x.corteSegundo ?? null,
             }}
@@ -1370,3 +1499,596 @@ if (GRABAR)
       }),
     ),
   ).observe(document.body, { childList: true });
+
+// ── Recepciones, Compras y Proveedores (migración 109) con datos sintéticos ─────────────────────────────────────
+// En los videos (grabar) la barista de la entrada directa es una del equipo grabado.
+const BARISTA_109 = GRABAR ? 'Ana Torres' : 'Ana López';
+function sembrar109() {
+  // Con estado restaurado (grabar) ya viene sembrado: no se duplica al navegar.
+  if (estado === 'vacio' || tienda.proveedores.length) return;
+  const prov = (id: number, nombre: string, contacto: string | null, telefono: string | null) =>
+    tienda.proveedores.push({
+      id,
+      company_id: 514,
+      nombre,
+      contacto,
+      telefono,
+      correo: null,
+      notas: null,
+      activo: true,
+      creado_por: 'g',
+      creado_en: '2026-12-01T15:00:00Z',
+      actualizado_por: null,
+      actualizado_en: null,
+    });
+  prov(8001, 'Panadería Sol', 'Don Memo', '33 1234 5678');
+  prov(8002, 'Lácteos del Norte', 'Ruth', '33 8765 4321');
+  prov(8003, 'Hielo Polar', null, null);
+  const leche = tienda.insumos.find((i) => /leche entera/i.test(i.nombre)) ?? tienda.insumos[0];
+  const croissant = tienda.insumos.find((i) => /croissant/i.test(i.nombre)) ?? tienda.insumos[1];
+  // Peso real (migración 113): un perecedero en kg que se pesa al recibir.
+  const jitomate = {
+    ...tienda.insumos[0],
+    id: 8900,
+    insumo_id: null,
+    nombre: 'Jitomate saladet',
+    unidad: 'kg',
+    orden: 999,
+    categoria: 'PERECEDEROS',
+  };
+  tienda.insumos.push(jitomate);
+  const compra = (id: number, proveedor: number, dias: number, sin = false) =>
+    tienda.compras.push({
+      id,
+      company_id: 514,
+      proveedor_id: proveedor,
+      sin_solicitud: sin,
+      fecha_esperada: sin ? null : sumarDias(tienda.dia, 1),
+      nota: sin ? null : 'Dejar en bodega',
+      barista_id: sin ? 1 : null,
+      nombre: sin ? BARISTA_109 : tienda.perfil,
+      registrado_por: 'g',
+      registrado_en: `${sumarDias(tienda.dia, -dias)}T15:00:00Z`,
+    });
+  const linea = (
+    id: number,
+    compraId: number,
+    orden: number,
+    ins: (typeof tienda.insumos)[number] | null,
+    cant: number,
+    precio: number | null,
+    desc?: string,
+    unidad?: string,
+  ) =>
+    tienda.compraLineas.push({
+      id,
+      compra_id: compraId,
+      company_id: 514,
+      orden,
+      insumo_id: ins?.id ?? null,
+      descripcion: ins?.nombre ?? desc!,
+      unidad: ins?.unidad ?? unidad!,
+      cantidad: cant,
+      precio,
+    });
+  // Por recibir.
+  compra(8101, 8002, 0);
+  linea(8111, 8101, 1, leche, 12, 26.5);
+  linea(8112, 8101, 2, null, 2, 80, 'Crema para batir', 'litro');
+  linea(8113, 8101, 3, jitomate, 3, 32);
+  // Recibida con diferencias.
+  compra(8102, 8001, 2);
+  linea(8121, 8102, 1, croissant, 30, 18);
+  linea(8122, 8102, 2, null, 2, 45, 'Bolsas kraft', 'paquete');
+  linea(8123, 8102, 3, jitomate, 2, 32);
+  tienda.compraRecepciones.push({
+    id: 8201,
+    compra_id: 8102,
+    company_id: 514,
+    completo: false,
+    observacion: 'Llegaron 26 croissants',
+    barista_id: 1,
+    nombre: BARISTA_109,
+    registrado_por: 'cuenta',
+    registrado_en: `${sumarDias(tienda.dia, -1)}T14:10:00Z`,
+  });
+  tienda.compraRecibido.push(
+    { recepcion_id: 8201, linea_id: 8121, company_id: 514, recibido: 26 },
+    { recepcion_id: 8201, linea_id: 8122, company_id: 514, recibido: 2 },
+    { recepcion_id: 8201, linea_id: 8123, company_id: 514, recibido: 2, pesado: 1.85 },
+  );
+  // Entrada directa sin precio (la gerencia lo completa).
+  compra(8103, 8003, 0, true);
+  linea(8131, 8103, 1, null, 4, null, 'Hielo', 'bolsa 5 kg');
+  tienda.compraRecepciones.push({
+    id: 8202,
+    compra_id: 8103,
+    company_id: 514,
+    completo: true,
+    observacion: 'Llegó sin solicitud',
+    barista_id: 1,
+    nombre: BARISTA_109,
+    registrado_por: 'cuenta',
+    registrado_en: `${tienda.dia}T13:05:00Z`,
+  });
+  tienda.compraRecibido.push({ recepcion_id: 8202, linea_id: 8131, company_id: 514, recibido: 4 });
+}
+sembrar109();
+sembrarTraspasos();
+if (GRABAR) sembrado();
+
+const comprasArnes = () =>
+  armarComprasGestor({
+    compras: tienda.compras,
+    lineas: tienda.compraLineas,
+    precios: tienda.compraPrecios,
+    cancelaciones: tienda.compraCancelaciones,
+    recepciones: tienda.compraRecepciones,
+    recibido: tienda.compraRecibido,
+    proveedores: tienda.proveedores,
+  });
+/** Lo que ve Recepciones: lo mismo, sin precios ni canceladas (como franq_compras_recepcion). */
+const comprasRecepcionArnes = () =>
+  comprasArnes()
+    .filter((c) => c.estado !== 'cancelada')
+    .map((c) => ({
+      ...c,
+      lineas: c.lineas.map(({ precio: _p, ...l }) => l),
+      totalPedido: undefined,
+      totalRecibido: undefined,
+    }));
+
+/** Facturas ligadas en el arnés, como las arma leerFacturas (enlace solo para la gerencia). */
+function facturasDe(tipo: 'pedido' | 'compra', gestor: boolean): Record<number, FacturaVista[]> {
+  const r: Record<number, FacturaVista[]> = {};
+  facturasArnes
+    .filter((f) => f.tipo === tipo)
+    .forEach((f, i) =>
+      (r[f.id] ??= []).push({
+        id: i + 1,
+        nombre: f.archivo.nombre,
+        tipo: f.archivo.tipo,
+        url: gestor ? '#factura' : null,
+      }),
+    );
+  return r;
+}
+
+/** Inventario del domingo con los conteos del arnés (vigentes de apertura). */
+function InventarioSemanalArnes() {
+  const corregidos = new Set(tienda.conteos.map((c) => c.corrige_id).filter((x) => x !== null));
+  const vigentes = tienda.conteos
+    .filter((c) => !corregidos.has(c.id) && c.momento === 'apertura')
+    .sort((a, b) => a.registrado_en.localeCompare(b.registrado_en));
+  const anteriores: Record<number, { cantidad: number; dia: string }> = {};
+  for (const x of vigentes) anteriores[x.insumo_id] = { cantidad: Number(x.cantidad), dia: x.dia };
+  // La cuenta de baristas captura a ciegas: ni lo de antes ni quién hizo el último (solo si el de hoy ya está).
+  if (tienda.rol === 'barista') {
+    const deHoy = vigentes.filter((x) => x.dia === tienda.dia);
+    const ultima = deHoy.at(-1);
+    const estados = ultima ? [{ ...ultima, insumos: new Set(deHoy.map((x) => x.insumo_id)).size }] : [];
+    return (
+      <InventarioSemanal
+        companyId={514}
+        hoy={tienda.dia}
+        insumos={tienda.insumos}
+        anteriores={{}}
+        ultimo={inventarioDeHoy(tienda.insumos, estados, tienda.dia)}
+        gestor={false}
+      />
+    );
+  }
+  return (
+    <InventarioSemanal
+      companyId={514}
+      hoy={tienda.dia}
+      insumos={tienda.insumos}
+      anteriores={anteriores}
+      ultimo={ultimoInventario(tienda.insumos, vigentes)}
+    />
+  );
+}
+
+// ── Traspasos (migración 133): Essentia recibe uno de Namóra y envió a Rubén Darío (con diferencia) y a Gran Plaza ──
+const NOMBRE_GDL: Record<number, string> = {
+  384: 'Ventura',
+  457: 'Aleden',
+  459: 'Legacy',
+  477: 'Granja',
+  513: 'Namóra',
+  514: 'Essentia',
+  515: 'Chapu 67',
+  518: 'Calle Ottawa',
+  532: 'Rubén Darío',
+  567: 'Gran Plaza',
+  631: 'Forum Tlaquepaque',
+};
+function sembrarTraspasos() {
+  if (estado === 'vacio' || tienda.traspasos.length || tienda.insumos.length < 4) return;
+  const ins = tienda.insumos.filter((i) => i.activo);
+  const hace = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+  let n = 70000;
+  const traspaso = (
+    origen: number,
+    destino: number,
+    horas: number,
+    nombre: string,
+    renglones: { i: number; c: number; costo: number | null }[],
+    nota: string | null = null,
+  ) => {
+    const t = {
+      id: ++n,
+      company_id: origen,
+      destino_id: destino,
+      dia: sumarDias(tienda.dia, -Math.floor(horas / 24)),
+      nota,
+      idempotencia: `00000000-0000-4000-8000-0000000${n}`,
+      nombre,
+      registrado_por: 'cuenta',
+      registrado_en: hace(horas),
+      sesion: null,
+      dispositivo: null,
+    };
+    tienda.traspasos.push(t as never);
+    return renglones.map((r, k) => {
+      const x = ins[r.i];
+      const l = {
+        id: ++n,
+        traspaso_id: t.id,
+        company_id: origen,
+        destino_id: destino,
+        orden: k + 1,
+        insumo_id: origen === 514 ? x.id : 80000 + x.id,
+        insumo_destino_id: destino === 514 ? x.id : 90000 + x.id,
+        nombre: x.nombre,
+        unidad: x.unidad,
+        nombre_destino: x.nombre,
+        unidad_destino: x.unidad,
+        cantidad: r.c,
+        factor: 1,
+        cantidad_destino: r.c,
+        alta_destino: false,
+        registrado_en: t.registrado_en,
+      };
+      tienda.traspasoLineas.push(l);
+      tienda.traspasoCostos.push({
+        linea_id: l.id,
+        company_id: origen,
+        destino_id: destino,
+        costo_unitario: r.costo,
+        fuente: r.costo === null ? 'sin-costo' : 'sucursal',
+      });
+      return l;
+    });
+  };
+  // Por recibir: Namóra → Essentia.
+  traspaso(
+    513,
+    514,
+    3,
+    'Gerente Namóra',
+    [
+      { i: 0, c: 2, costo: 380 },
+      { i: 1, c: 6, costo: 24.5 },
+      { i: 2, c: 1, costo: 210 },
+    ],
+    'Lo lleva el chofer a mediodía',
+  );
+  // Enviado y recibido con diferencia: Essentia → Rubén Darío.
+  const env = traspaso(514, 532, 30, 'Gerente Essentia', [
+    { i: 3, c: 12, costo: 18 },
+    { i: 1, c: 4, costo: 24.5 },
+  ]);
+  const rec = ++n;
+  tienda.traspasoRecepciones.push({
+    id: rec,
+    traspaso_id: env[0].traspaso_id,
+    company_id: 514,
+    destino_id: 532,
+    completo: false,
+    observacion: 'Llegaron 2 piezas aplastadas; no se recibieron',
+    barista_id: null,
+    nombre: 'Gerente Rubén Darío',
+    registrado_por: 'cuenta',
+    registrado_en: hace(26),
+  });
+  tienda.traspasoRecibido.push(
+    { recepcion_id: rec, linea_id: env[0].id, company_id: 514, destino_id: 532, recibido: 10 },
+    { recepcion_id: rec, linea_id: env[1].id, company_id: 514, destino_id: 532, recibido: 4 },
+  );
+  // En camino: Essentia → Gran Plaza.
+  traspaso(514, 567, 2, 'Gerente Essentia', [{ i: 2, c: 1, costo: 210 }]);
+}
+
+/** Las mismas pestañas del portal, con enlaces del arnés (&sub=) en lugar de ?vista=. */
+function PestanasArnes({
+  actual,
+  items,
+}: {
+  actual: string;
+  items: { clave: string; nombre: string; icono: typeof IcoEnviar; cuenta?: number }[];
+}) {
+  const url = (clave: string) => {
+    const q = new URLSearchParams(window.location.search);
+    q.set('sub', clave);
+    return `?${q.toString().replace('franquiciatarios=', 'franquiciatarios')}`;
+  };
+  return (
+    <nav aria-label="Vistas" className="flex flex-wrap gap-1.5">
+      {items.map(({ clave, nombre, icono: Icono, cuenta }) => {
+        const activo = clave === actual;
+        return (
+          <a
+            key={clave}
+            href={url(clave)}
+            aria-current={activo ? 'page' : undefined}
+            className={
+              'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold ' +
+              (activo
+                ? 'border-ink bg-ink text-white'
+                : 'border-line-strong bg-surface text-ink-2 hover:text-ink')
+            }
+          >
+            <Icono size={15} aria-hidden="true" />
+            {nombre}
+            {cuenta !== undefined && cuenta > 0 && (
+              <span
+                className={
+                  'grid min-w-5 place-items-center rounded-full px-1.5 text-xs tabular ' +
+                  (activo ? 'bg-surface text-ink' : 'bg-warn-soft text-warn')
+                }
+              >
+                {cuenta}
+              </span>
+            )}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+function TraspasosArnes() {
+  const gestor = tienda.rol !== 'barista';
+  const sub = p.get('sub') ?? 'por-recibir';
+  const vistas = armarTraspasos({
+    traspasos: tienda.traspasos,
+    lineas: tienda.traspasoLineas,
+    costos: gestor ? tienda.traspasoCostos : null,
+    cancelaciones: tienda.traspasoCancelaciones,
+    recepciones: tienda.traspasoRecepciones,
+    recibido: tienda.traspasoRecibido,
+    resoluciones: tienda.traspasoResoluciones,
+  });
+  const pendientes = porRecibir(vistas, SUCURSAL);
+  const enviados = vistas.filter((t) => t.origen === SUCURSAL);
+  const recibidos = vistas.filter((t) => t.destino === SUCURSAL && t.estado !== 'enviado');
+  const transito = enviados.reduce((s, t) => s + t.pendientes, 0);
+  const ex = existenciasArnes();
+  return (
+    <div className="space-y-5">
+      <PestanasArnes
+        actual={sub}
+        items={[
+          { clave: 'por-recibir', nombre: 'Por recibir', icono: IcoPorRecibir, cuenta: pendientes.length },
+          { clave: 'enviados', nombre: 'Enviados', icono: IcoHistorial, cuenta: transito },
+          ...(gestor ? [{ clave: 'nuevo', nombre: 'Nuevo traspaso', icono: IcoEnviar }] : []),
+        ]}
+      />
+      {!GRABAR && (
+        <p className="text-xs text-ink-2">
+          Arnés: &sub=por-recibir | enviados | nuevo (en el portal, ?vista=).
+        </p>
+      )}
+      {sub === 'nuevo' && gestor ? (
+        <NuevoTraspaso
+          companyId={SUCURSAL}
+          destinos={[384, 457, 459, 477, 513, 514, 515, 518, 532, 567, 631]
+            .filter((id) => id !== SUCURSAL)
+            .map((id) => ({ id, nombre: NOMBRE_GDL[id] }))
+            .sort((a, b) => a.nombre.localeCompare(b.nombre))}
+          articulos={ex.filas.map((f) => ({
+            id: f.insumoId,
+            nombre: f.nombre,
+            unidad: f.unidad,
+            esperado: f.esperado,
+          }))}
+        />
+      ) : sub === 'enviados' ? (
+        <ul className="grid gap-3 lg:grid-cols-2">
+          {enviados.map((t) => (
+            <TraspasoTarjeta
+              key={t.id}
+              companyId={SUCURSAL}
+              t={t}
+              otra={NOMBRE_GDL[t.destino]}
+              gestor={gestor}
+            />
+          ))}
+        </ul>
+      ) : (
+        <div className="space-y-6">
+          <h2 className="text-lg">Por recibir</h2>
+          {pendientes.length ? (
+            <ul className="space-y-3">
+              {pendientes.map((t) => (
+                <TraspasoPorRecibir key={t.id} companyId={SUCURSAL} t={t} origen={NOMBRE_GDL[t.origen]} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No hay traspasos por recibir.</p>
+          )}
+          {recibidos.length > 0 && (
+            <>
+              <h2 className="text-lg">Recibidos</h2>
+              <ul className="grid gap-3 lg:grid-cols-2">
+                {recibidos.map((t) => (
+                  <TraspasoTarjeta
+                    key={t.id}
+                    companyId={SUCURSAL}
+                    t={t}
+                    otra={NOMBRE_GDL[t.origen]}
+                    gestor={gestor}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RecepcionesArnes() {
+  const gestor = tienda.rol !== 'barista';
+  const pedidos = armarPedidos(tienda.pedidos, tienda.recepciones, { conMontos: false });
+  const compras = comprasRecepcionArnes();
+  const sub = p.get('sub') ?? 'por-recibir';
+  return (
+    <div className="space-y-6">
+      {!GRABAR && (
+        <p className="text-xs text-ink-2">
+          Arnés: &sub=por-recibir | sin-solicitud | recibido (en el portal son pestañas).
+        </p>
+      )}
+      {sub === 'sin-solicitud' ? (
+        <SinSolicitud
+          companyId={514}
+          proveedores={tienda.proveedores
+            .filter((x) => x.activo)
+            .map((x) => ({ id: x.id, nombre: x.nombre }))}
+          insumos={tienda.insumos}
+          gestor={gestor}
+        />
+      ) : sub === 'recibido' ? (
+        <>
+          <PedidosFranq
+            companyId={514}
+            pedidos={pedidos.filter((x) => x.recepcion)}
+            conMontos={false}
+            recibir={false}
+            cifras={false}
+            facturas={facturasDe('pedido', gestor)}
+            vacio="Sin pedidos recibidos."
+          />
+          <ul className="grid gap-3 md:grid-cols-2">
+            {compras
+              .filter((c) => c.recepcion)
+              .map((c) => (
+                <CompraRecibida
+                  key={c.id}
+                  compra={c}
+                  companyId={514}
+                  facturas={facturasDe('compra', gestor)[c.id] ?? []}
+                />
+              ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <PedidosFranq
+            companyId={514}
+            pedidos={pedidos.filter((x) => x.recibible)}
+            conMontos={false}
+            cifras={false}
+            pesables={pesablesDePedido({
+              skus: pedidos.flatMap((x) => x.lineas.map((l) => l.sku)),
+              equivalencias: tienda.equivalencias,
+              insumos: tienda.insumos,
+              presentaciones: tienda.presentaciones,
+            })}
+            conversiones={conversionesDePedido({
+              skus: pedidos.flatMap((x) => x.lineas.map((l) => l.sku)),
+              equivalencias: tienda.equivalencias,
+              insumos: tienda.insumos,
+              presentaciones: tienda.presentaciones,
+            })}
+            vacio="No hay pedidos de la Comercializadora por recibir."
+          />
+          <ul className="space-y-3">
+            {compras
+              .filter((c) => !c.recepcion)
+              .map((c) => (
+                <CompraPorRecibir key={c.id} companyId={514} compra={c} />
+              ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ComprasArnes() {
+  const compras = comprasArnes();
+  return (
+    <div className="space-y-5">
+      <NuevaCompra
+        companyId={514}
+        proveedores={tienda.proveedores.filter((x) => x.activo).map((x) => ({ id: x.id, nombre: x.nombre }))}
+        insumos={tienda.insumos}
+      />
+      <ul className="space-y-3">
+        {compras.map((c) => (
+          <CompraGestor key={c.id} companyId={514} compra={c} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Valor del inventario sintético: categorías por nombre, costos y conteos ilustrativos; algunos sin liga a Costeo. */
+const CATEGORIA_ARNES: [RegExp, string][] = [
+  [/caf[eé]/i, 'CAFÉ'],
+  [/leche|chobani/i, 'LECHE'],
+  [/vaso|tapa|bolsa/i, 'DESECHABLE'],
+  [/croissant|brioche|panqu|brownie/i, 'PANADERIA'],
+  [/queso|pavo/i, 'PERECEDEROS'],
+];
+function valorArnes() {
+  const insumos = tienda.insumos.map((i, k) => ({
+    ...i,
+    unidad: /gr/.test(i.unidad) ? 'kg' : /ml/.test(i.unidad) ? 'litros' : 'piezas',
+    categoria: CATEGORIA_ARNES.find(([re]) => re.test(i.nombre))?.[1] ?? 'INSUMOS',
+    insumo_id: k % 6 === 5 ? null : `costeo-${i.id}`,
+  }));
+  const costeo = new Map<string, CosteoInsumo>();
+  insumos.forEach((i, k) => {
+    if (!i.insumo_id) return;
+    costeo.set(i.insumo_id, {
+      nombre: i.nombre.toUpperCase(),
+      unidad: i.unidad === 'kg' ? 'gr' : i.unidad === 'litros' ? 'ml' : 'pza',
+      presentacion: 1000,
+      costoUnitario: i.unidad === 'piezas' ? 3 + k : (0.02 + k / 100) * (k % 4 === 0 ? 1.3 : 1),
+    });
+  });
+  return armarValor({
+    insumos,
+    costos: insumos.map((i, k) => ({
+      id: k + 1,
+      company_id: 514,
+      insumo_id: i.id,
+      costo: costosInsumo.get(i.id) ?? (i.unidad === 'piezas' ? 3 + k : 20 + k * 10),
+      fuente: 'importado' as const,
+      nombre: 'Inventario',
+      registrado_por: 'g',
+      registrado_en: '',
+    })),
+    conteos: insumos.map((i, k) => ({
+      id: 9000 + k,
+      company_id: 514,
+      dia: sumarDias(tienda.dia, -3),
+      momento: 'apertura' as const,
+      insumo_id: i.id,
+      cantidad: (k % 5) + 1.5,
+      barista_id: null,
+      nombre: 'Inventario',
+      registrado_por: 'g',
+      registrado_en: '',
+      sesion: null,
+      dispositivo: null,
+      corrige_id: null,
+    })),
+    costeo,
+  });
+}

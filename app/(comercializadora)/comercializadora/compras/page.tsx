@@ -39,7 +39,7 @@ export default async function ComprasPagina({ searchParams }: { searchParams: Pr
   );
   if (faltanDatos(datos))
     return (<>{encabezado}<p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">Todavía no hay datos de compras. La primera sincronización tarda varias corridas; vuelve en unos minutos.</p></>);
-  const plan = motor.ok ? planCompra(motor.S, t.filtros, hoy) : null;
+  const plan = motor.ok ? planCompra(motor.S, t.filtros, hoy, datos.leadTimes) : null;
   return (
     <>
       {encabezado}

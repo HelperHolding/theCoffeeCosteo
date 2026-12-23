@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { cn } from 'cn';
 import type { TableroMexico } from '@/lib/sucursales/contratos';
@@ -29,7 +29,7 @@ import { AZUL, COLOR_ORIGEN, Delta, SERIE_BASE } from './colores';
 import { etiquetaSemana } from './graficas-tendencias';
 import {
   BarrasOrigen,
-  CalendarioVenta,
+  TendenciaDias,
   Cambio,
   Cifra,
   ColumnasHora,
@@ -51,10 +51,14 @@ import { ErrorCarga, Esqueleto } from './estados';
 import { EnlaceSucursal } from './enlace-sucursal';
 import { MapaCiudadTablero } from './mapa-ciudad';
 import type { CiudadTablero } from '@/lib/sucursales/alcance';
-import { configDe } from '@/lib/sucursales/config';
+import { abiertaDesde, configDe } from '@/lib/sucursales/config';
 import { diaMes, dinero, hace, numero, porcentaje } from './formato';
 import { NOTA_LINEAS } from './en-vivo';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosTablero, hojasTablero } from './tablero-mexico-excel';
+import { CampoFecha } from './campo-fecha';
+import { VentaProducto, type ProductoElegido } from './venta-producto';
 
 const MXN = 'MXN';
 const SEMANAS = [4, 8, 12] as const;
@@ -72,6 +76,7 @@ export const ESTADO_DE_CIUDAD: Record<string, string> = {
   Guadalajara: 'JAL',
   'Puerto Vallarta': 'JAL',
   Tepatitlán: 'JAL',
+  'San Juan de los Lagos': 'JAL',
   'Ciudad de México': 'CDMX',
   Toluca: 'MEX',
   Metepec: 'MEX',
@@ -131,9 +136,12 @@ const sumar = (cs: Cifras[], f: FiltroOrigen) =>
     { pedidos: 0, venta: 0 },
   );
 
-/** Qué se ve: hoy en vivo, un día cerrado o un rango de días cerrados (docs/sucursales/16). */
-type Vista =
+/** Qué se ve: hoy en vivo, un día cerrado o un rango de días que puede llegar a hoy (docs/sucursales/16). */
+export type Vista =
   { modo: 'vivo' } | { modo: 'dia'; dia: string } | { modo: 'rango'; desde: string; hasta: string };
+
+/** El periodo de abajo con fechas propias (botón «Rango» junto a 4, 8 y 12 semanas). */
+export type PeriodoRango = { desde: string; hasta: string };
 
 const hoyCdmx = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
@@ -146,9 +154,15 @@ const hoyCdmx = () =>
  */
 export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) {
   const [semanas, setSemanas] = useState<(typeof SEMANAS)[number]>(8);
+  // El periodo de abajo con fechas propias («Rango»); null son las últimas 4, 8 o 12 semanas.
+  const [periodoRango, setPeriodoRango] = useState<PeriodoRango | null>(null);
   const [origen, setOrigen] = useState<FiltroOrigen>('todos');
   const [modoMapa, setModoMapa] = useState<'venta' | 'cambio'>('venta');
   const [vista, setVista] = useState<Vista>({ modo: 'vivo' });
+  // El producto de «Venta por producto» (tablero de ciudad): vive aquí para no perderse al cambiar de fechas.
+  const [producto, setProducto] = useState<ProductoElegido | null>(null);
+  // La última respuesta traía días en curso: se vuelve a leer aunque en el centro ya sean de ayer (otra zona no cierra).
+  const [rangoAbierto, setRangoAbierto] = useState(false);
   const fechas =
     vista.modo === 'dia'
       ? `&dia=${vista.dia}`
@@ -156,11 +170,31 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
         ? `&desde=${vista.desde}&hasta=${vista.hasta}`
         : '';
   const { datos, error, cargando, recargar } = useLectura<TableroMexico>(
-    `/api/sucursales/tablero?semanas=${semanas}${fechas}${ciudad ? `&ciudad=${ciudad.clave}` : ''}`,
-    // Un día o un rango cerrados no cambian: solo hoy se vuelve a leer.
-    { intervaloMs: vista.modo === 'vivo' ? 120_000 : undefined },
+    `/api/sucursales/tablero?semanas=${semanas}${fechas}${periodoRango ? `&pdesde=${periodoRango.desde}&phasta=${periodoRango.hasta}` : ''}${ciudad ? `&ciudad=${ciudad.clave}` : ''}`,
+    // Un día o un rango cerrados no cambian: solo se vuelve a leer hoy, o un rango que llega a hoy.
+    {
+      intervaloMs:
+        vista.modo === 'vivo' || (vista.modo === 'rango' && (vista.hasta >= hoyCdmx() || rangoAbierto))
+          ? 120_000
+          : undefined,
+    },
   );
+  useEffect(() => setRangoAbierto(!!datos?.rango?.enCurso), [datos]);
+  // Los botones del periodo viven dentro del cuerpo: si la lectura con fechas propias falla, sin esto no hay salida.
+  useEffect(() => {
+    if (error?.status === 400 && periodoRango) setPeriodoRango(null);
+  }, [error, periodoRango]);
   const v = useMemo(() => (datos ? calcular(datos, origen) : null), [datos, origen]);
+  // El Excel de la vista: lo que se ve con sus filtros y cada sucursal de cada ciudad.
+  const hojas = useMemo(() => (datos && v ? hojasTablero(datos, v, origen) : null), [datos, v, origen]);
+  const filtros = useMemo(() => (datos && v ? filtrosTablero(datos, v, origen) : undefined), [datos, v, origen]);
+  useHojasReporte('tablero-ventas', hojas, { filtros, orden: 10 });
+  // Las fechas de arriba mandan también en el periodo de abajo: un día o un rango lo ponen con esas fechas (hasta ayer,
+  // que es lo que guarda el historial); «Hoy» vuelve a las últimas semanas. Después se puede cambiar abajo por separado.
+  const cambiarVista = (nueva: Vista) => {
+    setVista(nueva);
+    setPeriodoRango(periodoDeVista(nueva, sumarDias(hoyCdmx(), -1)));
+  };
 
   const edad = datos?.hoy.ultimoCorte
     ? Math.max(0, (Date.parse(datos.generadoEn) - Date.parse(datos.hoy.ultimoCorte)) / 1000)
@@ -171,7 +205,7 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
     <div className="tablero-mx space-y-7" aria-busy={cargando}>
       <div className="placa flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <SelectorFechas vista={vista} alCambiar={setVista} />
+          <SelectorFechas vista={vista} alCambiar={cambiarVista} />
           {vista.modo === 'vivo' && datos && (
             <span className="flex items-center gap-2" title="Se actualiza cada 10 minutos.">
               <span
@@ -235,25 +269,44 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
           v={v}
           origen={origen}
           semanas={semanas}
-          alSemanas={setSemanas}
+          alSemanas={(n) => {
+            setPeriodoRango(null);
+            setSemanas(n);
+          }}
+          periodoRango={periodoRango}
+          alPeriodoRango={setPeriodoRango}
           modoMapa={modoMapa}
           alModoMapa={setModoMapa}
+          producto={producto}
+          alProducto={setProducto}
         />
       )}
     </div>
   );
 }
 
-/** Hoy en vivo, un día o un rango: botones y campos de fecha (del historial a ayer, rangos de hasta 120 días). */
+/** El periodo de abajo que corresponde a las fechas de arriba; null son las últimas semanas. */
+export function periodoDeVista(v: Vista, ayer: string): PeriodoRango | null {
+  if (v.modo === 'dia') return v.dia <= ayer ? { desde: v.dia, hasta: v.dia } : null;
+  if (v.modo === 'rango' && v.desde <= ayer)
+    return { desde: v.desde, hasta: v.hasta < ayer ? v.hasta : ayer };
+  return null;
+}
+
+/**
+ * Hoy en vivo, un día o un rango: botones y campos de fecha. Un día va del historial a ayer (hoy es «Hoy»); un rango
+ * puede llegar a hoy, con hasta 120 días.
+ */
 function SelectorFechas({ vista, alCambiar }: { vista: Vista; alCambiar: (v: Vista) => void }) {
-  const ayer = useMemo(() => sumarDias(hoyCdmx(), -1), []);
+  const hoy = hoyCdmx();
+  const ayer = sumarDias(hoy, -1);
   const [dia, setDia] = useState(vista.modo === 'dia' ? vista.dia : ayer);
   const [desde, setDesde] = useState(vista.modo === 'rango' ? vista.desde : sumarDias(ayer, -6));
   const [hasta, setHasta] = useState(vista.modo === 'rango' ? vista.hasta : ayer);
-  const fuera = (f: string) => !fechaValida(f) || f < HISTORIAL_DESDE || f > ayer;
+  const fuera = (f: string, ultimo = ayer) => !fechaValida(f) || f < HISTORIAL_DESDE || f > ultimo;
   const problemaRango = (d: string, h: string) =>
-    fuera(d) || fuera(h)
-      ? `Elige fechas del ${diaMes(HISTORIAL_DESDE)} a ayer.`
+    fuera(d, hoy) || fuera(h, hoy)
+      ? `Elige fechas del ${diaMes(HISTORIAL_DESDE)} a hoy.`
       : d > h
         ? 'La fecha de inicio va antes de la final.'
         : diasEntre(d, h) + 1 > RANGO_MAX_DIAS
@@ -297,14 +350,14 @@ function SelectorFechas({ vista, alCambiar }: { vista: Vista; alCambiar: (v: Vis
             etiqueta="Del"
             valor={desde}
             min={HISTORIAL_DESDE}
-            max={hasta || ayer}
+            max={hasta || hoy}
             alCambiar={(x) => alRango(x, hasta)}
           />
           <CampoFecha
             etiqueta="al"
             valor={hasta}
             min={desde || HISTORIAL_DESDE}
-            max={ayer}
+            max={hoy}
             alCambiar={(x) => alRango(desde, x)}
           />
         </>
@@ -318,31 +371,51 @@ function SelectorFechas({ vista, alCambiar }: { vista: Vista; alCambiar: (v: Vis
   );
 }
 
-function CampoFecha({
-  etiqueta,
-  valor,
-  min,
-  max,
+/** Fechas propias del periodo de abajo: días cerrados del historial a ayer, hasta 120 días (el límite de la RPC). */
+function SelectorPeriodo({
+  rango,
   alCambiar,
 }: {
-  etiqueta: string;
-  valor: string;
-  min: string;
-  max: string;
-  alCambiar: (fecha: string) => void;
+  rango: PeriodoRango;
+  alCambiar: (r: PeriodoRango) => void;
 }) {
+  const ayer = sumarDias(hoyCdmx(), -1);
+  const [desde, setDesde] = useState(rango.desde);
+  const [hasta, setHasta] = useState(rango.hasta);
+  const fuera = (f: string) => !fechaValida(f) || f < HISTORIAL_DESDE || f > ayer;
+  const problema = (d: string, h: string) =>
+    fuera(d) || fuera(h)
+      ? `Elige fechas del ${diaMes(HISTORIAL_DESDE)} a ayer.`
+      : d > h
+        ? 'La fecha de inicio va antes de la final.'
+        : diasEntre(d, h) + 1 > RANGO_MAX_DIAS
+          ? `El periodo puede tener hasta ${RANGO_MAX_DIAS} días.`
+          : null;
+  // Se aplica con «Ver» (o Enter): cada lectura nueva vuelve a armar la sección, y a medio escribir perdería el campo.
+  const aviso = problema(desde, hasta);
+  const cambio = desde !== rango.desde || hasta !== rango.hasta;
+  const aplicar = () => {
+    if (!aviso && cambio) alCambiar({ desde, hasta });
+  };
   return (
-    <label className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-line-strong bg-surface pl-3 pr-2 text-sm shadow-card focus-within:ring-2 focus-within:ring-ink">
-      <span className="text-xs font-medium text-ink-2">{etiqueta}</span>
-      <input
-        type="date"
-        value={valor}
-        min={min}
-        max={max}
-        onChange={(e) => alCambiar(e.target.value)}
-        className="bg-transparent font-semibold tabular text-ink outline-none"
-      />
-    </label>
+    <form
+      className="contents"
+      onSubmit={(e) => {
+        e.preventDefault();
+        aplicar();
+      }}
+    >
+      <CampoFecha etiqueta="Del" valor={desde} min={HISTORIAL_DESDE} max={hasta || ayer} alCambiar={setDesde} />
+      <CampoFecha etiqueta="al" valor={hasta} min={desde || HISTORIAL_DESDE} max={ayer} alCambiar={setHasta} />
+      <Button type="submit" variant="outline" size="sm" disabled={!!aviso || !cambio}>
+        Ver
+      </Button>
+      {aviso && (
+        <span role="alert" className="text-xs font-medium text-bad">
+          {aviso}
+        </span>
+      )}
+    </form>
   );
 }
 
@@ -353,8 +426,12 @@ function Cuerpo({
   origen,
   semanas,
   alSemanas,
+  periodoRango,
+  alPeriodoRango,
   modoMapa,
   alModoMapa,
+  producto,
+  alProducto,
 }: {
   ciudad?: CiudadTablero;
   datos: TableroMexico;
@@ -362,8 +439,12 @@ function Cuerpo({
   origen: FiltroOrigen;
   semanas: (typeof SEMANAS)[number];
   alSemanas: (n: (typeof SEMANAS)[number]) => void;
+  periodoRango: PeriodoRango | null;
+  alPeriodoRango: (r: PeriodoRango) => void;
   modoMapa: 'venta' | 'cambio';
   alModoMapa: (m: 'venta' | 'cambio') => void;
+  producto: ProductoElegido | null;
+  alProducto: (p: ProductoElegido) => void;
 }) {
   const c = v.comparable;
   const origenes = ORIGENES.filter((o) => pasa(o, origen));
@@ -450,7 +531,14 @@ function Cuerpo({
                 {v.ultimaHora ? dinero(v.ultimaHora.venta, MXN, false) : '—'}
               </Numero>
             ) : v.rango ? (
-              <Numero etiqueta="Promedio por día" nota={`venta de ${numero(v.rango.dias)} días`}>
+              <Numero
+                etiqueta="Promedio por día"
+                nota={
+                  v.rango.diasPromedio < v.rango.dias
+                    ? `venta de ${numero(v.rango.diasPromedio)} ${v.rango.diasPromedio === 1 ? 'día cerrado' : 'días cerrados'}`
+                    : `venta de ${numero(v.rango.dias)} ${v.rango.dias === 1 ? 'día' : 'días'}`
+                }
+              >
                 <Cifra valor={v.rango.porDia} formato={(x) => dinero(Math.round(x), MXN, false)} />
               </Numero>
             ) : (
@@ -471,6 +559,10 @@ function Cuerpo({
                   <h3 className="text-sm font-semibold">Venta por día</h3>
                   <p className="text-xs text-muted-foreground">
                     Apilada por origen; abajo, el cambio contra el mismo día de la semana anterior.
+                    {v.rango.conAperturas
+                      ? ' El cambio no cuenta las sucursales que aún no abrían ese día.'
+                      : ''}
+                    {v.rango.notaEnCurso ? ` ${v.rango.notaEnCurso}` : ''}
                   </p>
                 </div>
                 <LeyendaOrigen solo={origenes} />
@@ -613,8 +705,22 @@ function Cuerpo({
         </Tarjeta>
       </div>
 
+      {/* 3b. Tablero de ciudad: un producto buscado, en cada sucursal (migración 129). */}
+      {ciudad && (
+        <div data-entra style={{ '--i': 3 } as React.CSSProperties}>
+          <VentaProducto
+            ciudad={ciudad}
+            datos={datos}
+            origen={origen}
+            momento={m}
+            elegido={producto}
+            alElegir={alProducto}
+          />
+        </div>
+      )}
+
       {/* 4. Cada sucursal: las 5 que más venden y cada ciudad con todas las suyas. */}
-      <div data-entra style={{ '--i': 3 } as React.CSSProperties}>
+      <div data-entra style={{ '--i': ciudad ? 4 : 3 } as React.CSSProperties}>
         <Tarjeta
           titulo={v.modo === 'vivo' ? 'Cómo va cada sucursal hoy' : `Cómo le fue a cada sucursal ${m.cuando}`}
           descripcion={
@@ -655,26 +761,47 @@ function Cuerpo({
         </Tarjeta>
       </div>
 
-      {/* 5. El periodo: semanas completas. */}
+      {/* 5. El periodo: semanas completas o un rango con fechas propias. */}
       <section
         data-entra
-        style={{ '--i': 4 } as React.CSSProperties}
+        style={{ '--i': ciudad ? 5 : 4 } as React.CSSProperties}
         aria-labelledby="mx-periodo"
         className="space-y-5"
       >
         <div className="placa flex flex-wrap items-center justify-between gap-3 px-3 py-2">
           <h2 id="mx-periodo" className="font-display text-lg font-bold">
-            Últimas {semanas} semanas
+            {periodoRango
+              ? `Del ${diaMes(datos.periodo.desde)} al ${diaMes(datos.periodo.hasta)}`
+              : `Últimas ${semanas} semanas`}
             <span className="ml-2 text-xs font-normal text-muted-foreground">
-              {etiquetaSemana(datos.periodo.desde, datos.periodo.hasta)}, de lunes a domingo
+              {periodoRango
+                ? `${numero(diasEntre(datos.periodo.desde, datos.periodo.hasta) + 1)} días, por semana de lunes a domingo`
+                : `${etiquetaSemana(datos.periodo.desde, datos.periodo.hasta)}, de lunes a domingo`}
             </span>
           </h2>
-          <Segmentos
-            etiqueta="Semanas"
-            opciones={SEMANAS.map((n) => ({ id: String(n), texto: `${n} sem.` }))}
-            activa={String(semanas)}
-            alCambiar={(n) => alSemanas(Number(n) as (typeof SEMANAS)[number])}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {periodoRango && (
+              <SelectorPeriodo
+                key={`${periodoRango.desde}|${periodoRango.hasta}`}
+                rango={periodoRango}
+                alCambiar={alPeriodoRango}
+              />
+            )}
+            <Segmentos
+              etiqueta="Semanas"
+              opciones={[
+                ...SEMANAS.map((n) => ({ id: String(n), texto: `${n} sem.` })),
+                { id: 'rango', texto: 'Rango' },
+              ]}
+              activa={periodoRango ? 'rango' : String(semanas)}
+              alCambiar={(n) =>
+                n === 'rango'
+                  ? !periodoRango &&
+                    alPeriodoRango({ desde: datos.periodo.desde, hasta: datos.periodo.hasta })
+                  : alSemanas(Number(n) as (typeof SEMANAS)[number])
+              }
+            />
+          </div>
         </div>
         {datos.periodo.diasLeidos === 0 ? (
           <Tarjeta>
@@ -720,7 +847,7 @@ function Cuerpo({
               <Tarjeta
                 className="xl:col-span-7"
                 titulo="Venta por semana"
-                descripcion={`Apilada por origen, con el cambio contra la semana anterior. Una semana sin todos sus días guardados va rayada.${v.rappi ? ` Rappi se lee del portal desde el ${diaMes(v.rappi.desde)}: las semanas anteriores no lo incluyen.` : ''}`}
+                descripcion={`Apilada por origen, con el cambio contra la semana anterior. Una semana sin todos sus días guardados va rayada.${v.periodo.orillas ? ' Las semanas de las orillas solo cuentan los días del rango y no llevan cambio.' : ''}${v.periodo.conAperturas ? ' El cambio no cuenta las sucursales que aún no abrían la semana anterior.' : ''}${v.rappi ? ` Rappi se lee del portal desde el ${diaMes(v.rappi.desde)}: las semanas anteriores no lo incluyen.` : ''}`}
               >
                 <div className="space-y-3">
                   <LeyendaOrigen solo={origenes} />
@@ -734,9 +861,14 @@ function Cuerpo({
               <Tarjeta
                 className="xl:col-span-5"
                 titulo="Venta por día"
-                descripcion="Cada cuadro es un día; el azul más fuerte, los días que más venden."
+                descripcion="Cada línea es un día de la semana, semana por semana y en la misma escala; la punteada es su promedio."
               >
-                <CalendarioVenta dias={v.calendario} desde={datos.periodo.desde} semanas={datos.semanas} />
+                <TendenciaDias
+                  dias={v.calendario}
+                  desde={v.periodo.lunes}
+                  semanas={v.periodo.columnas}
+                  dentro={v.periodo.orillas ? { desde: datos.periodo.desde, hasta: datos.periodo.hasta } : undefined}
+                />
               </Tarjeta>
             </div>
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -1238,6 +1370,24 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
     ? etiquetaSemana(r.previoDesde, r.previoHasta)
     : `el ${nombreDia(diaBase)} ${diaMes(diaBase)}`;
   const diasRango = r ? diasEntre(r.desde, r.hasta) + 1 : 0;
+  // Con días en curso (el rango llega a hoy), el cambio compara solo los cerrados (`cerrados`).
+  const enCurso = r?.enCurso ?? null;
+  const cerrados = r ? (r.cerrados ?? diasRango) : 0;
+  const sinCurso = diasRango - cerrados;
+  const nBase = enCurso ? cerrados : diasRango;
+  const contraBase = r
+    ? nBase === 1
+      ? `el día anterior (${nombreDia(r.previoDesde)} ${diaMes(r.previoDesde)})`
+      : `los ${numero(nBase)} días anteriores (${dia})`
+    : '';
+  // Normalmente el día en curso es hoy; pasada la medianoche del centro, otra zona puede seguir en el día anterior.
+  const sinEnCurso = !enCurso
+    ? ''
+    : sinCurso > 1
+      ? 'sin los días que aún no cierran'
+      : enCurso === fecha
+        ? 'sin hoy, que va en curso'
+        : `sin el ${diaMes(enCurso)}, que aún no cierra en todas las zonas`;
   const momento: Momento =
     modo === 'vivo'
       ? { ...MOMENTO_HOY, contra: `${dia} a la misma hora` }
@@ -1245,7 +1395,7 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
         ? {
             cuando: `del ${diaMes(r.desde)} al ${diaMes(r.hasta)}`,
             corto: `${diaMes(r.desde)} a ${diaMes(r.hasta)}`,
-            contra: `los ${numero(diasRango)} días anteriores (${dia})`,
+            contra: enCurso ? `${contraBase}, ${sinEnCurso}` : contraBase,
             columna: 'vs días antes',
           }
         : {
@@ -1258,7 +1408,9 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
     modo === 'vivo'
       ? 'Venta de hoy'
       : r
-        ? `Venta del ${diaMes(r.desde)} al ${diaMes(r.hasta)}`
+        ? r.desde === r.hasta && r.hasta === fecha
+          ? 'Venta de hoy'
+          : `Venta del ${diaMes(r.desde)} ${r.hasta === fecha ? 'a hoy' : `al ${diaMes(r.hasta)}`}`
         : `Venta del ${nombreDia(fecha)} ${diaMes(fecha)}`;
   const k = d.hoy.curva.hastaTramo;
   // Las sucursales en otra zona comparan a la misma hora LOCAL (una hora antes o después que el centro).
@@ -1310,13 +1462,15 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
   // Última hora completa (todas las sucursales del corte de referencia) contra la misma hora de la semana pasada.
   // Solo en vivo: en un día cerrado la última hora es la de las 23:00.
   const hu = Math.floor(k / 6) - 1;
+  // Para el cambio, sin la venta de las que la semana pasada aún no abrían.
+  const ventaSinBase = curva.sinBase ? ventaEnHora(porTramo(curva.sinBase, f, 1), hu) : 0;
   const ultimaHora =
     modo === 'vivo' && hu >= 0
       ? {
           etiqueta: `${hh(hu)} a ${hh(hu + 1)}`,
           venta: ventaEnHora(ventaTramo, hu),
           delta: hayBase
-            ? variacion(ventaEnHora(ventaTramo, hu), ventaEnHora(porTramo(curva.baseHasta, f, 1), hu) || null)
+            ? variacion(ventaEnHora(ventaTramo, hu) - ventaSinBase, ventaEnHora(porTramo(curva.baseHasta, f, 1), hu) || null)
             : null,
         }
       : null;
@@ -1422,26 +1576,50 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
     })
     .sort((a, b) => b.venta - a.venta || a.ciudad.localeCompare(b.ciudad));
 
-  // Periodo.
+  // Periodo: semanas completas o, con fechas propias, un rango que puede cortar las semanas de las orillas. Una
+  // semana de orilla solo cuenta sus días dentro del rango: se rotula con su primer día, no se raya (no le faltan días
+  // guardados) y no lleva cambio (tiene menos días que la de junto).
+  const pDesde = d.periodo.desde;
+  const pHasta = d.periodo.hasta;
+  const diasPeriodo = diasEntre(pDesde, pHasta) + 1;
+  const lunesPeriodo = lunesDe(pDesde);
+  const orillas = lunesPeriodo !== pDesde || diasPeriodo % 7 !== 0;
+  const enRango = (lunes: string) => {
+    const ini = lunes < pDesde ? pDesde : lunes;
+    const fin = sumarDias(lunes, 6) > pHasta ? pHasta : sumarDias(lunes, 6);
+    return { ini, n: diasEntre(ini, fin) + 1 };
+  };
+  // El cambio entre dos semanas solo suma las sucursales que ya habían abierto al empezar la primera: una apertura no
+  // es crecimiento. La venta de la semana sigue siendo la de todas.
+  const abiertasEn = (lunes: string) =>
+    d.periodo.sucursales.filter((s) => abiertaDesde(configDe(s.companyId), lunes));
+  const comparar = (semana: string, base: string) => {
+    const mismas = abiertasEn(base);
+    const suma = (lunes: string) =>
+      sumar(
+        mismas.map((s) => s.porSemana[lunes] ?? {}),
+        f,
+      );
+    return { actual: suma(semana), previa: suma(base) };
+  };
+  const conAperturas = d.periodo.semanas.length > 1 && abiertasEn(d.periodo.semanas[0].semana).length < d.periodo.sucursales.length;
   const semanas: SemanaColumna[] = d.periodo.semanas.map((w, i, xs) => {
-    const venta = filtrar(w.cifras, f).venta_cent;
     const previa = xs[i - 1];
+    const { ini, n } = enRango(w.semana);
+    const c = previa && w.dias >= 7 && previa.dias >= 7 ? comparar(w.semana, previa.semana) : null;
     return {
       clave: w.semana,
-      etiqueta: diaMes(w.semana).replace('.', ''),
+      etiqueta: diaMes(ini).replace('.', ''),
       por: porOrigen(w.cifras, f),
-      parcial: w.dias < 7,
-      delta:
-        previa && w.dias >= 7 && previa.dias >= 7
-          ? variacion(venta, filtrar(previa.cifras, f).venta_cent || null)
-          : null,
+      parcial: w.dias < n,
+      delta: c ? variacion(c.actual.venta, c.previa.venta || null) : null,
     };
   });
   const completas = d.periodo.semanas.filter((w) => w.dias >= 7);
   const ultimaW = completas.at(-1);
   const anteriorW = completas.at(-2);
-  const t = (w: (typeof completas)[number] | undefined) => (w ? filtrar(w.cifras, f) : null);
-  const [u, a] = [t(ultimaW), t(anteriorW)];
+  const u = ultimaW ? filtrar(ultimaW.cifras, f) : null;
+  const uc = ultimaW && anteriorW ? comparar(ultimaW.semana, anteriorW.semana) : null;
   const tp = d.periodo.semanas.reduce(
     (acc, w) => {
       const x = filtrar(w.cifras, f);
@@ -1471,25 +1649,49 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
           [...r.diasPrevio, ...r.dias].map((x) => [x.fecha, sumaFiltrada(x.venta, f)] as const),
         );
         const deFecha = new Map(r.dias.map((x) => [x.fecha, x]));
+        // Las que aún no abrían el mismo día de la semana anterior no entran en el cambio de ese día.
+        const sinBase = (r.sinBase ?? []).map((g) => ({
+          hasta: g.hasta,
+          venta: new Map(g.dias.map((x) => [x.fecha, sumaFiltrada(x.venta, f)] as const)),
+        }));
+        const fuera = (fx: string, de: string) =>
+          sinBase.reduce((acc, g) => acc + (fx <= g.hasta ? (g.venta.get(de) ?? 0) : 0), 0);
         const columnas: SemanaColumna[] = Array.from({ length: diasRango }, (_, i) => {
           const fx = sumarDias(r.desde, i);
           const x = deFecha.get(fx);
           const venta = x ? sumaFiltrada(x.venta, f) : 0;
-          const antes = ventaDe.get(sumarDias(fx, -7));
+          const hace7 = sumarDias(fx, -7);
+          const antes = (ventaDe.get(hace7) ?? 0) - fuera(fx, hace7);
+          // Un día en curso va a medias: sin cambio contra uno completo.
+          const vaEnCurso = !!enCurso && fx >= enCurso;
           return {
             clave: fx,
-            etiqueta: diaMes(fx).replace('.', ''),
+            etiqueta: vaEnCurso && fx === fecha ? 'hoy' : diaMes(fx).replace('.', ''),
             por: Object.fromEntries(
               ORIGENES.filter((o) => pasa(o, f)).map((o) => [o, x?.venta[o] ?? 0]),
             ) as Partial<Record<Origen, number>>,
             parcial: false,
-            delta: antes ? variacion(venta, antes) : null,
+            delta: antes > 0 && !vaEnCurso ? variacion(venta - fuera(fx, fx), antes) : null,
           };
         });
         const primera = r.dias.find((x) => (x.venta.rappi ?? 0) > 0)?.fecha ?? null;
+        // El promedio, de los días cerrados (un día a medias lo bajaría); si el rango es solo hoy, ese día.
+        const diasPromedio = enCurso && cerrados ? cerrados : diasRango;
+        const ventaPromedio =
+          enCurso && cerrados
+            ? r.dias.filter((x) => x.fecha < enCurso).reduce((a, x) => a + sumaFiltrada(x.venta, f), 0)
+            : hoy.venta;
         return {
           dias: diasRango,
-          porDia: hoy.venta / diasRango,
+          diasPromedio,
+          enCurso,
+          notaEnCurso: !enCurso
+            ? null
+            : enCurso === fecha && sinCurso === 1
+              ? 'Hoy va en curso: se actualiza cada 10 minutos y no lleva cambio.'
+              : `Desde el ${diaMes(enCurso)} va en curso (aún no cierra en todas las zonas): se actualiza cada 10 minutos y no lleva cambio.`,
+          porDia: ventaPromedio / diasPromedio,
+          conAperturas: sinBase.some((g) => g.venta.size > 0),
           columnas,
           rappi: (f === 'todos' || f === 'rappi') && primera && primera > r.desde ? primera : null,
           productos: masVendidos(r.productos, f),
@@ -1497,7 +1699,9 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
       })()
     : null;
 
-  const claves = d.periodo.semanas.map((w) => w.semana);
+  // La tendencia de cada sucursal, con las semanas completas (una orilla corta bajaría la línea), si hay al menos 2.
+  const llenas = d.periodo.semanas.filter((w) => enRango(w.semana).n === 7).map((w) => w.semana);
+  const claves = llenas.length >= 2 ? llenas : d.periodo.semanas.map((w) => w.semana);
   const fueraDelCanal = new Set(sinTienda.map((s) => s.companyId));
   const filasPeriodo = d.periodo.sucursales
     .filter((s) => !fueraDelCanal.has(s.companyId))
@@ -1507,7 +1711,7 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
       const us =
         ultimaW && s.porSemana[ultimaW.semana] ? filtrar(s.porSemana[ultimaW.semana], f).venta_cent : null;
       const as =
-        anteriorW && s.porSemana[anteriorW.semana]
+        anteriorW && s.porSemana[anteriorW.semana] && abiertaDesde(configDe(s.companyId), anteriorW.semana)
           ? filtrar(s.porSemana[anteriorW.semana], f).venta_cent
           : null;
       return {
@@ -1543,7 +1747,7 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
           ? `${incompletas} sucursales con alguna lectura incompleta ${ese}: su venta puede ir por debajo.`
           : '',
     f === 'todos' && modo !== 'vivo' && rappiDe('hoy') > 0 && rappiDe('base') === 0
-      ? `${capital(momento.contra)} no ${r ? 'tienen' : 'tiene'} venta de Rappi del portal (empezó a leerse después): el cambio de «Todo» va de más.`
+      ? `${capital(r ? contraBase : momento.contra)} no ${r && nBase !== 1 ? 'tienen' : 'tiene'} venta de Rappi del portal (empezó a leerse después): el cambio de «Todo» va de más.`
       : '',
     d.periodo.incompletos
       ? `${d.periodo.incompletos} ${d.periodo.incompletos === 1 ? 'día de sucursal' : 'días de sucursal'} del periodo con lectura incompleta.`
@@ -1593,12 +1797,22 @@ export function calcular(d: TableroMexico, f: FiltroOrigen) {
     periodo: {
       venta: tp.venta,
       pedidos: tp.pedidos,
-      porSemana: d.periodo.semanas.length ? tp.venta / d.periodo.semanas.length : 0,
+      porSemana: orillas
+        ? tp.venta / (diasPeriodo / 7)
+        : d.periodo.semanas.length
+          ? tp.venta / d.periodo.semanas.length
+          : 0,
+      orillas,
+      lunes: lunesPeriodo,
+      columnas: Math.floor(diasEntre(lunesPeriodo, pHasta) / 7) + 1,
       porDia: diasConDatos ? tp.pedidos / diasConDatos : 0,
       ultima: u?.venta_cent ?? null,
-      ultimaVsAnterior: u && a ? variacion(u.venta_cent, a.venta_cent || null) : null,
+      conAperturas,
+      ultimaVsAnterior: uc ? variacion(uc.actual.venta, uc.previa.venta || null) : null,
       ticketVsAnterior:
-        u?.pedidos && a?.pedidos ? variacion(u.venta_cent / u.pedidos, a.venta_cent / a.pedidos) : null,
+        uc?.actual.pedidos && uc.previa.pedidos
+          ? variacion(uc.actual.venta / uc.actual.pedidos, uc.previa.venta / uc.previa.pedidos)
+          : null,
     },
     productos,
     tabla,

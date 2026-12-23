@@ -1,3 +1,4 @@
+import { esInactivo, estatusVigente } from './estatus';
 import { masDias } from './fechas';
 import type { ArticuloCatalogo, CompraProyectada, LineaOcZoho, MinMax, ResumenProyeccion } from './tipos';
 
@@ -10,9 +11,17 @@ export function saldoCedis(c: ArticuloCatalogo | undefined): number {
   return c.zoho_stock_fisico != null ? Number(c.zoho_stock_fisico) : n(c.zoho_stock);
 }
 
-/** Inventario contable de Zoho (stock_on_hand: lo comprado menos lo facturado a venta), el que usa la simulación. */
+/** Inventario contable de Zoho (stock_on_hand: lo comprado menos lo facturado a venta). La base de cálculo es disponibleVenta. */
 export function contable(c: ArticuloCatalogo | undefined): number {
   return n(c?.zoho_stock);
+}
+
+/**
+ * Disponible para la venta de Zoho (available_for_sale): el contable menos lo comprometido en órdenes de venta. Es la base
+ * de inventario de Inventario, Qué pedir y la OC automática (pedido del usuario 2026-12-08). Sin él, el contable.
+ */
+export function disponibleVenta(c: ArticuloCatalogo | undefined): number {
+  return c?.zoho_disponible_venta != null ? Number(c.zoho_disponible_venta) : contable(c);
 }
 
 /** Físico de Zoho (actual_available_stock), solo informativo: no entra en ningún cálculo. null si Zoho no lo manda. */
@@ -20,10 +29,28 @@ export function fisicoZoho(c: ArticuloCatalogo | undefined): number | null {
   return c?.zoho_stock_fisico == null ? null : Number(c.zoho_stock_fisico);
 }
 
+/**
+ * Estatus vigente: el de Zoho en el último sync y, si Zoho no lo manda, el del catálogo (el mismo helper que la simulación
+ * de com-minmax). Pedido del usuario 2026-12-03: lo inactivo en Zoho no sale en Qué pedir.
+ */
+export { estatusVigente };
+
 const CERRADAS = ['closed', 'cancelled', 'void'];
-/** Pendiente de recibir de una línea de OC abierta de Zoho (borradores incluidos); 0 si está cerrada o es el marcador. */
-function pendienteOc(l: LineaOcZoho): number {
-  if (l.sku === '(sin-sku)' || CERRADAS.includes(String(l.status ?? '').toLowerCase())) return 0;
+const cuenta = (l: LineaOcZoho) => l.sku !== '(sin-sku)' && !CERRADAS.includes(String(l.status ?? '').toLowerCase());
+
+/**
+ * En camino de una línea de OC abierta de Zoho (borradores incluidos): cantidad − máx(recibido, facturado), regla del plan
+ * de abasto de Victor (08-dic). Lo facturado sin recepción ya está en el contable. 0 si está cerrada o es el marcador.
+ */
+export function pendienteOc(l: LineaOcZoho): number {
+  if (!cuenta(l)) return 0;
+  const p = n(l.cantidad) - Math.max(n(l.cantidad_recibida), n(l.cantidad_facturada));
+  return p > 0 ? p : 0;
+}
+
+/** Lo que Zoho todavía marca por recibir (cantidad − recibido), aunque ya esté facturado. */
+function porRecibirOc(l: LineaOcZoho): number {
+  if (!cuenta(l)) return 0;
   const p = n(l.cantidad) - n(l.cantidad_recibida);
   return p > 0 ? p : 0;
 }
@@ -73,32 +100,80 @@ export function ocsEnCamino(lineas: LineaOcZoho[], filtro: FiltroCamino = {}): R
   );
 }
 
+/** OC facturada por completo en Zoho con recepción sin registrar: hay que cerrarla allá (pendiente real 0). */
+export interface OcPorCerrar {
+  po_number: string;
+  sku: string;
+  /** Lo que Zoho todavía marca por recibir (pedido − recibido); ya está en el contable. */
+  pendiente: number;
+  fecha_oc: string | null;
+}
+
+/**
+ * Órdenes por cerrar en Zoho (pedido del usuario 2026-12-07): líneas de OCs "billed" (facturadas por completo) que
+ * siguen con recepción pendiente. Su pendiente real (pedido − facturado) es 0 y sus piezas ya están en el contable, así
+ * que no cuentan como en camino; solo ensucian Inventario y se avisan aparte. Más viejas primero.
+ */
+export function ocsPorCerrar(lineas: LineaOcZoho[]): OcPorCerrar[] {
+  return lineas
+    .filter((l) => String(l.status ?? '').toLowerCase() === 'billed' && porRecibirOc(l) > 0)
+    .map((l) => ({
+      po_number: String(l.po_number ?? l.zoho_po_id ?? ''),
+      sku: l.sku,
+      pendiente: porRecibirOc(l),
+      fecha_oc: l.fecha_oc ? String(l.fecha_oc).slice(0, 10) : null,
+    }))
+    .sort(
+      (a, b) =>
+        String(a.fecha_oc ?? '').localeCompare(String(b.fecha_oc ?? '')) ||
+        a.po_number.localeCompare(b.po_number, 'es') ||
+        a.sku.localeCompare(b.sku, 'es'),
+    );
+}
+
 export interface DatosQuePedir {
   catalogo: ArticuloCatalogo[];
   minmax: MinMax[];
   compras: CompraProyectada[];
   camino: Record<string, number>;
+  /** OCs facturadas por completo que siguen abiertas en Zoho (ocsPorCerrar); opcional, solo para el aviso. */
+  porCerrar?: OcPorCerrar[];
   /** Llegada más próxima de lo en camino por SKU (llegadaEnCamino); opcional. */
   llegadas?: Record<string, LlegadaCamino>;
   yulius: boolean;
   resumen: ResumenProyeccion;
 }
 
+/**
+ * Estado de un artículo en Qué pedir (pedido del usuario 2026-12-07): "pedir" si la simulación proyecta compra en el
+ * horizonte; "en-camino" si no hay que pedir porque ya viene una OC emitida o parcialmente recibida (lo en camino de
+ * FILTRO_QUE_PEDIR: la simulación lo cuenta y no recompra); "ok" si no hay nada que pedir ni nada en camino. Las OCs
+ * facturadas por completo no cuentan: su pendiente real es 0 aunque Zoho no registre la recepción (ocsPorCerrar). Lo en camino sigue a la vista con "Solo lo que hay que pedir".
+ */
+export type EstadoQuePedir = 'pedir' | 'en-camino' | 'ok';
+
 export interface FilaQuePedir {
   sku: string;
   nombre: string;
   vendor: string;
   vendorNombre: string;
-  /** Inventario contable de Zoho (más 3PL si está activado). */
+  /** Disponible para la venta de Zoho: contable menos comprometido en OV, negativo como 0 (más 3PL si está activado). */
   inventario: number;
+  /** El disponible de Zoho cuando sale negativo (se tomó como 0 y hay que revisarlo); null si no. */
+  negativo?: number | null;
   /** Físico de Zoho, solo informativo. */
   fisico: number | null;
   camino: number;
   llegada: LlegadaCamino | null;
   venta: number;
   dias: number | null;
+  /** Lead time teórico del SKU en días (el del mín/máx); null si no se conoce. */
+  leadTime: number | null;
+  /** Piezas para kits de aperturas que ya trae el mínimo: explican pedidos con muchos "días" (que solo miran la venta). */
+  kitsAperturas: number;
   costo: number | null;
   pedir: boolean;
+  estado: EstadoQuePedir;
   cant: number;
   monto: number;
   veces: number;
@@ -148,35 +223,45 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
   }
   const sinCosto = new Set(Array.isArray(d.resumen.sinCosto) ? d.resumen.sinCosto : []);
   const sinProv = new Set(Array.isArray(d.resumen.sinProveedor) ? d.resumen.sinProveedor : []);
-  return d.minmax.map((m) => {
-    const c = cat.get(m.sku);
-    const inventario = contable(c) + (d.yulius ? n(c?.saldo_yulius) : 0);
-    const v = n(m.venta_diaria);
-    const a = compra.get(m.sku);
-    const costo = n(c?.costo_unitario) > 0 ? Number(c!.costo_unitario) : null;
-    return {
-      sku: m.sku,
-      nombre: c?.nombre ?? '',
-      vendor: String(c?.zoho_vendor_id || c?.zoho_vendor_name || '(sin proveedor)'),
-      vendorNombre: c?.zoho_vendor_name || '(sin proveedor)',
-      inventario,
-      fisico: fisicoZoho(c),
-      camino: n(d.camino[m.sku]),
-      llegada: d.llegadas?.[m.sku] ?? null,
-      venta: v,
-      dias: v > 0 ? inventario / v : null,
-      costo,
-      pedir: !!a,
-      cant: a?.cant ?? 0,
-      monto: a?.monto ?? 0,
-      veces: a?.veces ?? 0,
-      adelanto: !!a?.adelanto,
-      tarde: !!a?.tarde,
-      adMin: !!a?.adMin,
-      bajo: !!a?.bajo,
-      nota: sinProv.has(m.sku) ? 'sin proveedor en Zoho' : sinCosto.has(m.sku) ? 'sin costo' : null,
-    };
-  });
+  // Lo inactivo en Zoho queda fuera aunque siga en el mín/máx de la última corrida (se ve sin esperar a la de mañana).
+  return d.minmax
+    .filter((m) => !esInactivo(cat.get(m.sku)))
+    .map((m) => {
+      const c = cat.get(m.sku);
+      // Un disponible negativo cuenta como 0 (plan de abasto de Victor, 08-dic) y se marca para revisar en Zoho.
+      const zoho = disponibleVenta(c);
+      const inventario = Math.max(0, zoho) + (d.yulius ? n(c?.saldo_yulius) : 0);
+      const v = n(m.venta_diaria);
+      const a = compra.get(m.sku);
+      const costo = n(c?.costo_unitario) > 0 ? Number(c!.costo_unitario) : null;
+      const camino = n(d.camino[m.sku]);
+      return {
+        sku: m.sku,
+        nombre: c?.nombre ?? '',
+        vendor: String(c?.zoho_vendor_id || c?.zoho_vendor_name || '(sin proveedor)'),
+        vendorNombre: c?.zoho_vendor_name || '(sin proveedor)',
+        inventario,
+        negativo: zoho < 0 ? zoho : null,
+        fisico: fisicoZoho(c),
+        camino,
+        llegada: d.llegadas?.[m.sku] ?? null,
+        venta: v,
+        dias: v > 0 ? inventario / v : null,
+        leadTime: n(m.lead_time) > 0 ? Number(m.lead_time) : null,
+        kitsAperturas: Math.max(0, n(m.kits_min)),
+        costo,
+        pedir: !!a,
+        estado: a ? 'pedir' : camino > 0 ? 'en-camino' : 'ok',
+        cant: a?.cant ?? 0,
+        monto: a?.monto ?? 0,
+        veces: a?.veces ?? 0,
+        adelanto: !!a?.adelanto,
+        tarde: !!a?.tarde,
+        adMin: !!a?.adMin,
+        bajo: !!a?.bajo,
+        nota: sinProv.has(m.sku) ? 'sin proveedor en Zoho' : sinCosto.has(m.sku) ? 'sin costo' : null,
+      };
+    });
 }
 
 export interface ProveedorQuePedir {
@@ -187,12 +272,18 @@ export interface ProveedorQuePedir {
   ventaValor: number;
   caminoValor: number;
   aPedir: number;
+  /** Artículos sin nada que pedir porque ya vienen en camino. */
+  enCamino: number;
   piezas: number;
   monto: number;
   bajo: boolean;
   dias: number | null;
   diasMin: number | null;
+  /** Lead time más corto y más largo de los artículos del proveedor (iguales si todos tienen el mismo). */
+  ltMin: number | null;
+  ltMax: number | null;
   pedir: boolean;
+  estado: EstadoQuePedir;
 }
 
 /** _qpProveedores: disponible y días en pesos (inventario × costo, venta × costo), solo artículos con costo. */
@@ -207,14 +298,23 @@ export function proveedoresQuePedir(filas: FilaQuePedir[]): ProveedorQuePedir[] 
       ventaValor: 0,
       caminoValor: 0,
       aPedir: 0,
+      enCamino: 0,
       piezas: 0,
       monto: 0,
       bajo: false,
       dias: null,
       diasMin: null,
+      ltMin: null,
+      ltMax: null,
       pedir: false,
+      estado: 'ok',
     };
     p.skus.push(f);
+    if (f.estado === 'en-camino') p.enCamino++;
+    if (f.leadTime != null) {
+      if (p.ltMin == null || f.leadTime < p.ltMin) p.ltMin = f.leadTime;
+      if (p.ltMax == null || f.leadTime > p.ltMax) p.ltMax = f.leadTime;
+    }
     if (f.costo != null) {
       p.valor += Math.max(0, f.inventario) * f.costo;
       p.ventaValor += f.venta * f.costo;
@@ -232,6 +332,7 @@ export function proveedoresQuePedir(filas: FilaQuePedir[]): ProveedorQuePedir[] 
     ...p,
     dias: p.ventaValor > 0 ? p.valor / p.ventaValor : null,
     pedir: p.aPedir > 0,
+    estado: p.aPedir > 0 ? 'pedir' : p.enCamino > 0 ? 'en-camino' : 'ok',
     diasMin: p.skus.reduce<number | null>(
       (m, f) => (f.dias != null && (m == null || f.dias < m) ? f.dias : m),
       null,
@@ -239,12 +340,24 @@ export function proveedoresQuePedir(filas: FilaQuePedir[]): ProveedorQuePedir[] 
   }));
 }
 
-/** _qpOrden: lo que hay que pedir primero; luego menos días (sin venta = infinito); luego por SKU o nombre. */
-export function ordenQuePedir(
-  a: { pedir: boolean; dias: number | null; sku?: string; nombre?: string },
-  b: { pedir: boolean; dias: number | null; sku?: string; nombre?: string },
-): number {
-  if (a.pedir !== b.pedir) return a.pedir ? -1 : 1;
+/** "Solo lo que hay que pedir": lo que hay que pedir y lo que no se pide porque ya viene en camino. */
+export const aLaVista = (x: { estado: EstadoQuePedir }) => x.estado !== 'ok';
+
+type Ordenable = {
+  pedir: boolean;
+  estado?: EstadoQuePedir;
+  dias: number | null;
+  sku?: string;
+  nombre?: string;
+};
+const rango = (x: Ordenable) => (x.pedir ? 0 : x.estado === 'en-camino' ? 1 : 2);
+
+/**
+ * _qpOrden: lo que hay que pedir primero, luego lo que ya viene en camino; luego menos días (sin venta = infinito);
+ * luego por SKU o nombre.
+ */
+export function ordenQuePedir(a: Ordenable, b: Ordenable): number {
+  if (rango(a) !== rango(b)) return rango(a) - rango(b);
   const da = a.dias ?? Infinity;
   const db = b.dias ?? Infinity;
   return da - db || String(a.sku ?? a.nombre).localeCompare(String(b.sku ?? b.nombre), 'es');

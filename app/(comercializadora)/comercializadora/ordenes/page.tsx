@@ -4,6 +4,7 @@ import { Ordenes } from '@/components/comercializadora/ordenes';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { puedeEditarCom } from '@/lib/portal/modulos';
 import { com, leerTodoCom } from '@/lib/comercializadora/consultas';
+import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 import { agruparOcs, resumenOcs, type MovCompra } from '@/lib/comercializadora/ordenes';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 import { pesos } from '@/lib/comercializadora/formato';
@@ -34,9 +35,7 @@ export default async function OrdenesPagina({
       'vendor_id,nombre',
       'vendor_id',
     ),
-    leerTodoCom<{ sku: string; nombre: string | null }>(db, 'com_catalogo', 'sku,nombre', 'sku', (q) =>
-      q.neq('estatus', 'Inactivo'),
-    ),
+    leerCatalogoVigente<{ sku: string; nombre: string | null }>(db, 'sku,nombre', { sinInactivos: true }),
     com(db)
       .from('com_sync_log')
       .select('inicio,ok')

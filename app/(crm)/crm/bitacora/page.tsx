@@ -1,3 +1,4 @@
+import { BASE } from '@/lib/ruta';
 import { Download } from 'lucide-react';
 import { sesionCrm } from '@/lib/supabase/sesion';
 import { bitacora, POR_PAGINA_BITACORA, type FiltrosBitacora } from '@/lib/crm/unificado/consultas';
@@ -46,7 +47,7 @@ export default async function Bitacora({
         descripcion="Cada movimiento con nombre, área, fecha y hora (Ciudad de México). Nadie la puede editar ni borrar."
       >
         <a
-          href={`/crm/bitacora/exportar?${qs({})}`}
+          href={`${BASE}/crm/bitacora/exportar?${qs({})}`}
           className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-line-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2"
         >
           <Download size={16} aria-hidden="true" /> Exportar CSV

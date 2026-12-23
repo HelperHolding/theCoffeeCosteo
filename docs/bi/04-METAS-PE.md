@@ -26,6 +26,9 @@ tiene). Con IVA porque la venta del BI, como la de Zoho, lo lleva. Un CSV nuevo 
 - **Meta diaria** (igual que la QT de Zoho «Meta de Venta por Día de la semana»):
   meta del mes ÷ suma de factores de los días abiertos del mes × factor del día de la semana. Antes de la fecha de
   apertura de la meta vale 0. Igual con tickets.
+  Desde la migración 140 manda `bi_tiendas.fecha_apertura` si cae en el mes o después: tal cual si su origen es `pos`;
+  si no, la más tardía entre esa y la de la meta. Si la meta de Zoho no trae fecha, es de mes completo: cada día
+  conserva su parte y los días cerrados valen 0.
 - **Factor del día de la semana**, por tienda: venta promedio de ese día de la semana ÷ venta promedio diaria, con 2
   decimales. Solo cuentan días con venta. Sin historia, factor 1.
 - **Diferencia con Zoho:** Zoho toma las 12 semanas antes de *hoy*, así que la meta de un mismo día cambia cada

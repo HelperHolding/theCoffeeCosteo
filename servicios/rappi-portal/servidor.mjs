@@ -1,7 +1,8 @@
 // Lector del portal de Rappi Partners para el cron de n8n (docs/rappi-portal/02). Contenedor junto a n8n.
 //   POST /sincronizar {tipo: vivo|cierre|repaso|manual, desde?, hasta?, servicio?, espera?}  (header x-api-key)
 //   → el lote de public.rappi_importar; n8n lo manda a Supabase. Si trae `servicio` (Nivel de servicio y
-//   Conectividad, docs/rappi-portal/08), n8n lo guarda aparte con rappi_importar_servicio.
+//   Conectividad, docs/rappi-portal/08), n8n lo guarda aparte con rappi_importar_servicio; `menu` (docs/09) con
+//   rappi_importar_menu y `ads` (RappiAds, docs/10; manual: {ads: true, ads_campanas_todas?}) con rappi_importar_ads.
 //   GET /salud
 // SOLO LECTURA (pedido expreso de Carlo, 2026-10-29). El lector usa una cuenta real del portal, así que nunca debe
 // cambiar nada en Rappi (pedidos, menú, tienda, horarios, promociones, usuarios, datos bancarios). Dos candados:
@@ -44,7 +45,9 @@ import {
   tiendaNum,
   topDe,
 } from './servicio.mjs';
-import { menuCompacto, tocaMenu } from './menu.mjs';
+import { apagadosDeTienda, conApagados, menuCompacto, tocaMenu } from './menu.mjs';
+import { MAX_DIAS_ADS, campanasDe, desempenoDia, inversionesDe, planAds } from './ads.mjs';
+import { faltantesDe, sinDatos, textoFaltantes, tiendasDeLaCuenta, tiendasNuevas } from './aviso.mjs';
 
 // Visto el 2026-12-01: Rappi movió el portal de partners.rappi.com a restaurantes.rappi.com (el viejo redirige ahí).
 // El lector solo daba la sesión por buena en partners.rappi.com, así que el login entraba pero «fallaba».
@@ -53,6 +56,8 @@ const PORTAL = 'https://restaurantes.rappi.com';
 const DOMINIOS_PORTAL = new Set(['restaurantes.rappi.com', 'partners.rappi.com']);
 const enPortal = (pagina) => DOMINIOS_PORTAL.has(new URL(pagina.url()).host);
 const API = 'https://services.rappi.com/rests-partners-gateway/cauth';
+/** RappiAds va por otro gateway (docs/rappi-portal/10). */
+const API_ADS = 'https://services.rappi.com/ads-partners-gateway/cauth';
 const {
   EXTRACTOR_KEY,
   RAPPI_USUARIO,
@@ -113,6 +118,11 @@ const SALIDAS = [
   /^https:\/\/services\.rappi\.com\/rests-partners-gateway\/cauth\/partners-indicators\/summary\/sales\/indicators\?with_variation=false$/,
   /^https:\/\/services\.rappi\.com\/rests-partners-gateway\/cauth\/partners-indicators\/indicators\/defects$/,
   /^https:\/\/services\.rappi\.com\/rests-partners-gateway\/cauth\/api\/rest-aliados-state-ms\/store-status-detail\/retrieve\?country=MX$/,
+  // RappiAds (docs/rappi-portal/10): las búsquedas que hace el portal al abrir Activas, Inactivas y Desempeño.
+  /^https:\/\/services\.rappi\.com\/ads-partners-gateway\/cauth\/rs-ad-exp-integrations\/marketing\/investments\/all\?page=\d+&size=\d+&country=MX$/,
+  /^https:\/\/services\.rappi\.com\/ads-partners-gateway\/cauth\/rappi-ads\/v2\/campaigns\/all\?country=MX$/,
+  /^https:\/\/services\.rappi\.com\/ads-partners-gateway\/cauth\/rs-ad-exp-reports\/v1\/reports\/weekly-metrics-evolution\/stores\?country=MX$/,
+  /^https:\/\/services\.rappi\.com\/ads-partners-gateway\/cauth\/rs-ad-exp-integrations\/marketing\/reports\/(investment-ads|users-metrics)\?country=MX$/,
 ];
 /** Candado 2: las ÚNICAS llamadas al API de Rappi que hace el lector, todas de lectura. */
 const LECTURAS = [
@@ -130,7 +140,29 @@ const LECTURAS = [
   { metodo: 'GET', ruta: /^\/api\/rests-score\/performance-system\/find\/brandId\/\d+\?country=MX$/ },
   // Menú/Carta (docs/rappi-portal/09): solo el GET. Los botones del menú (menu-update, menu-publish, item/{id}/active,
   // topping/massive/deactivate, delete, cms) no están en ninguna lista.
-  { metodo: 'GET', ruta: /^\/partners-selfservice\/selfservice\/menu\/MX\d+$/ },
+  { metodo: 'GET', ruta: /^\/partners-selfservice\/selfservice\/menu\/MX\d+$/, texto: true },
+  // Los apagados de cada tienda (el de arriba trae los de la tienda madre del menú). Solo complete-menu: item,
+  // toggle-status, categories, deletions e items-index de menu-reviews-ms escriben y no están en la lista.
+  { metodo: 'GET', ruta: /^\/api\/menu-reviews-ms\/menu\/\d+\/complete-menu\?country=MX$/, texto: true },
+  // RappiAds (docs/rappi-portal/10): marcas y tiendas de la cuenta, y las búsquedas de Activas, Inactivas y Desempeño.
+  // «Crear inversión», «Acciones» (pausar, editar, extender) y el resto de ads-partners-gateway no están en la lista.
+  { metodo: 'GET', ruta: /^\/rests-partners-accounts\/brand\/family\/email\?country=MX$/ },
+  {
+    metodo: 'POST',
+    ruta: /^\/rs-ad-exp-integrations\/marketing\/investments\/all\?page=\d+&size=\d+&country=MX$/,
+    api: API_ADS,
+  },
+  { metodo: 'POST', ruta: /^\/rappi-ads\/v2\/campaigns\/all\?country=MX$/, api: API_ADS },
+  {
+    metodo: 'POST',
+    ruta: /^\/rs-ad-exp-reports\/v1\/reports\/weekly-metrics-evolution\/stores\?country=MX$/,
+    api: API_ADS,
+  },
+  {
+    metodo: 'POST',
+    ruta: /^\/rs-ad-exp-integrations\/marketing\/reports\/(investment-ads|users-metrics)\?country=MX$/,
+    api: API_ADS,
+  },
 ];
 
 const escribir = (ruta, datos) => {
@@ -190,8 +222,7 @@ async function abrirFormulario(pagina) {
     const fin = Date.now() + 45_000;
     while (Date.now() < fin) {
       if (await usuario.isVisible().catch(() => false)) return 'formulario';
-      if (enPortal(pagina) && (await tokenVigente(pagina)))
-        return 'sesion';
+      if (enPortal(pagina) && (await tokenVigente(pagina))) return 'sesion';
       await pagina.waitForTimeout(1000);
     }
   }
@@ -287,11 +318,11 @@ async function iniciarSesion(pagina) {
  * Sin respuesta HTTP (esFallaSinRespuesta) devuelve status 0 en vez de tumbar la corrida.
  */
 const pedirApi = (pagina, metodo, ruta, cuerpo) => {
-  if (!LECTURAS.some((l) => l.metodo === metodo && l.ruta.test(ruta)))
-    throw new Error(`SOLO LECTURA: llamada no permitida ${metodo} ${ruta}`);
+  const lectura = LECTURAS.find((l) => l.metodo === metodo && l.ruta.test(ruta));
+  if (!lectura) throw new Error(`SOLO LECTURA: llamada no permitida ${metodo} ${ruta}`);
   return pagina
     .evaluate(
-      async ({ url, metodo, cuerpo, version, tope }) => {
+      async ({ url, metodo, cuerpo, version, tope, texto }) => {
         const r = await fetch(url, {
           method: metodo,
           signal: AbortSignal.timeout(tope),
@@ -304,10 +335,27 @@ const pedirApi = (pagina, metodo, ruta, cuerpo) => {
           },
           body: cuerpo ? JSON.stringify(cuerpo) : undefined,
         });
+        // `texto`: los menús (0.5 a 1 MB) pasan como texto y se interpretan en Node: pasar el objeto tarda 2.6 veces más.
+        if (texto) return { status: r.status, texto: await r.text().catch(() => '') };
         return { status: r.status, json: await r.json().catch(() => null) };
       },
-      { url: `${API}${ruta}`, metodo, cuerpo, version: RAPPI_CLIENTE_VERSION, tope: TOPE_CONSULTA_MS },
+      {
+        url: `${lectura.api ?? API}${ruta}`,
+        metodo,
+        cuerpo,
+        version: RAPPI_CLIENTE_VERSION,
+        tope: TOPE_CONSULTA_MS,
+        texto: lectura.texto === true,
+      },
     )
+    .then((r) => {
+      if (typeof r.texto !== 'string') return r;
+      try {
+        return { status: r.status, json: JSON.parse(r.texto) };
+      } catch {
+        return { status: r.status, json: null };
+      }
+    })
     .catch((e) => {
       if (esFallaSinRespuesta(e)) return { status: 0, json: null };
       throw e;
@@ -388,7 +436,8 @@ async function leerServicio(pagina, plan, { tiendas, inicio, tiendaDePedido, tie
       await esperar(2000 * (intento + 1));
     }
     if (r.status === 200 && r.json !== null) return r.json;
-    fallas.push(`${ruta.split('?')[0].split('/').slice(-2).join('/')} ${r.status}`);
+    if (!sinDatos(ruta, r.status))
+      fallas.push(`${ruta.split('?')[0].split('/').slice(-2).join('/')} ${r.status}`);
     return null;
   };
   const cuerpo = (desde, hasta, ids) => ({ country_code: 'MX', from: desde, to: hasta, store_ids: ids });
@@ -496,32 +545,184 @@ async function leerServicio(pagina, plan, { tiendas, inicio, tiendaDePedido, tie
  */
 async function leerMenu(pagina, tiendas, inicio) {
   const fallidas = [];
+  const consulta = async (ruta) => {
+    let r;
+    for (let intento = 0; ; intento++) {
+      r = await pedirApi(pagina, 'GET', ruta);
+      if (!reintentable(r.status) || intento === 2) return r;
+      await esperar(2000 * (intento + 1));
+    }
+  };
   const leidas = await enParalelo(tiendas, CONCURRENCIA, async (t) => {
     if (Date.now() - inicio > LIMITE_CORRIDA_MS) {
       fallidas.push({ tienda: t, motivo: 'se cortó para no pasar de 8 min' });
       return null;
     }
-    let r;
-    for (let intento = 0; ; intento++) {
-      r = await pedirApi(pagina, 'GET', `/partners-selfservice/selfservice/menu/${t}`);
-      if (!reintentable(r.status) || intento === 2) break;
-      await esperar(2000 * (intento + 1));
-    }
+    const r = await consulta(`/partners-selfservice/selfservice/menu/${t}`);
     if (r.status !== 200 || !r.json) {
       fallidas.push({ tienda: t, motivo: `HTTP ${r.status}` });
       return null;
     }
+    // Sin los apagados propios la tienda cuenta como fallida (conserva su último estado): guardar los de la tienda
+    // madre abriría y cerraría tramos falsos.
+    const a = await consulta(`/api/menu-reviews-ms/menu/${t.replace('MX', '')}/complete-menu?country=MX`);
+    if (a.status !== 200 || !a.json) {
+      fallidas.push({ tienda: t, motivo: `apagados HTTP ${a.status}` });
+      return null;
+    }
     try {
-      return menuCompacto(t, r.json);
+      return conApagados(menuCompacto(t, r.json), apagadosDeTienda(t, a.json));
     } catch (e) {
       fallidas.push({ tienda: t, motivo: String(e.message).slice(0, 120) });
       return null;
     }
   });
-  return { momento: new Date().toISOString(), tiendas: leidas.filter(Boolean), fallidas };
+  // `productos_de`: el apagado de los productos es el de cada tienda. Desde la primera lectura con esta marca vale su
+  // historia; las anteriores traían los de la tienda madre del menú.
+  return {
+    momento: new Date().toISOString(),
+    productos_de: 'tienda',
+    tiendas: leidas.filter(Boolean),
+    fallidas,
+  };
 }
 
-async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null, menu = false, alAbrir = () => {} }) {
+/**
+ * RappiAds (docs/rappi-portal/10), de las marcas de la cuenta (The Coffee y The Coffee - Turbo): inversiones activas e
+ * inactivas, campañas (para ligar cada inversión con sus tiendas) y el desempeño por día. Nunca tumba la corrida: lo
+ * que falla va en `fallas` y lo demás se guarda. Las tiendas de cada marca salen de la lista de la cuenta (no de
+ * RAPPI_TIENDAS) para que los totales de marca sean los del portal.
+ */
+async function leerAds(pagina, plan, inicio) {
+  const fallas = [];
+  const corta = (ruta) => ruta.split('?')[0].split('/').slice(-2).join('/');
+  const consulta = async (metodo, ruta, cuerpo) => {
+    if (Date.now() - inicio > LIMITE_CORRIDA_MS) {
+      fallas.push(`${corta(ruta)}: se cortó para no pasar de 8 min`);
+      return null;
+    }
+    let r;
+    for (let intento = 0; ; intento++) {
+      r = await pedirApi(pagina, metodo, ruta, cuerpo);
+      if (!reintentableEn(ruta, r.status) || intento === intentosEn(ruta) - 1) break;
+      await esperar(2000 * (intento + 1));
+    }
+    if (r.status === 200 && r.json !== null) return r.json;
+    fallas.push(`${corta(ruta)} ${r.status}`);
+    return null;
+  };
+  const sinMX = (id) => Number(String(id).replace(/^MX/, ''));
+  const familia = await consulta('GET', '/rests-partners-accounts/brand/family/email?country=MX');
+  const marcas = (Array.isArray(familia) ? familia : [])
+    .map((b) => ({
+      marca: sinMX(b.brand_id),
+      tiendas: [
+        ...new Set(
+          (b.stores ?? []).flatMap((s) => [s.id, ...(s.children ?? []).map((c) => c.id)]).map(sinMX),
+        ),
+      ].filter(Number.isFinite),
+    }))
+    .filter((m) => Number.isFinite(m.marca) && m.tiendas.length);
+  // La lista de la cuenta también sirve para avisar de tiendas nuevas (aviso.mjs); no viaja a Supabase con Ads.
+  const salida = {
+    momento: new Date().toISOString(),
+    marcas: [],
+    fallas,
+    cuenta: tiendasDeLaCuenta(familia),
+  };
+  if (!marcas.length) {
+    fallas.push('sin marcas en la lista de la cuenta');
+    return salida;
+  }
+  for (const { marca, tiendas } of marcas) {
+    const m = { marca, inversiones: null, campanas: null, desempeno: [] };
+    try {
+      if (plan.inversiones) {
+        const inversiones = [];
+        let completas = true;
+        for (const [estado, estados] of [
+          ['activa', ['ACTIVE']],
+          ['inactiva', ['ENDED', 'ENDING']],
+        ]) {
+          for (let pag = 0; pag < 20; pag++) {
+            const j = await consulta(
+              'POST',
+              `/rs-ad-exp-integrations/marketing/investments/all?page=${pag}&size=200&country=MX`,
+              { country: 'MX', brand_id: marca, states: estados, product_type: 'ADS' },
+            );
+            if (!j) {
+              completas = false;
+              break;
+            }
+            inversiones.push(...inversionesDe(j, estado));
+            if (j.last !== false) break;
+          }
+        }
+        // Solo con las dos listas completas se sabe cuáles dejaron de venir; si no, se guardan sin cerrar nada.
+        m.inversiones = inversiones;
+        m.inversiones_completas = completas;
+      }
+      if (plan.campanas) {
+        const todas = plan.campanas === 'todas';
+        const campanas = [];
+        for (let pag = 0; pag < 20; pag++) {
+          const j = await consulta('POST', '/rappi-ads/v2/campaigns/all?country=MX', {
+            country: 'MX',
+            brand_id: marca,
+            states: todas
+              ? ['ACTIVE', 'PAUSED_BY_BUDGET', 'FINISHED', 'CANCELED']
+              : ['ACTIVE', 'PAUSED_BY_BUDGET'],
+            type: 'ORCHESTRATOR',
+            page: pag,
+            limit: todas ? 200 : 100,
+            order_by: 'startDate',
+            order_dir: 'desc',
+            store_ids: tiendas,
+          });
+          if (!j) break;
+          campanas.push(...campanasDe(j));
+          if (j.last !== false) break;
+        }
+        m.campanas = campanas;
+      }
+      for (const dia of plan.dias) {
+        const filtro = { country: 'MX', brand_id: marca, store_ids: tiendas };
+        const semana = await consulta(
+          'POST',
+          '/rs-ad-exp-reports/v1/reports/weekly-metrics-evolution/stores?country=MX',
+          { start_date: dia, end_date: dia, ...filtro },
+        );
+        if (!semana) continue;
+        const inversion = await consulta(
+          'POST',
+          '/rs-ad-exp-integrations/marketing/reports/investment-ads?country=MX',
+          { ...filtro, date_ranges: [{ start_date: dia, end_date: dia }] },
+        );
+        const usuarios = await consulta(
+          'POST',
+          '/rs-ad-exp-integrations/marketing/reports/users-metrics?country=MX',
+          { ...filtro, start_date: dia, end_date: dia },
+        );
+        m.desempeno.push(desempenoDia(dia, semana, inversion, usuarios));
+      }
+    } catch (e) {
+      fallas.push(`marca ${marca}: ${String(e?.message ?? e).slice(0, 160)}`);
+    }
+    salida.marcas.push(m);
+  }
+  return salida;
+}
+
+async function sincronizar({
+  tipo,
+  desde,
+  hasta,
+  tiendas = TIENDAS,
+  plan = null,
+  menu = false,
+  ads = null,
+  alAbrir = () => {},
+}) {
   const base = { tipo, desde, hasta, estado: 'ok', mensaje: '', tiendas: [], pedidos: [] };
   const inicio = Date.now();
   const navegador = await chromium.launch({
@@ -683,6 +884,31 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
       }
     }
 
+    // RappiAds (docs/rappi-portal/10): dos veces al día; aparte del lote de pedidos y si falla no lo tumba.
+    let resumenAds = '';
+    if (ads) {
+      try {
+        const { cuenta, ...leidoAds } = await leerAds(pagina, ads, inicio);
+        base.ads = leidoAds;
+        const nuevas = tiendasNuevas(cuenta, TIENDAS);
+        if (nuevas.length) base.tiendas_nuevas = nuevas;
+        const partes = base.ads.marcas.map(
+          (m) =>
+            `marca ${m.marca}: ${m.inversiones ? `${m.inversiones.filter((i) => i.estado === 'activa').length} inversiones activas` : 'inversiones sin leer'}, ${m.campanas ? `${m.campanas.length} campañas` : 'campañas sin leer'}, desempeño de ${m.desempeno.length} días`,
+        );
+        resumenAds = `Ads: ${partes.join('; ') || 'nada leído'}.`;
+        if (nuevas.length)
+          resumenAds += ` Tiendas en la cuenta que el lector no lee: ${nuevas.map((t) => `${t.nombre} (${t.id})`).join(', ')}.`;
+        if (base.ads.fallas.length) {
+          base.ads_error = `Ads con fallas: ${base.ads.fallas.slice(0, 5).join('; ')}${base.ads.fallas.length > 5 ? ` y ${base.ads.fallas.length - 5} más` : ''}.`;
+          resumenAds += ` ${base.ads_error}`;
+        }
+      } catch (e) {
+        base.ads_error = `Ads no se pudo leer: ${String(e?.message ?? e).slice(0, 200)}`;
+        resumenAds = base.ads_error;
+      }
+    }
+
     // Caché de detalles: solo lo de los últimos 30 días.
     const limite = Date.now() - 30 * 86_400_000;
     for (const [k, v] of Object.entries(cache)) if (v.t < limite) delete cache[k];
@@ -690,11 +916,8 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
     escribir(ESTADO, limpiarSesion(await contexto.storageState()));
 
     base.pedidos = pedidos;
-    const faltan = base.tiendas.flatMap((t) =>
-      Object.entries(t.por_dia)
-        .filter(([, c]) => c.total_rows > c.devueltos)
-        .map(([d, c]) => `${t.rappi_tienda_id} ${d}: ${c.total_rows - c.devueltos}`),
-    );
+    // Lo que Rappi cuenta y no muestra: resumido; n8n avisa solo si pasa del umbral (aviso.mjs).
+    const faltantes = faltantesDe(base.tiendas, base.pedidos.length);
     if (omitidos.length) {
       base.estado = 'error';
       base.mensaje = `Pedidos ilegibles: ${omitidos.join(' | ')}`;
@@ -703,6 +926,7 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
       base.tiendas = [];
     } else {
       base.estado = base.pedidos.length ? 'ok' : 'sin_ordenes';
+      base.faltantes = faltantes;
       const resto = sinDetalle.length - detalles;
       base.mensaje = [
         relogin ? 'Sesión renovada con login automático.' : '',
@@ -713,11 +937,10 @@ async function sincronizar({ tipo, desde, hasta, tiendas = TIENDAS, plan = null,
           : '',
         // Visto el 2026-11-02: la descarga «ORDERS_HISTORY_REPORT» del portal trae los mismos pedidos que el listado,
         // así que la diferencia la cuenta Rappi pero no la muestra en ningún lado (docs/rappi-portal/01).
-        faltan.length
-          ? `El listado devolvió menos de lo que contó (Rappi tampoco los muestra en su historial ni en su descarga): ${faltan.join(', ')}.`
-          : '',
+        textoFaltantes(faltantes),
         resumenServicio,
         resumenMenu,
+        resumenAds,
       ]
         .filter(Boolean)
         .join(' ');
@@ -810,6 +1033,31 @@ createServer(async (req, res) => {
       new Date(),
     ),
   );
+  const hora = Number(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Mexico_City',
+      hour: 'numeric',
+      hourCycle: 'h23',
+    }).format(new Date()),
+  );
+  // RappiAds (docs/rappi-portal/10): en vivo a las 7:27 y 19:27; en manual solo si se pide (`ads`), con el desempeño
+  // de `ads_desde` a `ads_hasta` (a lo más MAX_DIAS_ADS días; aparte de la ventana de pedidos) y `ads_campanas_todas`
+  // para leer también las campañas cerradas.
+  const ads = planAds({
+    tipo,
+    hora,
+    minuto,
+    hoy: fechaMX(0),
+    adsDesde: fecha.test(String(datos.ads_desde)) ? datos.ads_desde : undefined,
+    adsHasta: fecha.test(String(datos.ads_hasta)) ? datos.ads_hasta : undefined,
+    ads: datos.ads === true,
+    adsCampanasTodas: datos.ads_campanas_todas === true,
+  });
+  if (ads && ads.dias.length > MAX_DIAS_ADS)
+    return responder(res, 400, {
+      error: `Ads: a lo más ${MAX_DIAS_ADS} días de desempeño por corrida.`,
+    });
+
   const plan = planServicio({ tipo, ...v, servicio, espera, hoy: fechaMX(0), minuto });
   const vacio = { tipo, ...v, tiendas: [], pedidos: [] };
   if (enCurso)
@@ -828,7 +1076,7 @@ createServer(async (req, res) => {
       TOPE_CORRIDA_MS,
     );
   });
-  enCurso = sincronizar({ tipo, ...v, tiendas, plan, menu, alAbrir: (n) => (navegador = n) });
+  enCurso = sincronizar({ tipo, ...v, tiendas, plan, menu, ads, alAbrir: (n) => (navegador = n) });
   // Con el tope, el candado se suelta aunque la corrida siga colgada (antes enCurso nunca quedaba libre).
   enCurso.catch(() => {});
   try {

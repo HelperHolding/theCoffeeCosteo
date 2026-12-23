@@ -16,6 +16,10 @@ const TOP = 9;
 export const facturaVendida = (f: Factura, cfg: ConfigReporte) =>
   f.estado !== "void" && f.estado !== "draft" && !en(cfg.excluir_ventas, f.cliente);
 
+/** Pedidos facturados de la semana: los que Ventas muestra como «pedidos facturados». */
+export const pedidosFacturados = (facturas: Factura[], cfg: ConfigReporte, lunes: string) =>
+  facturas.filter((f) => facturaVendida(f, cfg) && enRango(f.fecha, lunes, finSemana(lunes))).length;
+
 function grupo(cliente: string, cfg: ConfigReporte): string {
   if (en(cfg.corporativo_ap, cliente)) return "Corporativo AP (MJA + SEJ)";
   if (esPropia(cliente)) return "The Coffee Sucursales";

@@ -25,6 +25,14 @@ const url = (q: string) => new Request(`http://x/comercializadora/compras/descar
 
 describe('ruta de descarga del tablero de compras', () => {
   beforeEach(() => { leer.mockReset(); pdf.mockReset(); });
+  it('CSV: las hojas del Excel en un solo archivo', async () => {
+    leer.mockResolvedValue(conDatos);
+    const r = await GET(url('periodo=2026-11-16&formato=csv'));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('Content-Type')).toContain('text/csv');
+    expect(r.headers.get('Content-Disposition')).toBe('attachment; filename="compras-2026-11-16-todas.csv"');
+    expect(await r.text()).toContain('# ');
+  });
   it('HTML con los filtros de la URL, como archivo adjunto con su nombre', async () => {
     leer.mockResolvedValue(conDatos);
     const r = await GET(url('periodo=2026-11-16&categoria=CAF&formato=html'));
@@ -64,5 +72,15 @@ describe('ruta de descarga del tablero de compras', () => {
     leer.mockRejectedValue(new Error('No se pudieron leer los datos de Comercializadora. Intenta de nuevo.'));
     const r = await GET(url('formato=html'));
     expect([r.status, await r.text()]).toEqual([500, 'No se pudieron leer los datos de Comercializadora. Intenta de nuevo.']);
+  });
+  it('Excel: libro .xlsx con los filtros, sin pasar por Chromium', async () => {
+    leer.mockResolvedValue(conDatos);
+    const r = await GET(url('periodo=2026-11-16&categoria=CAF&formato=xlsx'));
+    expect(r.status).toBe(200);
+    expect(r.headers.get('Content-Type')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(r.headers.get('Content-Disposition')).toBe('attachment; filename="compras-2026-11-16-caf.xlsx"');
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]); // «PK»: un .xlsx es un zip
+    expect(pdf).not.toHaveBeenCalled();
   });
 });

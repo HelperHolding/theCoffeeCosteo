@@ -1,6 +1,7 @@
 // Contrato basado en las migraciones locales. numeric llega como número vía PostgREST.
 import type * as Crm from '../crm/tipos';
 import type * as Franq from '../franquiciatarios/tipos';
+import type * as Soporte from '../soporte/tipos';
 export type Rol =
   | 'compras'
   | 'operaciones'
@@ -27,7 +28,15 @@ export interface Perfil {
 export type NivelModulo = 'desarrollador' | 'edicion' | 'lectura';
 export interface PerfilModulo {
   user_id: string;
-  modulo: 'crm' | 'sucursales' | 'sucursales_costeo' | 'bi' | 'comercializadora' | 'franquiciatarios';
+  modulo:
+    | 'crm'
+    | 'sucursales'
+    | 'sucursales_costeo'
+    | 'bi'
+    | 'comercializadora'
+    | 'franquiciatarios'
+    | 'soporte'
+    | 'rh';
   nivel: NivelModulo;
   creado_en: string;
 }
@@ -76,6 +85,30 @@ export interface ProductoTamano {
   precio_lista: number | null;
 }
 /** Enlace código POS → receta (migración 22). */
+/** Migración 115: sucursales con lista B o C (sin fila = lista A = producto_tamanos.precio_lista). */
+export interface ListaPrecioSucursal {
+  id: string;
+  company_id: number;
+  lista: 'B' | 'C';
+  evidencia: string;
+  carga_id: string | null;
+  creado_en: string;
+  creado_por: string | null;
+}
+/** Migración 115: precio con IVA de un producto y tamaño en la lista B o C. */
+export interface PrecioLista {
+  id: string;
+  producto_id: string;
+  tamano_id: string;
+  lista: 'B' | 'C';
+  /** Migración 116: 'mostrador' (Mostrador y App propia) o 'rappi'. */
+  canal: 'mostrador' | 'rappi';
+  precio: number;
+  evidencia: string;
+  carga_id: string | null;
+  creado_en: string;
+  creado_por: string | null;
+}
 export interface ProductoCodigoPos {
   id: string;
   codigo: string;
@@ -188,6 +221,9 @@ export interface Database {
       perfil_modulos: Tabla<PerfilModulo>;
       perfil_sucursales: Tabla<PerfilSucursal>;
       franq_miembros: Tabla<Franq.FranqMiembro>;
+      soporte_ajustes: Tabla<Soporte.SoporteAjustes>;
+      soporte_avisos: Tabla<Soporte.SoporteAviso>;
+      soporte_tickets: Tabla<Soporte.SoporteTicketFila>;
       franq_baristas: Tabla<Franq.FranqBarista>;
       franq_plantillas: Tabla<Franq.FranqPlantilla>;
       franq_plantilla_secciones: Tabla<Franq.FranqSeccion>;
@@ -197,7 +233,9 @@ export interface Database {
       franq_firmas: Tabla<Franq.FranqFirma>;
       franq_incidencias: Tabla<Franq.FranqIncidencia>;
       franq_recepciones: Tabla<Franq.FranqRecepcion>;
+      franq_facturas: Tabla<Franq.FranqFactura>;
       franq_insumos: Tabla<Franq.FranqInsumo>;
+      franq_insumo_costos: Tabla<Franq.FranqInsumoCosto>;
       franq_conteos: Tabla<Franq.FranqConteo>;
       franq_caja_config: Tabla<Franq.FranqCajaConfig>;
       franq_arqueos: Tabla<Franq.FranqArqueo>;
@@ -210,6 +248,20 @@ export interface Database {
       franq_merma_tolerancias: Tabla<Franq.FranqMermaTolerancia>;
       franq_mermas_cierre: Tabla<Franq.FranqMermasCierre>;
       franq_entradas: Tabla<Franq.FranqEntrada>;
+      franq_proveedores: Tabla<Franq.FranqProveedor>;
+      franq_compras: Tabla<Franq.FranqCompra>;
+      franq_compra_lineas: Tabla<Franq.FranqCompraLinea>;
+      franq_compra_precios: Tabla<Franq.FranqCompraPrecio>;
+      franq_compra_cancelaciones: Tabla<Franq.FranqCompraCancelacion>;
+      franq_compra_recepciones: Tabla<Franq.FranqCompraRecepcion>;
+      franq_compra_recibido: Tabla<Franq.FranqCompraRecibido>;
+      franq_traspasos: Tabla<Franq.FranqTraspaso>;
+      franq_traspaso_lineas: Tabla<Franq.FranqTraspasoLinea>;
+      franq_traspaso_costos: Tabla<Franq.FranqTraspasoCosto>;
+      franq_traspaso_cancelaciones: Tabla<Franq.FranqTraspasoCancelacion>;
+      franq_traspaso_recepciones: Tabla<Franq.FranqTraspasoRecepcion>;
+      franq_traspaso_recibido: Tabla<Franq.FranqTraspasoRecibido>;
+      franq_traspaso_resoluciones: Tabla<Franq.FranqTraspasoResolucion>;
       recetas: Tabla<Receta>;
       insumos: Tabla<Insumo>;
       proveedores: Tabla<Catalogo>;
@@ -222,6 +274,8 @@ export interface Database {
       linea_cantidades: Tabla<Cantidad>;
       producto_tamanos: Tabla<ProductoTamano>;
       producto_codigo_pos: Tabla<ProductoCodigoPos>;
+      listas_precio_sucursal: Tabla<ListaPrecioSucursal>;
+      precios_lista: Tabla<PrecioLista>;
       precio_canal_manual: Tabla<Manual>;
       bitacora: Tabla<Bitacora>;
       crm_etapas: Tabla<Crm.Etapa>;
@@ -248,6 +302,10 @@ export interface Database {
       crm_festivos: Tabla<Crm.Festivo>;
     };
     Views: {
+      franq_traspasos_abiertos: {
+        Row: { id: number; company_id: number; destino_id: number };
+        Relationships: [];
+      };
       v_resumen: { Row: Registro<Resumen>; Relationships: [] };
       v_alerta_producto_canal: { Row: Registro<Alerta>; Relationships: [] };
       v_costo_producto: {
@@ -262,6 +320,19 @@ export interface Database {
       crm_v_vencimientos: { Row: Registro<Crm.VencimientoCard>; Relationships: [] };
     };
     Functions: {
+      crear_ticket: Soporte.FuncionesSoporte['crear_ticket'];
+      tickets_visibles: Soporte.FuncionesSoporte['tickets_visibles'];
+      hilo_ticket: Soporte.FuncionesSoporte['hilo_ticket'];
+      comentar_ticket: Soporte.FuncionesSoporte['comentar_ticket'];
+      cambiar_ticket: Soporte.FuncionesSoporte['cambiar_ticket'];
+      marcar_ticket_leido: Soporte.FuncionesSoporte['marcar_ticket_leido'];
+      contar_soporte: Soporte.FuncionesSoporte['contar_soporte'];
+      personas_soporte: Soporte.FuncionesSoporte['personas_soporte'];
+      soporte_es_soporte: Soporte.FuncionesSoporte['soporte_es_soporte'];
+      guardar_ajustes_soporte: Soporte.FuncionesSoporte['guardar_ajustes_soporte'];
+      reintentar_aviso_soporte: Soporte.FuncionesSoporte['reintentar_aviso_soporte'];
+      soporte_tomar_avisos: Soporte.FuncionesSoporte['soporte_tomar_avisos'];
+      soporte_resultado_aviso: Soporte.FuncionesSoporte['soporte_resultado_aviso'];
       franq_rol: Franq.FuncionesFranq['franq_rol'];
       franq_dia_operacion: Franq.FuncionesFranq['franq_dia_operacion'];
       franq_responder: Franq.FuncionesFranq['franq_responder'];
@@ -271,9 +342,24 @@ export interface Database {
       franq_barista_guardar: Franq.FuncionesFranq['franq_barista_guardar'];
       franq_avisos: Franq.FuncionesFranq['franq_avisos'];
       franq_recibir: Franq.FuncionesFranq['franq_recibir'];
+      franq_factura_registrar: Franq.FuncionesFranq['franq_factura_registrar'];
       franq_registrar_entrada: Franq.FuncionesFranq['franq_registrar_entrada'];
+      franq_proveedor_guardar: Franq.FuncionesFranq['franq_proveedor_guardar'];
+      franq_proveedores_nombres: Franq.FuncionesFranq['franq_proveedores_nombres'];
+      franq_compra_crear: Franq.FuncionesFranq['franq_compra_crear'];
+      franq_compra_cancelar: Franq.FuncionesFranq['franq_compra_cancelar'];
+      franq_compra_precio: Franq.FuncionesFranq['franq_compra_precio'];
+      franq_recibir_compra: Franq.FuncionesFranq['franq_recibir_compra'];
+      franq_entrada_directa: Franq.FuncionesFranq['franq_entrada_directa'];
+      franq_compras_recepcion: Franq.FuncionesFranq['franq_compras_recepcion'];
+      franq_traspaso_destinos: Franq.FuncionesFranq['franq_traspaso_destinos'];
+      franq_traspaso_enviar: Franq.FuncionesFranq['franq_traspaso_enviar'];
+      franq_traspaso_recibir: Franq.FuncionesFranq['franq_traspaso_recibir'];
+      franq_traspaso_cancelar: Franq.FuncionesFranq['franq_traspaso_cancelar'];
+      franq_traspaso_resolver: Franq.FuncionesFranq['franq_traspaso_resolver'];
       franq_sugerir_insumos: Franq.FuncionesFranq['franq_sugerir_insumos'];
       franq_insumo_guardar: Franq.FuncionesFranq['franq_insumo_guardar'];
+      franq_insumo_costo_guardar: Franq.FuncionesFranq['franq_insumo_costo_guardar'];
       franq_contar: Franq.FuncionesFranq['franq_contar'];
       franq_conteo_estado: Franq.FuncionesFranq['franq_conteo_estado'];
       franq_arquear: Franq.FuncionesFranq['franq_arquear'];
@@ -388,6 +474,11 @@ export interface Database {
       sucursales_tablero_hoy: { Args: { p_companias: number[]; p_hoys: string[] }; Returns: Json };
       sucursales_tablero_periodo: {
         Args: { p_companias: number[]; p_desde: string; p_hasta: string };
+        Returns: Json;
+      };
+      /** Migración 114: último día con venta de cada código por sucursal, origen y tipo (listas por sucursal). */
+      costeo_precios_reales: {
+        Args: { p_desde: string; p_hasta: string; p_companias?: number[] };
         Returns: Json;
       };
       bi_opciones: { Args: { p: Json }; Returns: Json };

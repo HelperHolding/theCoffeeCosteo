@@ -44,6 +44,7 @@ import {
   Link2,
   Send,
   Gauge,
+  Trophy,
   Ship,
   CalendarRange,
   Waypoints,
@@ -53,9 +54,13 @@ import {
   BellRing,
   ArrowDownToLine,
   FileBarChart,
+  MessageSquarePlus,
+  PlayCircle,
+  GitCompareArrows,
 } from 'lucide-react';
 import { modulos, type IdModulo } from '@/lib/portal/modulos';
-import { ESTILO_MODULO } from './modulos-ui';
+import { ESTILO_MODULO, ESTILO_SOPORTE } from './modulos-ui';
+import { ContadorAyuda } from '@/components/soporte/contador-ayuda';
 
 type Enlace = {
   href: string;
@@ -64,11 +69,37 @@ type Enlace = {
   exacto?: boolean;
   /** Entrada de un módulo: se marca activa por la sección (Costeo vive en /resumen, /productos…), no por la ruta. */
   modulo?: IdModulo;
+  /** Lleva el contador del Help Desk (contar_soporte). */
+  contador?: boolean;
 };
 type Grupo = { titulo: string; enlaces: Enlace[] };
-export type Seccion = 'inicio' | IdModulo;
-/** Sucursal abierta en Franquiciatarios. gestor = gerente, franquiciatario o admin del módulo. */
-export type Franquicia = { companyId: number; nombre: string; gestor: boolean; varias: boolean };
+export type Seccion = 'inicio' | IdModulo | 'soporte';
+/**
+ * Sucursal abierta en Franquiciatarios. gestor = gerente, franquiciatario o admin del módulo; pyl = franquiciatario o
+ * admin (el P&L no lo ve la gerencia); panel = franquiciatario (o admin) con varias sucursales: lleva el grupo «Mis
+ * sucursales» (panel, rendimiento y comparativa); traspasos = la sucursal traspasa con otras (franq_traspaso_grupos,
+ * hoy solo las de GDL). Sin sucursal abierta ({ panel: true }) solo va ese grupo.
+ */
+export type Franquicia =
+  | {
+      companyId: number;
+      nombre: string;
+      gestor: boolean;
+      varias: boolean;
+      pyl?: boolean;
+      panel?: boolean;
+      traspasos?: boolean;
+    }
+  | { panel: true };
+
+const grupoPanel: Grupo = {
+  titulo: 'Mis sucursales',
+  enlaces: [
+    { href: '/franquiciatarios', nombre: 'Panel', icono: LayoutGrid, exacto: true },
+    { href: '/franquiciatarios/mis-sucursales', nombre: 'Rendimiento', icono: Gauge },
+    { href: '/franquiciatarios/comparativa', nombre: 'Comparativa', icono: Trophy },
+  ],
+};
 
 const entradaModulo = (m: IdModulo): Enlace => {
   const def = modulos.find((x) => x.id === m)!;
@@ -77,6 +108,7 @@ const entradaModulo = (m: IdModulo): Enlace => {
 
 /** Navegación de una sucursal en Franquiciatarios: la operación del día y, para gestores, avisos y equipo. */
 export function gruposFranquicia(f: Franquicia): Grupo[] {
+  if (!('companyId' in f)) return [grupoPanel];
   const b = `/franquiciatarios/${f.companyId}`;
   const g: Grupo[] = [
     {
@@ -87,7 +119,10 @@ export function gruposFranquicia(f: Franquicia): Grupo[] {
         { href: `${b}/ventas`, nombre: 'Ventas y pedidos', icono: Activity },
         { href: `${b}/tira`, nombre: 'Tira de venta', icono: ReceiptText },
         { href: `${b}/conteo`, nombre: 'Conteo de insumos', icono: ClipboardList },
-        { href: `${b}/entradas`, nombre: 'Entradas', icono: ArrowDownToLine },
+        // El barista solo captura el inventario completo; la gerencia lo tiene en su grupo, con lista y valor.
+        ...(f.gestor ? [] : [{ href: `${b}/inventario`, nombre: 'Inventario', icono: Boxes }]),
+        { href: `${b}/recepciones`, nombre: 'Recepciones', icono: ArrowDownToLine },
+        ...(f.traspasos ? [{ href: `${b}/traspasos`, nombre: 'Traspasos', icono: ArrowLeftRight }] : []),
         { href: `${b}/caja`, nombre: 'Caja', icono: Banknote },
         { href: `${b}/mermas`, nombre: 'Mermas', icono: Trash2 },
         { href: `${b}/roles`, nombre: 'Roles', icono: Users },
@@ -99,16 +134,18 @@ export function gruposFranquicia(f: Franquicia): Grupo[] {
     g.push({
       titulo: 'Gerencia',
       enlaces: [
-        { href: `${b}/pedidos`, nombre: 'Pedidos', icono: Truck },
+        { href: `${b}/compras`, nombre: 'Compras', icono: Truck },
+        { href: `${b}/proveedores`, nombre: 'Proveedores', icono: Store },
         { href: `${b}/inventario`, nombre: 'Inventario', icono: Boxes },
         { href: `${b}/existencias`, nombre: 'Existencias', icono: Scale },
-        { href: `${b}/pyl`, nombre: 'P&L y metas', icono: BarChart3 },
+        ...(f.pyl ? [{ href: `${b}/pyl`, nombre: 'P&L y metas', icono: BarChart3 }] : []),
         { href: `${b}/servicio`, nombre: 'Tiempo de preparación', icono: Timer },
         { href: `${b}/avisos`, nombre: 'Avisos e historial', icono: BellRing },
         { href: `${b}/equipo`, nombre: 'Baristas', icono: UsersRound },
       ],
     });
-  if (f.varias)
+  if (f.panel) g.push(grupoPanel);
+  else if (f.varias)
     g.push({
       titulo: 'Sucursales',
       enlaces: [{ href: '/franquiciatarios', nombre: 'Mis sucursales', icono: LayoutGrid, exacto: true }],
@@ -125,6 +162,7 @@ export const grupos: Grupo[] = [
     titulo: 'Análisis',
     enlaces: [
       { href: '/resumen', nombre: 'Resumen de costeo', icono: Table2 },
+      { href: '/listas', nombre: 'Listas por sucursal', icono: Store },
       { href: '/productos/calculadora', nombre: 'Calculadora de promociones', icono: Calculator },
     ],
   },
@@ -176,7 +214,7 @@ const gruposSucursales: Grupo[] = [
     enlaces: [
       { href: '/sucursales', nombre: 'Directorio', icono: LayoutGrid, exacto: true },
       { href: '/sucursales/mexico', nombre: 'Tablero México', icono: MapPinned },
-      // Tablero de ciudad (docs/sucursales/19): lo ve todo usuario con el módulo Sucursales.
+      // Tablero de ciudad (docs/sucursales/19): lo ve todo usuario con el módulo Sucursales (un externo, solo las suyas).
       { href: '/sucursales/guadalajara', nombre: 'Tablero Guadalajara', icono: Landmark },
     ],
   },
@@ -192,13 +230,22 @@ const gruposBi: Grupo[] = [
   },
 ];
 
+const gruposRh: Grupo[] = [
+  {
+    titulo: 'RH',
+    enlaces: [{ href: '/rh', nombre: 'Tablero de personal', icono: LayoutGrid, exacto: true }],
+  },
+];
+
 const gruposComercializadora: Grupo[] = [
   {
     titulo: 'Operación',
     enlaces: [
       { href: '/comercializadora/inicio', nombre: 'Inicio', icono: LayoutDashboard },
+      { href: '/comercializadora/tutoriales', nombre: 'Tutoriales', icono: PlayCircle },
       { href: '/comercializadora/reporte-semanal', nombre: 'Reporte semanal', icono: FileBarChart },
       { href: '/comercializadora/compras', nombre: 'Compras', icono: PackageCheck },
+      { href: '/comercializadora/abasto-vs-venta', nombre: 'Abasto vs Venta', icono: GitCompareArrows },
       { href: '/comercializadora/envios', nombre: 'Envíos', icono: Send },
       { href: '/comercializadora/traspasos', nombre: 'Traspasos', icono: ArrowLeftRight },
       { href: '/comercializadora/mapeo', nombre: 'Mapeo SKU', icono: Link2 },
@@ -241,20 +288,49 @@ const gruposPorSeccion: Record<Seccion, Grupo[]> = {
   bi: gruposBi,
   comercializadora: gruposComercializadora,
   franquiciatarios: [],
+  rh: gruposRh,
+  soporte: [],
+};
+
+/** «Ayuda» (Help Desk): para todo usuario activo, en todas las secciones y en Inicio, sin perfil_modulos. */
+export const grupoAyuda: Grupo = {
+  titulo: 'Ayuda',
+  enlaces: [
+    { href: '/soporte', nombre: 'Help Desk', icono: ESTILO_SOPORTE.icono, exacto: true, contador: true },
+    { href: '/soporte/nuevo', nombre: 'Reportar', icono: MessageSquarePlus },
+  ],
 };
 
 /**
  * Grupos de la sección: primero «Módulos» (Inicio y todos los módulos que el usuario puede ver, incluido el abierto),
  * luego los del módulo abierto. Franquiciatarios sin otros módulos no lleva «Módulos»: Inicio lo regresa a su sucursal.
  */
-export function gruposDe(seccion: Seccion, visibles: IdModulo[], franquicia?: Franquicia): Grupo[] {
-  const propios = seccion === 'franquiciatarios' ? (franquicia ? gruposFranquicia(franquicia) : []) : gruposPorSeccion[seccion];
-  if (visibles.every((m) => m === 'franquiciatarios') && seccion === 'franquiciatarios') return propios;
+export function gruposDe(
+  seccion: Seccion,
+  visibles: IdModulo[],
+  franquicia?: Franquicia,
+  externo = false,
+): Grupo[] {
+  const deSeccion =
+    seccion === 'franquiciatarios'
+      ? franquicia
+        ? gruposFranquicia(franquicia)
+        : []
+      : gruposPorSeccion[seccion];
+  // El Tablero México es interno: un externo al grupo (franquiciatario) no lo ve.
+  const propios = externo
+    ? deSeccion.map((g) => ({ ...g, enlaces: g.enlaces.filter((e) => e.href !== '/sucursales/mexico') }))
+    : deSeccion;
+  if (visibles.every((m) => m === 'franquiciatarios') && seccion === 'franquiciatarios')
+    return [...propios, grupoAyuda];
   const modulosGrupo: Grupo = {
     titulo: 'Módulos',
-    enlaces: [{ href: '/', nombre: 'Inicio', icono: LayoutGrid, exacto: true }, ...visibles.map(entradaModulo)],
+    enlaces: [
+      { href: '/', nombre: 'Inicio', icono: LayoutGrid, exacto: true },
+      ...visibles.map(entradaModulo),
+    ],
   };
-  return [modulosGrupo, ...propios];
+  return [modulosGrupo, ...propios, grupoAyuda];
 }
 
 function esActivo(href: string, exacto: boolean | undefined, pathname: string, tab: string | null) {
@@ -274,25 +350,32 @@ export function Navegacion({
   seccion = 'costeo',
   visibles = [],
   franquicia,
+  externo = false,
 }: {
   alNavegar?: () => void;
   seccion?: Seccion;
   visibles?: IdModulo[];
   franquicia?: Franquicia;
+  /** Usuario externo al grupo (rol franquiciado o tienda): sin tableros nacionales. */
+  externo?: boolean;
 }) {
   const pathname = usePathname();
   const tab = useSearchParams().get('tab');
   return (
     <nav aria-label="Principal" className="flex flex-col gap-5">
-      {gruposDe(seccion, visibles, franquicia).map((g) => (
+      {gruposDe(seccion, visibles, franquicia, externo).map((g) => (
         <div key={g.titulo}>
           <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[.22em] text-muted-foreground">
             {g.titulo}
           </p>
           <ul className="flex flex-col gap-0.5">
-            {g.enlaces.map(({ href, nombre, icono: Icono, exacto, modulo }) => {
-              const activo = modulo ? modulo === seccion : esActivo(href, exacto, pathname, tab);
-              const color = modulo ? ESTILO_MODULO[modulo].texto : null;
+            {g.enlaces.map(({ href, nombre, icono: Icono, exacto, modulo, contador }) => {
+              const activo = modulo
+                ? modulo === seccion
+                : href === '/soporte'
+                  ? pathname === '/soporte' || /^\/soporte\/(\d+|ajustes)/.test(pathname)
+                  : esActivo(href, exacto, pathname, tab);
+              const color = modulo ? ESTILO_MODULO[modulo].texto : contador ? ESTILO_SOPORTE.texto : null;
               return (
                 <li key={`${g.titulo}-${href}`}>
                   <Link
@@ -314,6 +397,7 @@ export function Navegacion({
                       }
                     />
                     {nombre}
+                    {contador && <ContadorAyuda />}
                   </Link>
                 </li>
               );

@@ -1,3 +1,4 @@
+import { esInactivo } from './estatus';
 import { difDias, fechaCorta, hoyCdmx, masDias } from './fechas';
 import { comprometido } from './inventario';
 import { agruparOcs, resumenOcs, type MovCompra, type OcGrupo } from './ordenes';
@@ -176,7 +177,7 @@ export function resumenInventario(d: {
   porEnviar: VentaMov[];
   leadTimes: { sku: string; dias: number | null }[];
 }) {
-  const activos = d.catalogo.filter((c) => c.estatus !== 'Inactivo');
+  const activos = d.catalogo.filter((c) => !esInactivo(c));
   const enviados: Record<string, number> = {};
   for (const v of d.ventas90)
     if (v.estado === 'enviado') enviados[v.sku] = (enviados[v.sku] ?? 0) + n(v.cantidad);

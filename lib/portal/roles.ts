@@ -8,5 +8,5 @@ export const tieneCosteo = (rol: string): boolean => (ROLES_COSTEO as readonly s
 
 /** Usuarios externos al grupo (franquiciatarios, gerentes y la cuenta de baristas): ven la marca The Coffee. */
 export const ROLES_EXTERNOS = ['franquiciado', 'tienda'] as const satisfies readonly Rol[];
-export const marcaDe = (rol: string): 'holding' | 'thecoffee' =>
-  (ROLES_EXTERNOS as readonly string[]).includes(rol) ? 'thecoffee' : 'holding';
+export const esExterno = (rol: string): boolean => (ROLES_EXTERNOS as readonly string[]).includes(rol);
+export const marcaDe = (rol: string): 'holding' | 'thecoffee' => (esExterno(rol) ? 'thecoffee' : 'holding');

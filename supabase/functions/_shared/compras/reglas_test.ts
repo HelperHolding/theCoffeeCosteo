@@ -30,7 +30,7 @@ Deno.test("ocDesdeDetalle: montos con IVA, una recepción toma quantity_received
   assertEquals(oc.monto_ins, 1160);
   assertEquals(oc.es_registro, false);
   assertEquals(oc.comprador, "Victor");
-  assertEquals(recepciones, [{ zoho_receive_id: "R1", zoho_po_id: "P1", folio_oc: "COM-OC-1", fecha: "2026-11-19", monto: 796, por_categoria: { DES: 696, otros: 100 } }]);
+  assertEquals(recepciones, [{ zoho_receive_id: "R1", zoho_po_id: "P1", folio_oc: "COM-OC-1", fecha: "2026-11-19", monto: 796, por_categoria: { DES: 696, otros: 100 }, skus: { "INS-DES-001": 6, "ENV-001": 2 } }]);
 });
 
 Deno.test("ocDesdeDetalle: varias recepciones usan su detalle con el rate de la línea", () => {
@@ -98,4 +98,18 @@ Deno.test("facturaDesdeDetalle y ventaSemana: categorías con IVA por línea; si
     facturaDesdeDetalle(inv({ invoice_id: "F4", date: "2026-11-23", total: 55 })),
   ], "2026-11-16", ["DODO PIZZA", "Compras The Coffee"]);
   assertEquals(v, { semana: "2026-11-16", venta_total_ci: 1116, facturas: 1, por_categoria_ci: { CAF: 500, DES: 580, otros: 36 } });
+});
+
+Deno.test("ocDesdeDetalle: guarda las líneas por SKU (todas las OCs, también las recibidas) y lo recibido por SKU en cada recepción", () => {
+  const { oc, recepciones } = ocDesdeDetalle(po({
+    received_status: "received",
+    line_items: [
+      { sku: "INS-DES-001", rate: 100, quantity: 10, quantity_received: 6, tax_percentage: 16 },
+      { sku: "INS-DES-001", rate: 90, quantity: 5, quantity_received: 5, tax_percentage: 16 }, // mismo SKU en dos líneas: se suma
+      { sku: "", rate: 1, quantity: 1, quantity_received: 0 },
+    ],
+    purchasereceives: [{ receive_id: "R1", date: "2026-11-19" }, { receive_id: "R2", date: "2026-11-21" }],
+  }), { R1: { line_items: [{ sku: "INS-DES-001", quantity: 4 }] }, R2: { line_items: [{ sku: "INS-DES-001", quantity: 7 }] } });
+  assertEquals(oc.lineas, [{ sku: "INS-DES-001", cantidad: 15, recibida: 11 }]);
+  assertEquals(recepciones.map((r) => [r.zoho_receive_id, r.skus]), [["R1", { "INS-DES-001": 4 }], ["R2", { "INS-DES-001": 7 }]]);
 });

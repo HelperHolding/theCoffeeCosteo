@@ -1,3 +1,4 @@
+import { esInactivo } from './estatus';
 import type { Tono } from './inicio';
 import { impAhoraDatos, impDif, type CorridaImp } from '../../supabase/functions/_shared/planImp.ts';
 import { planEngDia } from '../../supabase/functions/_shared/planEngine.ts';
@@ -145,17 +146,15 @@ export function avisosImp(c: CorridaImp, R: Pick<DatosPlan, 'avisos'>): string[]
     av.push(
       `${sinVenta.length} ${plural(sinVenta.length, 'artículo')} sin venta por sucursal ni kit por apertura: no tienen demanda en el cálculo (${lista(sinVenta.map((x: X) => x.sku))}).`,
     );
+  // Solo Inactivo: Prueba, Compra Única y Hasta Agotar sí se compran (misma regla que Qué pedir, pedido del usuario
+  // 2026-12-04). it.cat.estatus ya es el estatus vigente de Zoho (leerCatalogoVigente).
   const inact = items.filter((k) => {
     const it = m.items[k];
-    return (
-      it.activo &&
-      it.cat &&
-      ['Inactivo', 'Hasta Agotar Existencias', 'Compra Unica', 'Prueba'].includes(it.cat.estatus)
-    );
+    return it.activo && it.cat && esInactivo(it.cat);
   });
   if (inact.length)
     av.push(
-      `${inact.length} ${plural(inact.length, 'artículo')} del plan ${plural(inact.length, 'figura', 'figuran')} en Zoho como Inactivo, Hasta agotar, Compra única o Prueba (${lista(inact)}): se siguen planeando; desmárcalos en Parámetros si ya no se compran.`,
+      `${inact.length} ${plural(inact.length, 'artículo')} del plan ${plural(inact.length, 'figura', 'figuran')} en Zoho como Inactivo (${lista(inact)}): se ${plural(inact.length, 'sigue', 'siguen')} planeando; desmárcalos en Parámetros si ya no se compran.`,
     );
   const camV = Object.keys(cfg.imp.items).filter((k) => {
     const it = cfg.imp.items[k];

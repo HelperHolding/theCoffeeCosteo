@@ -114,9 +114,9 @@ describe('Inventario', () => {
     const texto = await (blob as unknown as Blob).text();
     const [encabezado, linea] = texto.replace(/^﻿/, '').split(/\r?\n/);
     expect(encabezado).toContain(
-      'Inventario (contable),Fisico (informativo),En camino (OC emitidas),OC en camino,Llegada,Llegada estimada,En borrador,OC en borrador,Venta diaria',
+      'Disponible para la venta (contable - comprometido),Contable (Zoho),Fisico (informativo),En camino (OC emitidas),OC en camino,Llegada,Llegada estimada,En borrador,OC en borrador,Venta diaria',
     );
-    expect(linea).toContain('-6,,25,COM-OC-01342,2026-12-03,si');
+    expect(linea).toContain('-6,12,,25,COM-OC-01342,2026-12-03,si');
     click.mockRestore();
   });
   it('sin permiso de edición no muestra "Ajustar 3PL"', () => {

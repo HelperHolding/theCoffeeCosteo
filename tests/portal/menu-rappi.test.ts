@@ -245,21 +245,84 @@ describe('Menú de Rappi en el Tablero de México', () => {
   });
 
   it('«apagado en varias sucursales» por nombre, con alerta de abasto desde 30 % de las tiendas que lo tienen', () => {
+    // Sin presencia por canal (antes de la migración 105): la de los dos canales juntos.
     const m = construirMenuNacional(rpc, sucursales, AHORA);
-    expect(m.enVarias).toEqual([
-      {
-        nombre: 'Brownie',
-        nombre_norm: 'brownie',
-        sucursales: [
-          { companyId: 514, nombre: 'Essentia' },
-          { companyId: 513, nombre: 'Namóra' },
-        ],
-        tiendasApagado: 2,
-        tiendasConProducto: 5,
-        parte: 0.4,
-        abasto: true,
-      },
+    expect(m.enVarias).toEqual({
+      normal: [
+        {
+          nombre: 'Brownie',
+          nombre_norm: 'brownie',
+          sucursales: [
+            { companyId: 514, nombre: 'Essentia' },
+            { companyId: 513, nombre: 'Namóra' },
+          ],
+          tiendasApagado: 2,
+          tiendasConProducto: 5,
+          parte: 0.4,
+          abasto: true,
+        },
+      ],
+      turbo: [],
+    });
+  });
+
+  it('el top por canal cuenta solo la tienda de ese canal, sin sumar Rappi y Turbo', () => {
+    const m = construirMenuNacional(rpc, sucursales, AHORA);
+    expect(m.porCanal.normal.map((s) => [s.nombre, s.conteo.apagados, s.conteo.productos])).toEqual([
+      ['Essentia', 14, 80],
+      ['Namóra', 2, 70],
     ]);
+    expect(
+      m.porCanal.turbo.map((s) => [
+        s.nombre,
+        s.conteo.apagados,
+        s.conteo.productos,
+        s.conteo.noSePuedenPedir,
+      ]),
+    ).toEqual([['Essentia', 13, 78, 1]]);
+    // El total de siempre sigue sumando las dos tiendas.
+    expect(m.sucursales.find((s) => s.companyId === 514)?.conteo.apagados).toBe(27);
+  });
+
+  it('Rappi y Rappi Turbo van en listas aparte, cada una contra las tiendas de su canal', () => {
+    // El mismo Brownie, apagado también en la Turbo de Essentia y en una Turbo de Namóra (T2).
+    const conTurbo: RpcMenuNacional = {
+      ...rpc,
+      tiendas: [...rpc.tiendas, { id: 'T2', company_id: 513, nombre: 'Namóra Turbo', canal: 'turbo' }],
+      apagados: [
+        ...rpc.apagados,
+        {
+          tienda: 'T1',
+          tipo: 'producto',
+          id: '71',
+          nombre: 'Brownie',
+          nombre_norm: 'brownie',
+          categoria: 'Postres',
+          desde: null,
+        },
+        {
+          tienda: 'T2',
+          tipo: 'producto',
+          id: '71',
+          nombre: 'Brownie',
+          nombre_norm: 'brownie',
+          categoria: 'Postres',
+          desde: null,
+        },
+      ],
+      presencia_canal: [
+        { canal: 'normal', nombre_norm: 'brownie', tiendas: 8 },
+        { canal: 'turbo', nombre_norm: 'brownie', tiendas: 2 },
+      ],
+    };
+    const m = construirMenuNacional(conTurbo, sucursales, AHORA);
+    expect(
+      m.enVarias.normal.map((x) => [x.nombre, x.tiendasApagado, x.tiendasConProducto, x.abasto]),
+    ).toEqual([['Brownie', 2, 8, false]]);
+    expect(m.enVarias.turbo.map((x) => [x.nombre, x.tiendasApagado, x.tiendasConProducto, x.abasto])).toEqual(
+      [['Brownie', 2, 2, true]],
+    );
+    expect(m.enVarias.turbo[0].sucursales.map((s) => s.nombre)).toEqual(['Essentia', 'Namóra']);
   });
 
   it('por revisar: lo que no se puede pedir primero, luego lo apagado hace más de 24 h (lo más antiguo arriba)', () => {
@@ -275,5 +338,63 @@ describe('Menú de Rappi en el Tablero de México', () => {
     expect(m.sucursales.find((s) => s.companyId === 514)?.conteo.revisar).toBe(2);
     // Con lecturas de hoy, nada lleva 24 h todavía: solo lo grave.
     expect(construirMenuNacional(rpc, sucursales, AHORA).revisar.map((x) => x.nivel)).toEqual(['grave']);
+  });
+
+  it('avisa cuando demasiadas tiendas traen exactamente los mismos apagados (menú compartido)', () => {
+    const N = 20;
+    const caso = (iguales: number, productos: string[]): RpcMenuNacional => ({
+      ...rpc,
+      tiendas: Array.from({ length: N }, (_, i) => ({
+        id: `S${i}`,
+        company_id: i + 1,
+        nombre: `S${i}`,
+        canal: 'normal' as const,
+        productos_desde: PRIMERA,
+      })),
+      por_tienda: Array.from({ length: N }, (_, i) => ({ ...rpc.por_tienda[2], tienda: `S${i}` })),
+      apagados: Array.from({ length: N }, (_, i) =>
+        (i < iguales ? productos : [`propio ${i}`, 'brownie']).map((x) => ({
+          tienda: `S${i}`,
+          tipo: 'producto' as const,
+          id: x,
+          nombre: x,
+          nombre_norm: x,
+          categoria: null,
+          desde: PRIMERA,
+        })),
+      ).flat(),
+      sin_opcion: [],
+    });
+    const suc = Array.from({ length: N }, (_, i) => ({ companyId: i + 1, nombre: `S${i}`, ciudad: 'X' }));
+    const iguales = (r: RpcMenuNacional) => construirMenuNacional(r, suc, AHORA).iguales;
+    expect(iguales(caso(12, ['a', 'b']))).toEqual([{ canal: 'normal', tiendas: 12, de: N, productos: 2 }]);
+    expect(iguales(caso(9, ['a', 'b']))).toEqual([]);
+    // Un solo producto agotado en muchas tiendas es falta de abasto, no un error de lectura.
+    expect(iguales(caso(12, ['a']))).toEqual([]);
+    // Una tienda que sigue con el menú compartido no calla el aviso de las demás (tiene el suyo).
+    const r = caso(12, ['a', 'b']);
+    r.tiendas = r.tiendas.map((t) => (t.id === 'S0' ? { ...t, productos_desde: null } : t));
+    const m = construirMenuNacional(r, suc, AHORA);
+    expect(m.iguales).toEqual([{ canal: 'normal', tiendas: 11, de: N - 1, productos: 2 }]);
+    expect(m.lectura.compartidas).toEqual(['S0']);
+  });
+
+  it('cada tienda mide sus productos desde su propia primera lectura; los toppings, desde la de siempre', () => {
+    const r: RpcMenuNacional = {
+      ...rpc,
+      primera_lectura: '2026-11-20T00:07:00Z',
+      tiendas: rpc.tiendas.map((t) => ({ ...t, productos_desde: t.id === 'N1' ? PRIMERA : null })),
+    };
+    const m = construirMenuNacional(r, sucursales, AHORA);
+    // Brownie de N1: 1 h desde su primera lectura propia. Brownie de N2: sin lectura propia, no se sabe.
+    expect(m.revisar.map((x) => [x.nivel, x.nombre])).toEqual([
+      ['grave', 'The Perfect Match'],
+      ['alto', 'Avena'],
+    ]);
+    expect(m.lectura).toMatchObject({
+      primeraProductos: PRIMERA,
+      productosRecientes: true,
+      compartidas: ['Essentia', 'Namóra'],
+    });
   });
 });

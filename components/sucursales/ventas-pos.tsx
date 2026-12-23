@@ -47,7 +47,8 @@ export function VentasPos({
   const clave = `${sucursal.companyId}-${origen}`;
   const contenido = (id: string) => {
     if (id !== activa) return null;
-    if (id === 'vivo') return <EnVivo key={clave} companyId={sucursal.companyId} origen={origen} />;
+    if (id === 'vivo')
+      return <EnVivo key={clave} companyId={sucursal.companyId} origen={origen} zona={sucursal.zona} />;
     if (id === 'tendencias') return <Tendencias key={clave} companyId={sucursal.companyId} origen={origen} />;
     if (id === 'productos')
       return (

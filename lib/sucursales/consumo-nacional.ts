@@ -1,4 +1,5 @@
-import type { ConfigSucursal } from './config';
+import { abiertaDesde, type ConfigSucursal } from './config';
+import { leerMes } from './consumo-mes';
 import type { CoberturaMes, SinRecetaMes } from './consumo-mes';
 import type { ConsumoNacional, DesgloseConsumo, InsumoNacional, SucursalConsumoMes } from './contratos';
 import type { FiltroOrigen } from './metricas';
@@ -35,8 +36,12 @@ export function armarConsumoNacional(
   mes: string | null,
   sucursales: ConfigSucursal[],
   generadoEn: string,
+  /** Último día del periodo; en un mes, el de ese mes. */
+  hasta = mes ? leerMes(mes.slice(0, 7))?.hasta : undefined,
 ): ConsumoNacional {
   const cfg = new Map(sucursales.map((s) => [s.companyId, s]));
+  // Una sucursal que abrió después del periodo no se espera ni se cuenta: su renglón guardado está vacío.
+  const abierta = (c: ConfigSucursal | undefined) => !hasta || abiertaDesde(c ?? null, hasta);
   const insumos = new Map<string, InsumoNacional>();
   for (const x of rpc.insumos) {
     const i = insumos.get(x.insumo_id) ?? {
@@ -65,8 +70,8 @@ export function armarConsumoNacional(
     mes,
     meses: rpc.meses,
     sucursalesAnterior: rpc.sucursales_anterior,
-    sucursalesEsperadas: sucursales.length,
-    sucursales: rpc.sucursales.map(
+    sucursalesEsperadas: sucursales.filter(abierta).length,
+    sucursales: rpc.sucursales.filter((s) => abierta(cfg.get(s.company_id))).map(
       (s): SucursalConsumoMes => ({
         companyId: s.company_id,
         nombre: cfg.get(s.company_id)?.nombre ?? String(s.company_id),
@@ -79,6 +84,40 @@ export function armarConsumoNacional(
       }),
     ),
     insumos: [...insumos.values()],
+  };
+}
+
+/** Días que acepta sucursales_ciudad_consumo_rango (migración 128). */
+export const CONSUMO_RANGO_MAX_DIAS = 93;
+
+/** Rango de fechas de una ciudad (migración 128, sucursales_ciudad_consumo_rango): misma forma que el mes y algo más. */
+export interface RpcConsumoRango extends RpcConsumoNacional {
+  primer_dia: string | null;
+  sucursales: (RpcConsumoNacional['sucursales'][number] & { dias: number })[];
+  desglose: { company_id: number; insumo_id: string; origen: Origen; cantidad: number | string }[];
+}
+
+export function armarConsumoRango(
+  rpc: RpcConsumoRango,
+  desde: string,
+  hasta: string,
+  sucursales: ConfigSucursal[],
+  generadoEn: string,
+): ConsumoNacional {
+  return {
+    ...armarConsumoNacional(rpc, null, sucursales, generadoEn, hasta),
+    rango: {
+      desde,
+      hasta,
+      primerDia: rpc.primer_dia,
+      dias: Object.fromEntries(rpc.sucursales.map((s) => [s.company_id, Number(s.dias)])),
+    },
+    desglose: rpc.desglose.map((x) => ({
+      companyId: x.company_id,
+      insumoId: x.insumo_id,
+      origen: x.origen,
+      cantidad: Number(x.cantidad),
+    })),
   };
 }
 

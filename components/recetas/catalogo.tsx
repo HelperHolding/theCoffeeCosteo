@@ -1,4 +1,5 @@
 'use client';
+import { BASE, publica } from '@/lib/ruta';
 import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowUpRight, Search, Plus, Coffee, Calculator, Download } from 'lucide-react';
@@ -204,7 +205,7 @@ export function CatalogoRecetas({
         {conPrecios && (
           // Recetas con sus insumos por tamaño y costos (app/api/recetas/exportar): lo arma el servidor.
           <Button asChild variant="outline" size="lg">
-            <a href="/api/recetas/exportar" download>
+            <a href={`${BASE}/api/recetas/exportar`} download>
               <Download aria-hidden="true" />
               Descargar recetas y costos
             </a>
@@ -377,7 +378,7 @@ export function CatalogoRecetas({
                       {r.foto ? (
                         // Foto del menú del POS por código; decorativa: el nombre va al lado.
                         <img
-                          src={r.foto}
+                          src={publica(r.foto)}
                           alt=""
                           width={40}
                           height={40}

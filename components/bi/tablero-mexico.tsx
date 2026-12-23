@@ -92,7 +92,7 @@ export function TableroMexico() {
                 respuesta={tablero.datos}
                 tablero={tablero.datos.tablero}
                 filtrosLinea={filtrosDeLinea(filtros)}
-                comparacion={estadoComparacion(comparacion.datos, !!comparacion.error)}
+                comparacion={estadoComparacion(comparacion.datos, !!comparacion.error, tablero.datos.tablero.kpis)}
                 alActualizar={() => {
                   void tablero.recargar();
                   void tendencias.recargar();

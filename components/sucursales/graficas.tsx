@@ -58,7 +58,7 @@ const rangoHoras = (series: (number | null)[][], horaCorte: number) => {
   return { desde: Math.max(0, Math.min(6, ...todas) - 1), hasta: Math.min(23, Math.max(21, ...todas)) };
 };
 const hh = (h: number) => String(h).padStart(2, '0');
-const tickLimpio = (max: number) => {
+export const tickLimpio = (max: number) => {
   const paso = 10 ** Math.floor(Math.log10(Math.max(1, max / 2)));
   const n = Math.ceil(max / 2 / paso) * paso;
   return [0, n, n * 2];
@@ -362,12 +362,15 @@ export function PedidosPorHora({
   horaCorte,
   etiquetaBase,
   moneda,
+  etiquetaHoy = 'Hoy',
 }: {
   hoy: Hora[];
   base: Hora[] | null;
   horaCorte: number;
   etiquetaBase: string;
   moneda: string;
+  /** Nombre de la serie principal (Rango: «Periodo»). */
+  etiquetaHoy?: string;
 }) {
   const hoyV = hoy.map((x, h) => (h <= horaCorte ? x.pedidos : null));
   const { desde, hasta } = rangoHoras([hoyV, base?.map((b) => b.pedidos) ?? []], horaCorte);
@@ -399,7 +402,7 @@ export function PedidosPorHora({
           {...props}
           viewBox={`0 0 ${W} ${H}`}
           role="img"
-          aria-label={`Pedidos por hora de hoy frente a ${etiquetaBase}. Usa las flechas para recorrer las horas; la tabla tiene las cifras.`}
+          aria-label={`Pedidos por hora (${etiquetaHoy.toLowerCase()}) frente a ${etiquetaBase}. Usa las flechas para recorrer las horas; la tabla tiene las cifras.`}
           className="h-auto w-full touch-pan-y rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           {ticks.map((t) => (
@@ -456,8 +459,8 @@ export function PedidosPorHora({
                 color: SERIE_HOY,
                 etiqueta:
                   hora <= horaCorte
-                    ? `Hoy · ${dinero(hoy[hora].ventaCent, moneda, false)}`
-                    : 'Hoy (aún no llega)',
+                    ? `${etiquetaHoy} · ${dinero(hoy[hora].ventaCent, moneda, false)}`
+                    : `${etiquetaHoy} (aún no llega)`,
                 valor: hora <= horaCorte ? `${numero(hoy[hora].pedidos)} ped.` : '—',
               },
               ...(base
@@ -476,7 +479,7 @@ export function PedidosPorHora({
       <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-2">
           <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ backgroundColor: SERIE_HOY }} />{' '}
-          Hoy
+          {etiquetaHoy}
         </span>
         {base && (
           <span className="flex items-center gap-2">
@@ -498,10 +501,10 @@ export function PedidosPorHora({
               <tr>
                 <th scope="col">Hora</th>
                 <th scope="col" className="numero">
-                  Pedidos hoy
+                  Pedidos {etiquetaHoy.toLowerCase()}
                 </th>
                 <th scope="col" className="numero">
-                  Venta hoy
+                  Venta {etiquetaHoy.toLowerCase()}
                 </th>
                 {base && (
                   <>
@@ -600,9 +603,13 @@ export function BarraApilada({
               className="size-3 shrink-0 rounded-[3px]"
               style={{ backgroundColor: s.color }}
             />
-            <span className={`min-w-0 flex-1 font-medium ${apilada ? 'break-words' : 'truncate'}`}>{s.etiqueta}</span>
+            <span className={`min-w-0 flex-1 font-medium ${apilada ? 'break-words' : 'truncate'}`}>
+              {s.etiqueta}
+            </span>
             {/* En celular el monto baja a su renglón: el nombre usa todo el ancho y no se corta («CONTINGENCY - …»). */}
-            <span className={`order-last basis-full pl-5 text-xs tabular text-ink-2 ${apilada ? '' : 'sm:order-none sm:basis-auto sm:pl-0 sm:text-sm'}`}>
+            <span
+              className={`order-last basis-full pl-5 text-xs tabular text-ink-2 ${apilada ? '' : 'sm:order-none sm:basis-auto sm:pl-0 sm:text-sm'}`}
+            >
               {dinero(s.ventaCent, moneda, false)}
               {s.pedidos === null ? null : ` · ${numero(s.pedidos)} ped.`}
             </span>

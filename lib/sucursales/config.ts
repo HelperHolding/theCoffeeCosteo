@@ -37,6 +37,18 @@ export interface ConfigSucursal {
   sonidoVenta?: string;
   /** Ubicación en el mapa del Tablero de ciudad (docs/sucursales/19). */
   coordenadas?: Coordenadas;
+  /**
+   * Número de apertura del sitio viejo (pedidos a la Comercializadora) cuando NO es el lookerStoreId. Casi siempre son
+   * iguales; Sonata Puebla es la excepción (API 715, sitio viejo 714). El candado de nombre se sigue aplicando.
+   */
+  aperturaLegado?: number;
+  /** Su nombre en el sitio viejo cuando no es el mismo que `nombre`: el candado de sus pedidos compara contra este. */
+  nombreLegado?: string;
+  /**
+   * Primer día con venta normal (AAAA-MM-DD, sin pedidos de prueba) de las que abrieron con el portal en marcha. Un
+   * periodo que empieza antes no sirve de base para el cambio: la sucursal aún no existía.
+   */
+  apertura?: string;
 }
 
 /**
@@ -72,6 +84,9 @@ const COORDENADAS: Record<number, Coordenadas> = {
   567: { lat: 20.67362, lon: -103.40487, precision: 'plaza' },
   // Blvd. Marcelino García Barragán 2077, Forum Tlaquepaque (municipio de Guadalajara, Prados del Nilo).
   631: { lat: 20.64799, lon: -103.3207, precision: 'plaza' },
+  // Plaza Sania, Av. Vallarta (Vallarta Poniente): centro del área «Plaza Sania» de OSM (way 493035825); el local
+  // dentro de la plaza no está en OSM.
+  808: { lat: 20.67527, lon: -103.39298, precision: 'plaza' },
 };
 
 /** Rappi no llega por la API del POS: se lee del portal de Rappi (docs/rappi-portal) y se suma a las ventas. */
@@ -272,7 +287,9 @@ const configuradas: ConfigSucursal[] = [
   // Aeropuerto Chiapas: sin tienda en la cuenta del portal de Rappi (2026-11-15), queda solo con el POS.
   delPos('Tuxtla Gutiérrez')(781, 496, 'Aeropuerto Chiapas', 'Aeropuerto'),
   conPortal(durango(632, 547, 'Durango', 'Juan de la Barrera')),
-  conPortal(delPos('Torreón', 'America/Monterrey')(558, 451, 'Distrito Independencia', 'Blvd. Independencia')),
+  conPortal(
+    delPos('Torreón', 'America/Monterrey')(558, 451, 'Distrito Independencia', 'Blvd. Independencia'),
+  ),
   // UTC−7 fijo, como Cd. Juárez: el POS no cambió de horario el 1 de noviembre (3-nov: último pedido 16:47 a las 16:04
   // de Tijuana). En verano es la hora local.
   conPortal(delPos('Tijuana', 'Etc/GMT+7')(613, 482, 'Tijuana', 'Las Américas')),
@@ -308,21 +325,158 @@ const configuradas: ConfigSucursal[] = [
   // centavo y horario posible en su zona. Puerto Paraíso (Los Cabos): último pedido del 20-nov 10:31 a las 10:37 de
   // Mazatlán. San Felipe (Chihuahua): coincide con America/Chihuahua. Plaza Toscana (Querétaro) y Guadalupe (Zacatecas),
   // hora del centro. Rappi del portal en las 3 con tienda (migración 86, una tienda normal cada una, sin Turbo).
-  // San Felipe: sin tienda en la cuenta del portal de Rappi (2026-11-20), queda solo con el POS.
+  // San Felipe: sin tienda en la cuenta del portal de Rappi el 2026-11-20; desde el 2026-12-03 con el portal (migración
+  // 101, «The Coffee  San Felipe CUU» = MX1930499688, sin Turbo).
   conPortal(delPos('Zacatecas')(681, 594, 'Guadalupe Zacatecas', 'Guadalupe')),
   conPortal(queretaro(777, 680, 'Plaza Toscana', 'Plaza Toscana')),
   conPortal(delPos('Los Cabos', 'America/Mazatlan')(690, 602, 'Puerto Paraíso', 'Cabo San Lucas')),
-  delPos('Chihuahua', 'America/Chihuahua')(795, 702, 'San Felipe', 'San Felipe'),
+  conPortal(delPos('Chihuahua', 'America/Chihuahua')(795, 702, 'San Felipe', 'San Felipe')),
   // Costera Acapulco (2026-11-26): primeros pedidos el 25 de noviembre. API 790 «The Coffee Costera Acapulco»,
   // lookerStoreId 698 = CRM «Costera Acapulco - 698» (el número viene en el nombre, como en el lote 7). Validada con el
   // 25 de noviembre: venta = suma por productos (0 ¢) y horario posible en hora del centro (Guerrero no cambia de hora).
-  // Sin tienda en rappi_tiendas todavía: queda solo con el POS.
-  delPos('Acapulco')(790, 698, 'Costera Acapulco', 'Magallanes'),
+  // Rappi del portal desde el 2026-12-03 (migración 100): su tienda «The Coffee - Costera Acapulco» (MX1930500864, sin
+  // Turbo) ya aparece en la cuenta del portal; su historial se carga desde el 25 de noviembre.
+  conPortal(delPos('Acapulco')(790, 698, 'Costera Acapulco', 'Magallanes')),
+  // Altas de diciembre (2026-12-09): de las 10 sucursales con meta en Zoho y sin alta en el portal, solo estas 3 venden;
+  // las otras 7 no tienen un solo pedido del 9-nov al 9-dic y se dan de alta cuando vendan. Validadas con el 8 de diciembre: venta = suma por productos (0 ¢) y horario posible en hora del
+  // centro. San Juan de los Lagos y Vía San Ángel venden desde el 17-nov; Parque las Antenas desde el 1-dic (abre a las
+  // 10). Entran solo con el POS: sin tiendas en el portal de Rappi todavía.
+  // Rappi del portal en Vía San Ángel (MX1930494602, pedidos desde el 5-dic) y Parque las Antenas (MX1930505892, desde
+  // el 10-dic), migración 127 (2026-12-14); sin Turbo. San Juan de los Lagos sigue sin tienda en el portal.
+  delPos('San Juan de los Lagos')(778, 685, 'San Juan de los Lagos', 'San Juan de los Lagos'),
+  conPortal(delPos('Puebla')(797, 708, 'Vía San Ángel Puebla', 'Atlixcáyotl')),
+  conPortal(cdmx(800, 711, 'Parque las Antenas', 'Iztapalapa · La Esperanza')),
+  // Plaza Sania GDL (2026-12-17): abre ese día; franquicia que NO es de las propias de Guadalajara (franquiciatario
+  // Jorge Montelongo), así que el franquiciatario del grupo GDL no la recibe. lookerStoreId 722 = «The Coffee Plaza
+  // Sania GDL» en la API y apertura 722 «Plaza Sania GDL» del sitio viejo (el nombre igual enlaza sus pedidos de la
+  // Comercializadora; Zoho la llama igual). Sin tienda en el CRM todavía. Entra al Tablero Guadalajara (ciudad y
+  // sucursales_ciudades, migración 131). Rappi del portal desde la migración 132 (2026-12-21): «The Coffee Sania»
+  // (MX1930507040, sin Turbo), primer pedido el 19-dic.
+  conPortal(delPos('Guadalajara')(808, 722, 'Plaza Sania GDL', 'Vallarta Poniente · Av. Vallarta')),
+  // Aperturas del 17 y 18 de diciembre (2026-12-18, pedido de Carlos). Nombres como en el sitio viejo, que enlazan sus
+  // pedidos de la Comercializadora (Sonata con `aperturaLegado`). Sin tienda en el CRM. Validadas con
+  // validar-sucursal.ts: venta = suma por productos (0 ¢). Kauma y Romina abrieron con una inauguración por la tarde o
+  // la noche del 17; por eso el validador avisa el horario.
+  // Rappi del portal desde la migración 132 (2026-12-21; Rappi las ligó a nuestra cuenta ese día), sin Turbo.
+  // - Kauma Cumbres MTY: «The Coffee Kauma Cumbres MTY» y apertura 719. 48 pedidos el 17-dic (de las 18 a las 21 h). Su
+  //   pedido de prueba del 15-dic ($54) entra al historial con el corte de 8 días: se acepta (doc 15).
+  //   Rappi: «The Coffee - Kauma Cumbres» (MX1930510938), sin pedidos al 21-dic.
+  conPortal(delPos('Monterrey', 'America/Monterrey')(805, 719, 'Kauma Cumbres MTY', 'Cumbres')),
+  // - Mercado Romina (Tabasco): «The Coffee Mercado Romina» y apertura 752. 43 pedidos el 17-dic (de las 20 a las 23 h);
+  //   la inauguración siguió hasta la 1 h del 18 (esos pedidos cuentan en el 18).
+  //   Rappi: «The Coffee Mercado Romina» (MX1930510865), primer pedido el 18-dic.
+  conPortal(delPos('Villahermosa')(843, 752, 'Mercado Romina', 'Mercado Romina')),
+  // - Sonata Puebla: «The Coffee Sonata» (lookerStoreId 715; el sitio viejo la tiene como apertura 714 «Sonata Puebla»
+  //   y no hay apertura 715). Antes se llamaba «The Coffee Parque las Antenas» en la API (doc 02), igual que la 800.
+  //   Arrancó el 18-dic.
+  //   Rappi: «The Coffee Sonata» (MX1930508887), primer pedido el 20-dic.
+  conPortal({ ...delPos('Puebla')(802, 715, 'Sonata Puebla', 'Lomas de Angelópolis · Sonata'), aperturaLegado: 714 }),
+  // Paseo Tabasco (Villahermosa), abre el 22-dic-2026 (pedido de Carlos ese día): «The Coffee Paseo Tabasco» en la API
+  // (lookerStoreId 733) y apertura 733 «Paseo Tabasco» del sitio viejo, que enlaza sus pedidos de la Comercializadora.
+  // Es otra tienda que Mercado Romina (843). Sin tienda en el CRM. Rappi del portal desde la migración 139:
+  // «The Coffee Paseo Tabasco» (MX1930511182, sin Turbo).
+  conPortal(delPos('Villahermosa')(823, 733, 'Paseo Tabasco', 'Paseo Tabasco')),
 ];
 
-export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) =>
-  COORDENADAS[c.companyId] ? { ...c, coordenadas: COORDENADAS[c.companyId] } : c,
-);
+/**
+ * Cómo se llama cada sucursal en el sitio viejo cuando su nombre es otro (cotejado con com_legado_aperturas el
+ * 2026-12-22: mismo número de tienda, solo cambia el nombre). Ventura además tiene allá otro número: la 123.
+ */
+const LEGADO: Record<number, Pick<ConfigSucursal, 'nombreLegado' | 'aperturaLegado'>> = {
+  384: { aperturaLegado: 123 },
+  477: { nombreLegado: 'Ciudad Granja' },
+  515: { nombreLegado: 'Chapultepec 67' },
+  518: { nombreLegado: 'Ottawa' },
+  547: { nombreLegado: 'Campanario' },
+  558: { nombreLegado: 'Distrito' },
+  582: { nombreLegado: 'Puerto Vallarta Centro' },
+  601: { nombreLegado: 'Calle 47 Merida' },
+  612: { nombreLegado: 'Ciudad Juarez' },
+  625: { nombreLegado: 'Samara' },
+  681: { nombreLegado: 'Guadalupe' },
+  718: { nombreLegado: 'Trendy' },
+  719: { nombreLegado: 'Nuevo Leon CDMX' },
+  721: { nombreLegado: 'Constitución Colima' },
+  735: { nombreLegado: 'Uruguay 20 CDMX' },
+  743: { nombreLegado: 'Townsquare Metepec' },
+  761: { nombreLegado: 'Puebla Centro Histórico' },
+  770: { nombreLegado: 'Puente Churubusco CDMX' },
+  795: { nombreLegado: 'San Felipe CUU' },
+};
+
+/**
+ * Aperturas desde octubre de 2025, cuando empieza la venta diaria guardada (sucursales_resumen_dia): primer día con venta
+ * normal en el POS (los pedidos de prueba no cuentan). Una sin fecha abrió antes y se compara siempre.
+ */
+const APERTURAS: Record<number, string> = {
+  552: '2025-12-30',
+  582: '2025-10-10',
+  583: '2025-10-18',
+  584: '2025-11-06',
+  590: '2025-10-12',
+  610: '2025-11-01',
+  611: '2025-10-11',
+  612: '2026-02-12',
+  613: '2025-12-10',
+  614: '2026-01-16',
+  615: '2025-10-16',
+  616: '2025-12-13',
+  625: '2025-11-20',
+  626: '2026-02-23',
+  627: '2026-04-20',
+  631: '2025-11-23',
+  632: '2025-12-11',
+  642: '2026-02-12',
+  643: '2026-06-27',
+  644: '2025-12-20',
+  645: '2026-02-07',
+  646: '2026-04-22',
+  655: '2026-04-16',
+  664: '2026-02-20',
+  670: '2025-12-13',
+  674: '2026-10-17',
+  679: '2026-05-23',
+  705: '2026-09-11',
+  715: '2026-08-07',
+  716: '2026-09-03',
+  717: '2026-10-02',
+  718: '2026-04-11',
+  719: '2026-08-07',
+  721: '2026-06-19',
+  733: '2026-09-10',
+  734: '2026-10-02',
+  735: '2026-10-16',
+  743: '2026-07-17',
+  754: '2026-09-11',
+  761: '2026-06-12',
+  763: '2026-06-20',
+  770: '2026-09-22',
+  771: '2026-09-26',
+  781: '2026-07-18',
+  681: '2026-11-07',
+  690: '2026-11-12',
+  777: '2026-11-07',
+  778: '2026-11-20',
+  790: '2026-11-26',
+  795: '2026-11-13',
+  797: '2026-11-20',
+  800: '2026-12-01',
+  802: '2026-12-18',
+  805: '2026-12-17',
+  808: '2026-12-17',
+  823: '2026-12-22',
+  843: '2026-12-17',
+};
+
+export const sucursalesConfiguradas: ConfigSucursal[] = configuradas.map((c) => ({
+  ...c,
+  ...LEGADO[c.companyId],
+  ...(APERTURAS[c.companyId] ? { apertura: APERTURAS[c.companyId] } : {}),
+  ...(COORDENADAS[c.companyId] ? { coordenadas: COORDENADAS[c.companyId] } : {}),
+}));
+
+/** ¿Un periodo que empieza en `desde` sirve de base para comparar? No, si la sucursal aún no abría. */
+export const abiertaDesde = (c: ConfigSucursal | null, desde: string) => !c?.apertura || desde >= c.apertura;
 
 export const configDe = (companyId: number) =>
   sucursalesConfiguradas.find((s) => s.companyId === companyId) ?? null;

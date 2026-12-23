@@ -9,9 +9,12 @@ import { diaOperacion, sumarDias } from './dia';
 import type { Db } from './servidor';
 import {
   armarExistencias,
+  consumoAntes,
+  cortesConteo,
   DIAS_EXISTENCIAS,
   desdeConsumo,
   vigentesEntrada,
+  type ConsumoAntes,
   type ConsumoPorDia,
   type EquivalenciaSku,
   type FilaExistencia,
@@ -35,7 +38,9 @@ export async function consumoPorDia(
   cfg: ConfigSucursal,
   desde: string,
   hasta: string,
-): Promise<{ consumo: ConsumoPorDia | null; aviso: string | null }> {
+  /** Horas de captura de los conteos (contado_en): `antes` trae lo vendido en su fecha antes de cada una. */
+  momentos: string[] = [],
+): Promise<{ consumo: ConsumoPorDia | null; antes?: ConsumoAntes; aviso: string | null }> {
   const servicio = clienteServicio();
   if (!servicio)
     return { consumo: null, aviso: 'No se pudo calcular el consumo teórico (falta la llave de servicio).' };
@@ -63,8 +68,17 @@ export async function consumoPorDia(
       );
       consumo.set(d, new Map(r.insumos.map((i) => [i.insumoId, i.cantidad])));
     }
+    const antes = consumoAntes(
+      momentos,
+      cfg.zona,
+      desde,
+      hasta,
+      l.pedidos,
+      (ps, fecha) => consumir(ps, datos, l.pedidos, catalogo, [fecha], !!cfg.rappiPortal).insumos,
+    );
     return {
       consumo,
+      antes,
       aviso:
         l.estado === 'completa'
           ? null
@@ -99,17 +113,24 @@ async function presentacionesDe(insumos: FranqInsumo[]): Promise<Map<string, num
 export async function leerExistencias(db: Db, cfg: ConfigSucursal): Promise<ExistenciasSucursal | null> {
   const hoy = diaOperacion();
   const desde = sumarDias(hoy, -(DIAS_EXISTENCIAS - 1));
-  const [insumos, conteos, entradas, mermas] = await Promise.all([
+  const [insumos, conteos, entradas, mermas, salidas] = await Promise.all([
     db.from('franq_insumos').select('*').eq('company_id', cfg.companyId),
     db.from('franq_conteos').select('*').eq('company_id', cfg.companyId).gte('dia', desde),
     db.from('franq_entradas').select('*').eq('company_id', cfg.companyId).gte('dia', desde).order('id'),
     db.from('franq_mermas').select('*').eq('company_id', cfg.companyId).gte('dia', desde).order('id'),
+    // Traspasos enviados (migración 133): salen al enviar. Un día de colchón: el día de operación empieza a las 4 am.
+    db
+      .from('franq_traspaso_lineas')
+      .select('insumo_id,cantidad,registrado_en')
+      .eq('company_id', cfg.companyId)
+      .gte('registrado_en', sumarDias(desde, -1))
+      .order('id'),
   ]);
-  if (insumos.error || conteos.error || entradas.error || mermas.error) return null;
+  if (insumos.error || conteos.error || entradas.error || mermas.error || salidas.error) return null;
   const lista = insumos.data ?? [];
   const [presentaciones, c] = await Promise.all([
     presentacionesDe(lista),
-    consumoPorDia(cfg, desdeConsumo(conteos.data ?? [], hoy), hoy),
+    consumoPorDia(cfg, desdeConsumo(conteos.data ?? [], hoy), hoy, cortesConteo(conteos.data ?? [])),
   ]);
   return {
     hoy,
@@ -119,7 +140,9 @@ export async function leerExistencias(db: Db, cfg: ConfigSucursal): Promise<Exis
       conteos: conteos.data ?? [],
       entradas: entradas.data ?? [],
       mermas: mermas.data ?? [],
+      salidas: salidas.data ?? [],
       consumo: c.consumo,
+      antes: c.antes,
       presentaciones,
       hoy,
     }),

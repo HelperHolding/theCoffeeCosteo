@@ -44,13 +44,14 @@ if (!datos) throw new Error('No se pudieron leer las recetas (¿la migración 38
 // Sin catálogo POS las cantidades guardadas saldrían menores (productos sin código): mejor no calcular.
 const catalogo = await catalogoServicio(db);
 if (!catalogo) throw new Error('No se pudo leer el catálogo POS (producto_codigo_pos)');
-const costeo = conCosteo ? await costeoServicio(db) : undefined;
-if (conCosteo && !costeo) throw new Error('No se pudieron leer los costos (¿la migración 99 está aplicada?).');
+// Una lectura de prueba antes de empezar: sin costos no hay nada que guardar.
+if (conCosteo && !(await costeoServicio(db, sucursales[0].companyId)))
+  throw new Error('No se pudieron leer los costos (¿la migración 112 está aplicada?).');
 const r = await calcularMes({
   mes: m.mes,
   sucursales,
   datos,
-  costeo: costeo ?? undefined,
+  costeo: conCosteo ? (cfg) => costeoServicio(db, cfg.companyId) : undefined,
   catalogo,
   deps: {
     leer: leerDias,

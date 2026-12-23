@@ -111,6 +111,7 @@ calle sin número ubicable; «colonia» es la zona del código postal.
 | Namóra (513) | Av. Chapultepec Sur 29 | tienda (en OSM con otro nombre) |
 | Gran Plaza (567) | Av. Vallarta 3959, La Gran Plaza | plaza |
 | Forum Tlaquepaque (631) | Marcelino García Barragán 2077, Prados del Nilo | plaza (municipio de Guadalajara) |
+| Plaza Sania GDL (808) | Plaza Sania, Av. Vallarta, Vallarta Poniente (área de OSM, way 493035825) | plaza (desde 2026-12-17; franquicia, no propia) |
 
 **Por confirmar:** los puntos de Ventura y Aleden. Basta la ubicación en Google Maps de cada una para corregir su línea
 en `lib/sucursales/config.ts`.
@@ -185,6 +186,12 @@ Total de la ciudad contra la suma sucursal por sucursal, en prod y por origen:
   - sin scroll horizontal.
   - Arreglo de paso: a 390 px el Tablero México también desbordaba en «Lo más vendido» y en «Reclamos» (grids sin
     `grid-cols-1`), y ya no desborda.
+
+## Usuarios externos (2026-12-22, migración 138)
+
+Un externo al grupo (rol `franquiciado` o `tienda`) con el módulo Sucursales solo ve sus sucursales de
+`perfil_sucursales`, también en este tablero: Plaza Sania (808) no la ve el franquiciatario del grupo GDL. No tiene
+Tablero México ni RappiAds. Los internos siguen viendo la ciudad completa. Aplicar la migración antes de dar el módulo.
 
 ## Pendientes
 

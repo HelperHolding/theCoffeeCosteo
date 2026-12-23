@@ -73,6 +73,7 @@ describe('Qué pedir por proveedor: líneas desplegables', () => {
       'Físico (Informativo)',
       'En camino',
       'Días de inventario',
+      'Estado',
       'Cantidad',
       'Monto',
     ]);

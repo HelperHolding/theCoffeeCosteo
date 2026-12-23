@@ -8,7 +8,10 @@ import { estadoSync, SIN_DATOS } from '@/lib/comercializadora/compras/sync';
 import { planCompra } from '@/lib/comercializadora/compras/plan';
 import { archivoCompras, htmlTableroCompras } from '@/lib/comercializadora/exportar/reporteCompras';
 import { htmlAPdf, MENSAJE_FALLA_PDF } from '@/lib/comercializadora/exportar/pdf';
-import { respuestaArchivo, respuestaError } from '@/lib/comercializadora/exportar/descarga';
+import { formatoDeUrl, respuestaArchivo, respuestaError } from '@/lib/comercializadora/exportar/descarga';
+import { libroXlsx } from '@/lib/comercializadora/exportar/excel';
+import { hojasACsv } from '@/lib/comercializadora/exportar/csv';
+import { hojasTableroCompras } from '@/lib/comercializadora/exportar/excelCompras';
 import { armarTablero, faltanDatos } from '../../../../../supabase/functions/_shared/compras/tablero.ts';
 
 export const runtime = 'nodejs';
@@ -25,7 +28,7 @@ export async function GET(req: Request) {
     return respuestaError(/sesión venció/i.test(m) ? 401 : 403, m);
   }
   const sp = new URL(req.url).searchParams;
-  const formato = sp.get('formato') === 'pdf' ? 'pdf' : 'html';
+  const formato = formatoDeUrl(sp.get('formato'));
   const hoy = hoyCdmx();
   let leido;
   try {
@@ -40,15 +43,16 @@ export async function GET(req: Request) {
   let plan = null, errorPlan = motor.ok ? null : motor.error;
   if (motor.ok) {
     try {
-      plan = planCompra(motor.S, t.filtros, hoy);
+      plan = planCompra(motor.S, t.filtros, hoy, datos.leadTimes);
     } catch {
       errorPlan = 'No se pudo armar el plan con los datos del plan de abastos.';
     }
   }
   const sync = estadoSync(ultimaSync, new Date());
-  const html = htmlTableroCompras(t, {
-    plan, errorPlan, leidoEn: new Date().toISOString(), ultimaSync, syncVieja: sync.viejo && !sync.nunca,
-  });
+  const opc = { plan, errorPlan, leidoEn: new Date().toISOString(), ultimaSync, syncVieja: sync.viejo && !sync.nunca };
+  if (formato === 'xlsx') return respuestaArchivo(libroXlsx(hojasTableroCompras(t, opc)), archivoCompras(t, 'xlsx'), 'xlsx');
+  if (formato === 'csv') return respuestaArchivo(hojasACsv(hojasTableroCompras(t, opc)), archivoCompras(t, 'csv'), 'csv');
+  const html = htmlTableroCompras(t, opc);
   if (formato === 'html') return respuestaArchivo(html, archivoCompras(t, 'html'), 'html');
   try {
     return respuestaArchivo(await htmlAPdf(html), archivoCompras(t, 'pdf'), 'pdf');

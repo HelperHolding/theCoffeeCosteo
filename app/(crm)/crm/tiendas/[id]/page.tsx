@@ -1,3 +1,4 @@
+import { BASE } from '@/lib/ruta';
 import { notFound, redirect } from 'next/navigation';
 import { sesionCrm } from '@/lib/supabase/sesion';
 import { puedeEditarCrm } from '@/lib/portal/modulos';
@@ -90,7 +91,7 @@ export default async function ExpedienteTienda({
                 <ul className="divide-y divide-line rounded-2xl border border-line bg-surface shadow-card">
                   {e.contactos.map((c) => (
                     <li key={c.id} className="px-4 py-3 text-sm">
-                      <a href={`/crm/contactos/${c.id}`} className="font-medium hover:underline">
+                      <a href={`${BASE}/crm/contactos/${c.id}`} className="font-medium hover:underline">
                         {[c.nombre, c.apellidos].filter(Boolean).join(' ')}
                       </a>
                       <p className="text-xs text-muted-foreground">

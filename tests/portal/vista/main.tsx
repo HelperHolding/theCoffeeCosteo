@@ -12,7 +12,14 @@ import { VISTAS_CRM, VistaExpedienteUnificado, VistaPipeline } from './crm-unifi
 import { VistaSucursales } from './sucursales';
 import { VistaTableroGuadalajara, VistaTableroMexico } from './tablero-mexico';
 import { VistaBi } from './bi';
+import { VistaRh } from './rh';
 import { VistaFranquiciatarios } from './franquiciatarios';
+import { VistaPanelFranq } from './franq-panel';
+import { VistaSoporte_ } from './soporte';
+import { VistaQuePedir } from './que-pedir';
+import { VistaInventarioCom } from './inventario-com';
+import { VistaListasSucursal } from './listas-sucursal';
+import { VistaEncabezadoReportes } from './encabezado-reportes';
 import { CalculadoraPromociones } from '../../../components/recetas/calculadora-promociones';
 // Americano Grande con los números del Excel de márgenes (comisión sobre precio con IVA).
 const americano = (canal: string, orden: number, precio: number, comision: number, envase: number) => {
@@ -49,6 +56,20 @@ const vistaCrm = VISTAS_CRM[new URLSearchParams(window.location.search).get('vis
 createRoot(document.getElementById('root')!).render(
   vistaCrm ? (
     vistaCrm()
+  ) : new URLSearchParams(window.location.search).has('encabezado-reportes') ? (
+    <VistaEncabezadoReportes />
+  ) : new URLSearchParams(window.location.search).has('vista-rh') ? (
+    <VistaRh />
+  ) : new URLSearchParams(window.location.search).has('listas-costeo') ? (
+    <VistaListasSucursal />
+  ) : new URLSearchParams(window.location.search).has('inventario-com') ? (
+    <VistaInventarioCom />
+  ) : new URLSearchParams(window.location.search).has('que-pedir') ? (
+    <VistaQuePedir />
+  ) : new URLSearchParams(window.location.search).has('soporte') ? (
+    <VistaSoporte_ />
+  ) : new URLSearchParams(window.location.search).has('franq-panel') ? (
+    <VistaPanelFranq />
   ) : new URLSearchParams(window.location.search).has('franquiciatarios') ? (
     <VistaFranquiciatarios />
   ) : window.location.search.includes('pipeline') ? (

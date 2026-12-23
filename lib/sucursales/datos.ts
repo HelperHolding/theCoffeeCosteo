@@ -1,6 +1,6 @@
 import 'server-only';
 import { CacheTtl } from './cache';
-import { VERSION_DATOS, type ConfigSucursal } from './config';
+import { VERSION_DATOS, abiertaDesde, type ConfigSucursal } from './config';
 import type {
   LecturaInfo,
   PedidoVista,
@@ -8,6 +8,7 @@ import type {
   RespuestaCosteo,
   RespuestaPedidos,
   RespuestaProductos,
+  RespuestaRango,
   RespuestaTendencias,
   SemanaTendencia,
   RespuestaVivo,
@@ -65,8 +66,9 @@ export interface LecturaNormal {
 }
 
 let deps: Dependencias = dependenciasReales;
-// Un día por entrada: 13 sucursales × 62 días caben (Productos, Costeo y Consumo leen por días; docs/sucursales/13).
-const lecturas = new CacheTtl<LecturaNormal>(1_000);
+// Un día por entrada: 13 sucursales × 124 días caben (Productos, Costeo y Consumo leen hasta 62 días por días;
+// En vivo · Rango lee 62 más su periodo anterior de 62; docs/sucursales/13).
+const lecturas = new CacheTtl<LecturaNormal>(2_000);
 const catalogo = new CacheTtl<{ ok: true; sucursales: SucursalApi[] } | { ok: false; error: CodigoError }>(1);
 
 /** Solo para pruebas: dependencias falsas y cachés vacías. */
@@ -86,7 +88,7 @@ function ttl(cfg: ConfigSucursal, l: LecturaNormal) {
   return diasEntre(l.hasta, hoy) <= 3 ? 600_000 : 21_600_000;
 }
 
-async function verificarIdentidad(cfg: ConfigSucursal): Promise<CodigoError | null> {
+export async function verificarIdentidad(cfg: ConfigSucursal): Promise<CodigoError | null> {
   const c = await catalogo.obtener(
     'catalogo',
     async () => {
@@ -263,18 +265,34 @@ export async function conRappi(l: LecturaNormal, rappi?: FuenteRappi): Promise<L
   return {
     ...base,
     // Del más reciente al más antiguo, como el POS.
-    pedidos: [...sinRappiPos, ...delPeriodo].sort((x, y) => y.fecha.localeCompare(x.fecha) || y.segundo - x.segundo),
+    pedidos: [...sinRappiPos, ...delPeriodo].sort(
+      (x, y) => y.fecha.localeCompare(x.fecha) || y.segundo - x.segundo,
+    ),
     totalDeclarado: base.totalDeclarado === null ? null : base.totalDeclarado + delPeriodo.length,
   };
 }
 
-/** "En vivo": hoy hasta el corte vs el mismo día de la semana anterior hasta el mismo corte. */
+/** Con las dos lecturas completas pero la sucursal aún sin abrir al empezar la base: hay cifras, no hay cambio. */
+const SIN_BASE = { venta: null, pedidos: null, ticket: null };
+
+/**
+ * "En vivo": hoy hasta el corte vs el mismo día de la semana anterior hasta el mismo corte. Con `fecha` (un día
+ * pasado) lee ese día completo, con corte 23:59:59, contra el mismo día de la semana anterior completo.
+ */
 export async function construirVivo(
   cfg: ConfigSucursal,
   origen: FiltroOrigen,
-  opciones: { forzar?: boolean; catalogo?: CatalogoNombres | null; rappi?: FuenteRappi } = {},
+  opciones: {
+    forzar?: boolean;
+    catalogo?: CatalogoNombres | null;
+    rappi?: FuenteRappi;
+    /** Día pasado (AAAA-MM-DD, ya validado por la ruta). Hoy o sin valor: en vivo. */
+    fecha?: string;
+  } = {},
 ): Promise<RespuestaVivo> {
-  const ahora = hoyLocal(cfg);
+  const hoyReal = hoyLocal(cfg);
+  const cerrado = opciones.fecha !== undefined && opciones.fecha < hoyReal.fecha;
+  const ahora = cerrado ? { fecha: opciones.fecha!, segundo: 86_399 } : hoyReal;
   const baseFecha = sumarDias(ahora.fecha, -7);
   const [lh, lb] = await Promise.all([
     leerVentana(cfg, ahora.fecha, ahora.fecha, opciones).then((l) => conRappi(l, opciones.rappi)),
@@ -288,6 +306,7 @@ export async function construirVivo(
   const catalogo = opciones.catalogo ?? undefined;
   const base = filtrarOrigen(lb.pedidos, origen);
   const completos = lh.estado === 'completa' && lb.estado === 'completa';
+  const abria = abiertaDesde(cfg, baseFecha);
   const kpis = resumen(hoy);
   const kpisBase = lb.estado === 'completa' ? resumen(hastaCorte(base, corte)) : null;
   const horaCorte = Math.floor(corte / 3600);
@@ -295,18 +314,26 @@ export async function construirVivo(
   return {
     sucursal: sucursalInfo(cfg),
     origen,
-    corte: { fecha: ahora.fecha, segundo: corte, hora: textoHora(corte, true), generadoEn: deps.ahora() },
+    corte: {
+      fecha: ahora.fecha,
+      segundo: corte,
+      hora: textoHora(corte, true),
+      generadoEn: deps.ahora(),
+      cerrado,
+    },
     base: { fecha: baseFecha, dia: nombreDia(baseFecha) },
     lecturas: { hoy: info(lh, hoy.length), base: info(lb, base.length) },
     kpis,
     kpisBase,
     comparativo:
       completos && kpisBase
-        ? {
-            venta: variacion(kpis.ventaCent, kpisBase.pedidos ? kpisBase.ventaCent : null),
-            pedidos: variacion(kpis.pedidos, kpisBase.pedidos || null),
-            ticket: kpis.ticketCent === null ? null : variacion(kpis.ticketCent, kpisBase.ticketCent),
-          }
+        ? abria
+          ? {
+              venta: variacion(kpis.ventaCent, kpisBase.pedidos ? kpisBase.ventaCent : null),
+              pedidos: variacion(kpis.pedidos, kpisBase.pedidos || null),
+              ticket: kpis.ticketCent === null ? null : variacion(kpis.ticketCent, kpisBase.ticketCent),
+            }
+          : SIN_BASE
         : null,
     curva: {
       hoy: curvaAcumulada(hoy).map((v, h) => (h <= horaCorte ? v : null)),
@@ -327,10 +354,91 @@ export async function construirVivo(
     ultimosPedidos: hoy.slice(0, 10).map(vistaPedido),
     pagos: pagos(hoy),
     insights:
-      lh.estado === 'error'
+      // Las frases hablan de «ahora» (última hora, últimos 30 min): en un día cerrado no aplican.
+      lh.estado === 'error' || cerrado
         ? []
-        : insightsVivo({ hoy, base, baseFecha, corte, completos, evidencia, catalogo }),
+        : insightsVivo({ hoy, base, baseFecha, corte, completos: completos && abria, evidencia, catalogo }),
     conciliacion: conciliar(hoy),
+  };
+}
+
+/**
+ * "En vivo" en modo Rango: los días `desde`–`hasta` (ya validados por la ruta, hasta 62) leídos día por día, contra
+ * el periodo anterior del mismo largo (p. ej. 1–7 dic contra 24–30 nov). Si el periodo incluye hoy, hoy cuenta hasta
+ * ahora (sin los pedidos con hora posterior) y, como el corte de En vivo, el último día de la base (el que queda frente
+ * a hoy) se corta a la misma hora: si no, el cambio contra el periodo anterior saldría de menos.
+ */
+export async function construirRango(
+  cfg: ConfigSucursal,
+  origen: FiltroOrigen,
+  desde: string,
+  hasta: string,
+  opciones: { catalogo?: CatalogoNombres | null; rappi?: FuenteRappi } = {},
+): Promise<RespuestaRango> {
+  const hoyReal = hoyLocal(cfg);
+  const dias = diasEntre(desde, hasta) + 1;
+  const baseHasta = sumarDias(desde, -1);
+  const baseDesde = sumarDias(desde, -dias);
+  const [lp, lb] = await Promise.all([
+    leerDias(cfg, desde, hasta).then((l) => conRappi(l, opciones.rappi)),
+    leerDias(cfg, baseDesde, baseHasta).then((l) => conRappi(l, opciones.rappi)),
+  ]);
+  const incluyeHoy = hasta >= hoyReal.fecha;
+  // Hoy solo puede ser el último día del periodo (la ruta no acepta fechas futuras); su par en la base es baseHasta.
+  const antesDelCorte = (dia: string) => (p: PedidoNormal) =>
+    !incluyeHoy || p.fecha !== dia || p.segundo <= hoyReal.segundo;
+  const todos = lp.pedidos.filter(antesDelCorte(hoyReal.fecha));
+  const ps = filtrarOrigen(todos, origen);
+  const base = filtrarOrigen(lb.pedidos.filter(antesDelCorte(baseHasta)), origen);
+  const baseCompleta = lb.estado === 'completa';
+  const kpis = resumen(ps);
+  const kpisBase = baseCompleta ? resumen(base) : null;
+  const sumaDia = (xs: PedidoNormal[], f: string) => {
+    let pedidos = 0;
+    let ventaCent = 0;
+    for (const p of xs)
+      if (p.fecha === f) {
+        pedidos++;
+        ventaCent += p.ventaCent;
+      }
+    return { pedidos, ventaCent };
+  };
+  const horas = (xs: PedidoNormal[]) => porHora(xs).map(({ pedidos, ventaCent }) => ({ pedidos, ventaCent }));
+  return {
+    sucursal: sucursalInfo(cfg),
+    origen,
+    periodo: { desde, hasta, dias, incluyeHoy },
+    base: { desde: baseDesde, hasta: baseHasta },
+    generadoEn: deps.ahora(),
+    lecturas: { periodo: info(lp, ps.length), base: info(lb, base.length) },
+    kpis,
+    kpisBase,
+    comparativo:
+      lp.estado === 'completa' && kpisBase
+        ? // Si abrió dentro del periodo anterior, ese periodo tiene menos días de venta: no es base.
+          abiertaDesde(cfg, baseDesde)
+          ? {
+              venta: variacion(kpis.ventaCent, kpisBase.pedidos ? kpisBase.ventaCent : null),
+              pedidos: variacion(kpis.pedidos, kpisBase.pedidos || null),
+              ticket: kpis.ticketCent === null ? null : variacion(kpis.ticketCent, kpisBase.ticketCent),
+            }
+          : SIN_BASE
+        : null,
+    porDia: Array.from({ length: dias }, (_, i) => {
+      const fecha = sumarDias(desde, i);
+      const fb = sumarDias(baseDesde, i);
+      return {
+        fecha,
+        ...sumaDia(ps, fecha),
+        base: baseCompleta ? { fecha: fb, ...sumaDia(base, fb) } : null,
+      };
+    }),
+    porHora: { periodo: horas(ps), base: baseCompleta ? horas(base) : null },
+    origenes: origenes(filtrarOrigen(todos, 'todos')),
+    // La identidad de las líneas sin código se aprende de todo el periodo, como en Productos.
+    productosTop: productos(ps, todos, opciones.catalogo ?? undefined).slice(0, 10),
+    pagos: pagos(ps),
+    conciliacion: conciliar(ps),
   };
 }
 
@@ -481,7 +589,9 @@ export async function construirTendencias(
   for (let i = 1; i < semanas.length; i++) {
     const a = semanas[i].kpis;
     const b = semanas[i - 1].kpis;
-    semanas[i].variacionVenta = a && b ? variacion(a.ventaCent, b.pedidos ? b.ventaCent : null) : null;
+    // La semana de la apertura (o una de antes) no es base: está incompleta o solo tiene pedidos de prueba.
+    const abria = abiertaDesde(cfg, semanas[i - 1].desde);
+    semanas[i].variacionVenta = a && b && abria ? variacion(a.ventaCent, b.pedidos ? b.ventaCent : null) : null;
   }
   const conteo = conteoDiaHora(completas);
   return {

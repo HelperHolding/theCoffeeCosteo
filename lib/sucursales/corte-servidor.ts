@@ -2,6 +2,10 @@ import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { sucursalesConfiguradas, type ConfigSucursal } from './config';
 import { lineasBi } from '../bi/lineas';
+import { esSucursalDeTablero } from './alcance';
+import type { DatosConsumo } from './consumo';
+import { consumoMesSucursal, type FilaConsumoMes } from './consumo-mes';
+import { guardarConsumoDiaServicio, recetasServicio } from './consumo-mes-servidor';
 import { conRappi, hoyLocal, leerVentana, type FuenteRappi, type LecturaNormal } from './datos';
 import type { CatalogoNombres } from './metricas';
 import type { PedidoNormal } from './normalizar';
@@ -136,8 +140,9 @@ export async function asegurarTiendasBi(
             nombre: c.nombre,
             franquiciatario: null,
             tipo: 'Franquicia',
-            fecha_apertura: null,
-            origen_apertura: null,
+            // Sin fecha, los números la tratan como abierta desde siempre (migración 140).
+            fecha_apertura: c.apertura ?? null,
+            origen_apertura: c.apertura ? 'pos' : null,
           },
         ],
         { onConflict: 'company_id', ignoreDuplicates: true },
@@ -165,6 +170,78 @@ export interface ResultadoCorte {
   ms: number;
   /** Guardado de las líneas del BI (docs/bi/01-BASE.md): una falla aquí nunca detiene el corte. */
   bi: { guardados: number; fallidos: { companyId: number; fecha: string; motivo: string }[]; altas: number[] };
+  /** Consumo por día de las sucursales con tablero de ciudad (migración 128): tampoco detiene el corte. */
+  consumo: { guardados: number; fallidos: { companyId: number; fecha: string; motivo: string }[] };
+}
+
+type Fallo = { companyId: number; fecha: string; motivo: string };
+const motivoDe = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** El consumo de un día leído (mismo cálculo que la sección Consumo); la fecha del día va en `mes`. */
+function consumoDelDia(
+  cfg: ConfigSucursal,
+  fecha: string,
+  l: LecturaNormal,
+  recetas: DatosConsumo,
+  cat: CatalogoNombres | undefined,
+): FilaConsumoMes {
+  return consumoMesSucursal({
+    mes: fecha,
+    companyId: cfg.companyId,
+    lectura: l,
+    datos: recetas,
+    catalogo: cat,
+    piloto: !!cfg.rappiPortal,
+  });
+}
+
+/**
+ * Guarda los consumos del día de LECTURAS_A_LA_VEZ en LECTURAS_A_LA_VEZ, cada uno con tiempo límite; pasado el
+ * presupuesto (contado desde `inicio`) ya no lanza más. Un día que no se guarda conserva lo anterior y el corte de las
+ * 5:30 lo repite (vuelve a cortar los 7 días cerrados anteriores).
+ */
+async function guardarConsumos(
+  db: Servicio,
+  filas: FilaConsumoMes[],
+  { inicio, timeoutMs, presupuestoMs }: { inicio: number; timeoutMs: number; presupuestoMs: number },
+): Promise<{ guardados: number; fallidos: Fallo[] }> {
+  const guardar = guardarConsumoDiaServicio(db);
+  const fallidos: Fallo[] = [];
+  let guardados = 0;
+  let siguiente = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(LECTURAS_A_LA_VEZ, filas.length) }, async () => {
+      while (siguiente < filas.length) {
+        const f = filas[siguiente++];
+        if (Date.now() - inicio >= presupuestoMs) {
+          fallidos.push({ companyId: f.companyId, fecha: f.mes, motivo: 'sin tiempo' });
+          continue;
+        }
+        try {
+          await guardar(f, AbortSignal.timeout(timeoutMs));
+          guardados++;
+        } catch (e) {
+          fallidos.push({ companyId: f.companyId, fecha: f.mes, motivo: motivoDe(e) });
+        }
+      }
+    }),
+  );
+  return { guardados, fallidos };
+}
+
+/** Recetas para el consumo del día; sin ellas (o si fallan) no se calcula consumo y se anota. */
+async function recetasDelCorte(
+  cargar: () => Promise<DatosConsumo | null>,
+  fallidos: Fallo[],
+): Promise<DatosConsumo | null> {
+  try {
+    const r = await cargar();
+    if (!r) fallidos.push({ companyId: 0, fecha: '*', motivo: 'recetas sin leer' });
+    return r;
+  } catch (e) {
+    fallidos.push({ companyId: 0, fecha: '*', motivo: `recetas: ${motivoDe(e)}` });
+    return null;
+  }
 }
 
 /** Tiempo límite de cada guardado del BI: una base lenta no puede dejar colgado el corte. */
@@ -188,6 +265,7 @@ export async function cortar(
       conRappi(await leerVentana(cfg, fecha, fecha, { forzar: corte < 86400 }), rappiServicio(db, cfg)),
     biTimeoutMs = BI_TIMEOUT_MS,
     biPresupuestoMs = BI_PRESUPUESTO_MS,
+    recetas: cargarRecetas = () => recetasServicio(db),
   }: {
     dias?: number;
     fechas?: string[];
@@ -197,12 +275,20 @@ export async function cortar(
     /** Tiempo límite de cada guardado del BI y presupuesto total del corte; se inyectan en las pruebas. */
     biTimeoutMs?: number;
     biPresupuestoMs?: number;
+    /** Recetas del consumo del día (solo si hay sucursales con tablero de ciudad); se inyecta en las pruebas. */
+    recetas?: () => Promise<DatosConsumo | null>;
   } = {},
 ): Promise<ResultadoCorte> {
   const inicio = new Date();
   // Interruptor: BI_CARGA=0 apaga toda escritura del BI sin revertir el despliegue.
   const biActivo = process.env.BI_CARGA !== '0';
   const cat = await catalogoServicio(db);
+  // Consumo por día (migración 128): solo las sucursales con tablero de ciudad, con la misma lectura del resumen.
+  const consumoFallidos: Fallo[] = [];
+  const recetas = sucursales.some(esSucursalDeTablero)
+    ? await recetasDelCorte(cargarRecetas, consumoFallidos)
+    : null;
+  const consumos: FilaConsumoMes[] = [];
   const filas: FilaResumen[] = [];
   const fallidas: ResultadoCorte['fallidas'] = [];
   const biFallidos: ResultadoCorte['bi']['fallidos'] = [];
@@ -288,6 +374,12 @@ export async function cortar(
     );
     if (biActivo)
       pendientesBi.push({ cfg, fecha, completa: l.estado === 'completa', leidoEn, lineas: lineasBi(l.pedidos) });
+    if (recetas && esSucursalDeTablero(cfg))
+      try {
+        consumos.push(consumoDelDia(cfg, fecha, l, recetas, cat));
+      } catch (e) {
+        consumoFallidos.push({ companyId: cfg.companyId, fecha, motivo: motivoDe(e) });
+      }
   };
   let siguiente = 0;
   await Promise.all(
@@ -341,6 +433,13 @@ export async function cortar(
       while (siguienteBi < pendientesBi.length) await guardarBi(pendientesBi[siguienteBi++]);
     }),
   );
+  // Al final, después del BI (que tiene prioridad), con el mismo tiempo límite y presupuesto.
+  const consumo = await guardarConsumos(db, consumos, {
+    inicio: inicio.getTime(),
+    timeoutMs: biTimeoutMs,
+    presupuestoMs: biPresupuestoMs,
+  });
+  consumo.fallidos.unshift(...consumoFallidos);
   const completas = filas.filter((f) => f.completa).length;
   const resultado: ResultadoCorte = {
     fechas: fechas ? `${fechas[0]}…${fechas.at(-1)}` : `hoy y ${dias - 1} días antes`,
@@ -350,11 +449,15 @@ export async function cortar(
     fallidas,
     ms: Date.now() - inicio.getTime(),
     bi: { guardados: biGuardados, fallidos: biFallidos, altas },
+    consumo,
   };
   const detalle = (f: { companyId: number; fecha: string; motivo: string }) => `${f.companyId} ${f.fecha} (${f.motivo})`;
   const mensajes = [
     fallidas.length ? `Sin leer: ${fallidas.map(detalle).join(', ')}`.slice(0, 500) : null,
     biFallidos.length ? `BI sin guardar: ${biFallidos.map(detalle).join(', ')}`.slice(0, 500) : null,
+    consumo.fallidos.length
+      ? `Consumo sin guardar: ${consumo.fallidos.map(detalle).join(', ')}`.slice(0, 500)
+      : null,
   ].filter(Boolean);
   await db.from('sucursales_cortes').insert({
     inicio: inicio.toISOString(),
@@ -364,4 +467,67 @@ export async function cortar(
     mensaje: mensajes.length ? mensajes.join(' | ') : null,
   });
   return resultado;
+}
+
+/**
+ * Reposición del consumo por día (scripts/sucursales/consumo-dia.ts): lee los días con la MISMA lectura que el corte y
+ * guarda solo el consumo (no toca el resumen ni el BI). Solo sucursales con tablero de ciudad.
+ */
+export async function reponerConsumoDias(
+  db: Servicio,
+  {
+    fechas,
+    sucursales,
+    leer = async (cfg, fecha) => conRappi(await leerVentana(cfg, fecha, fecha), rappiServicio(db, cfg)),
+    recetas: cargarRecetas = () => recetasServicio(db),
+  }: {
+    fechas: string[];
+    sucursales: ConfigSucursal[];
+    leer?: (cfg: ConfigSucursal, fecha: string) => Promise<LecturaNormal>;
+    recetas?: () => Promise<DatosConsumo | null>;
+  },
+): Promise<{ guardados: number; incompletos: Fallo[]; fallidos: Fallo[]; ms: number }> {
+  const inicio = Date.now();
+  const fallidos: Fallo[] = [];
+  const incompletos: Fallo[] = [];
+  const elegidas = sucursales.filter(esSucursalDeTablero);
+  const recetas = await recetasDelCorte(cargarRecetas, fallidos);
+  if (!recetas || !elegidas.length) return { guardados: 0, incompletos, fallidos, ms: Date.now() - inicio };
+  const cat = await catalogoServicio(db);
+  if (!cat) throw new Error('No se pudo leer el catálogo POS (producto_codigo_pos).');
+  const trabajos = elegidas.flatMap((cfg) =>
+    fechas.filter((f) => f < hoyLocal(cfg).fecha).map((fecha) => ({ cfg, fecha })),
+  );
+  const filas: FilaConsumoMes[] = [];
+  let siguiente = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(LECTURAS_A_LA_VEZ, trabajos.length) }, async () => {
+      while (siguiente < trabajos.length) {
+        const { cfg, fecha } = trabajos[siguiente++];
+        try {
+          const l = await leer(cfg, fecha);
+          if (l.estado === 'error') {
+            fallidos.push({ companyId: cfg.companyId, fecha, motivo: l.error ?? 'error' });
+            continue;
+          }
+          if (l.estado !== 'completa')
+            incompletos.push({ companyId: cfg.companyId, fecha, motivo: 'parcial' });
+          filas.push(consumoDelDia(cfg, fecha, l, recetas, cat));
+        } catch (e) {
+          fallidos.push({ companyId: cfg.companyId, fecha, motivo: motivoDe(e) });
+        }
+      }
+    }),
+  );
+  const g = await guardarConsumos(db, filas, {
+    inicio,
+    timeoutMs: BI_TIMEOUT_MS,
+    presupuestoMs: Number.POSITIVE_INFINITY,
+  });
+  return {
+    guardados: g.guardados,
+    incompletos,
+    fallidos: [...fallidos, ...g.fallidos],
+    ms: Date.now() - inicio,
+  };
 }

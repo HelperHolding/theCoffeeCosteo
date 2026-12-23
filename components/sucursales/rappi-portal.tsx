@@ -18,6 +18,8 @@ import { ErrorCarga, Esqueleto } from './estados';
 import { dinero, fechaCorta, hace, numero } from './formato';
 import { rango, SelectorPeriodo, type Periodo } from './periodo';
 import { useLectura } from './use-lectura';
+import { useHojasReporte } from '@/components/portal/reporte-excel';
+import { filtrosRappiPortal, hojasRappiPortal } from './ventas-sucursal-excel';
 
 /**
  * Tienda normal y Turbo (validados con validate_palette.js: PASS; el aqua queda < 3:1 sobre la superficie, así que
@@ -91,6 +93,17 @@ export function RappiPortal({
         (!q || p.id.includes(q) || p.productos.some((x) => x.nombre.toLocaleLowerCase('es-MX').includes(q))),
     );
   }, [datos, q, canal]);
+
+  // Excel: lo filtrado por tienda y búsqueda, con todos los pedidos (no solo la primera tanda) y su detalle.
+  const hojas = useMemo(
+    () => (datos ? hojasRappiPortal(datos, { moneda, canal, productos, pedidos }) : null),
+    [datos, moneda, canal, productos, pedidos],
+  );
+  const filtros = useMemo(
+    () => (datos ? filtrosRappiPortal(datos, { canal, buscar }) : undefined),
+    [datos, canal, buscar],
+  );
+  useHojasReporte('ventas-rappi-portal', hojas, { filtros, orden: 10 });
 
   // Al cambiar periodo, tienda o búsqueda se vuelve a los primeros pedidos.
   useEffect(() => setVisibles(PAGINA_PEDIDOS), [desde, hasta, canal, q]);

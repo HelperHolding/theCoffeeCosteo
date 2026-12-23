@@ -5,13 +5,13 @@ import { fechaCorta } from '@/lib/comercializadora/fechas';
 import type { Reporte } from '../../../supabase/functions/_shared/reporte/reporte.ts';
 import type { Seccion } from '../../../supabase/functions/_shared/reporte/tipos.ts';
 import type { Ventas } from '../../../supabase/functions/_shared/reporte/ventas.ts';
-import type { Indicador, Origen, Surtido } from '../../../supabase/functions/_shared/reporte/surtido.ts';
+import { basePedidos, resumenPedidos, type Indicador, type Origen, type Surtido } from '../../../supabase/functions/_shared/reporte/surtido.ts';
 import type { Apertura, Atencion, GrupoAtencion, Notas } from '../../../supabase/functions/_shared/reporte/atencion.ts';
 import type { SaldoCliente, SaldosExternos, SaldosSucursales } from '../../../supabase/functions/_shared/reporte/saldos.ts';
 import { finSemana } from '../../../supabase/functions/_shared/reporte/fechas.ts';
 import { barrasApiladas, crudo, documento, esc, leyenda, nombreArchivo, seccion, tabla } from './html';
 
-export const archivoVentas = (semana: string, ext: 'html' | 'pdf') => nombreArchivo(['reporte-ventas', semana], ext);
+export const archivoVentas = (semana: string, ext: 'html' | 'pdf' | 'xlsx' | 'csv') => nombreArchivo(['reporte-ventas', semana], ext);
 
 const pct = (x: number | null, d = 1) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`);
 // Solo símbolos que tiene Open Sans, la única fuente de Chromium en Vercel: nada de ▲ ▼ ≥ ≤ →.
@@ -43,14 +43,15 @@ function ventas(v: Ventas): string {
 
 function surtido(s: Surtido): string {
   const fuera = s.envio.fuera.map((f) => `${f.sucursal} ${f.ov} (${fechaCorta(f.fecha)} a ${fechaCorta(f.envio)}, ${f.dias} días)`);
-  return `<p>${s.enviados} pedidos enviados en la semana.</p><div class="tarjetas">`
-    + tarjeta('Fill rate', pct(s.fill.valor), `${meta(s.fill, 'mas')} · ${s.conFaltante} con faltante`, clase(s.fill))
+  const pedidos = basePedidos(s);
+  return `<p>${resumenPedidos(s)}.</p><div class="tarjetas">`
+    + tarjeta('Fill rate', pct(s.fill.valor), `${meta(s.fill, 'mas')} · ${s.conFaltante} de ${pedidos} con faltante`, clase(s.fill))
     + tarjeta('Faltante por stock', pct(s.stock.valor), `${meta(s.stock, 'menos')} · ${s.casos.stock} casos`, clase(s.stock))
     + tarjeta('Precisión de pickeo', pct(s.pickeo.valor), `${meta(s.pickeo, 'mas')} · ${s.casos.pickeo} casos`, clase(s.pickeo))
     + tarjeta('Calidad física', pct(s.fisica.valor), `${meta(s.fisica, 'menos')} · ${s.casos.paqueteria} casos`, clase(s.fisica))
     + `</div><div class="tarjetas">${tarjeta('Envío en tiempo', pct(s.envio.valor), `${s.envio.enMeta} de ${s.envio.universo} · mismo día ${s.envio.buckets[0]} · 1 día ${s.envio.buckets[1]} · 2 días ${s.envio.buckets[2]} · más ${s.envio.buckets[3]}`, clase(s.envio))}</div>`
     + (fuera.length ? `<p class="peq mal">Fuera de meta: ${esc(fuera.join('; '))}</p>` : '')
-    + `<p class="peq">Incidencias por origen: ${s.incidenciasTotal} (${pct(s.enviados ? s.incidenciasTotal / s.enviados : null)} de los pedidos).</p>`
+    + `<p class="peq">Incidencias por origen: ${s.incidenciasTotal} (${pct(pedidos ? s.incidenciasTotal / pedidos : null)} de los pedidos).</p>`
     + tabla(['OV', 'Sucursal', 'Origen', 'Estatus'], s.incidencias.map((f) => [f.ov, f.sucursal, ORIGEN[f.origen], f.resolucion || 'Abierta']));
 }
 

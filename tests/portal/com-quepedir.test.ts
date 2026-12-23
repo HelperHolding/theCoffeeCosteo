@@ -57,6 +57,21 @@ describe('enCamino', () => {
     expect(enCamino(lineas)).toEqual({ A: 14 });
     expect(enCamino(lineas, { sinFacturadas: true })).toEqual({ A: 6 });
   });
+  it('por partida resta lo facturado: cantidad − máx(recibido, facturado) (plan de Victor)', () => {
+    expect(
+      enCamino([
+        { sku: 'A', status: 'partially_billed', cantidad: 24, cantidad_recibida: 4, cantidad_facturada: 10 },
+        { sku: 'B', status: 'open', cantidad: 10, cantidad_recibida: 0, cantidad_facturada: 10 },
+        { sku: 'C', status: 'open', cantidad: 10, cantidad_recibida: 6, cantidad_facturada: 2 },
+        { sku: 'D', status: 'open', cantidad: 7, cantidad_recibida: 2, cantidad_facturada: null },
+      ]),
+    ).toEqual({ A: 14, C: 4, D: 5 });
+    expect(
+      ocsEnCamino([
+        { sku: 'B', status: 'open', cantidad: 10, cantidad_recibida: 0, cantidad_facturada: 10, po_number: 'OC-1' },
+      ]),
+    ).toEqual({});
+  });
 });
 
 const datos = (o: Partial<DatosQuePedir> = {}): DatosQuePedir => ({
@@ -88,6 +103,13 @@ const datos = (o: Partial<DatosQuePedir> = {}): DatosQuePedir => ({
 });
 
 describe('filasQuePedir (_qpFilas)', () => {
+  it('un disponible negativo cuenta como 0 y queda marcado para revisar (plan de Victor)', () => {
+    const d = datos({ catalogo: [cat({ zoho_stock: -43.8, zoho_disponible_venta: -51.8 }) as never] });
+    const [a] = filasQuePedir(d, 15, '2026-11-13');
+    expect(a).toMatchObject({ sku: 'A', inventario: 0, negativo: -51.8, dias: 0 });
+    const [b] = filasQuePedir(datos(), 15, '2026-11-13');
+    expect(b.negativo).toBeNull();
+  });
   it('una fila por SKU del mín/máx, con compras dentro del horizonte (las vencidas cuentan)', () => {
     const [a, b] = filasQuePedir(datos(), 15, '2026-11-13');
     expect(a).toMatchObject({
@@ -130,6 +152,74 @@ describe('filasQuePedir (_qpFilas)', () => {
     });
     expect(filasQuePedir(d, 7, '2026-11-13')[0].inventario).toBe(14);
     expect(filasQuePedir({ ...d, yulius: false }, 7, '2026-11-13')[0].inventario).toBe(10);
+  });
+});
+
+describe('estatus de Zoho y lead time (pedido del usuario 2026-12-03)', () => {
+  const d = (catalogo: Record<string, unknown>[], minmax: { sku: string; venta_diaria: number; lead_time?: number }[]) =>
+    datos({ catalogo: catalogo.map((c) => cat(c)) as never, minmax, compras: [] });
+  it('los inactivos en Zoho no salen, aunque el catálogo (sin aprobar el cambio) los tenga activos', () => {
+    const filas = filasQuePedir(
+      d(
+        [
+          { sku: 'A', estatus: 'Compra Recurrente', zoho_estatus: 'Inactivo' },
+          { sku: 'B', estatus: 'Inactivo', zoho_estatus: null },
+          { sku: 'C', estatus: 'Inactivo', zoho_estatus: 'Compra Recurrente' },
+          { sku: 'D', estatus: 'Compra Recurrente' },
+        ],
+        ['A', 'B', 'C', 'D'].map((sku) => ({ sku, venta_diaria: 1 })),
+      ),
+      7,
+      '2026-12-03',
+    );
+    expect(filas.map((f) => f.sku)).toEqual(['C', 'D']);
+  });
+  it('un nuevo activo sin historial sale con venta 0 ("Sin venta")', () => {
+    const [f] = filasQuePedir(
+      d([{ sku: 'N', estatus: 'Prueba', zoho_estatus: 'Compra Recurrente' }], [{ sku: 'N', venta_diaria: 0 }]),
+      7,
+      '2026-12-03',
+    );
+    expect(f).toMatchObject({ sku: 'N', venta: 0, dias: null, pedir: false });
+  });
+  it('cada fila lleva el lead time teórico de su SKU (el que usó el mín/máx)', () => {
+    const filas = filasQuePedir(
+      d(
+        [{ sku: 'A' }, { sku: 'B' }],
+        [
+          { sku: 'A', venta_diaria: 1, lead_time: 3 },
+          { sku: 'B', venta_diaria: 1 },
+        ],
+      ),
+      7,
+      '2026-12-03',
+    );
+    expect(filas.map((f) => f.leadTime)).toEqual([3, null]);
+  });
+  it('lleva las piezas para kits de aperturas que aparta el mínimo (explican pedidos con muchos días)', () => {
+    const [f] = filasQuePedir(
+      datos({ minmax: [{ sku: 'A', venta_diaria: 1, kits_min: 34 }] as never, compras: [] }),
+      7,
+      '2026-12-03',
+    );
+    expect(f.kitsAperturas).toBe(34);
+  });
+  it('por proveedor: lead time más corto y más largo de sus artículos', () => {
+    const filas = filasQuePedir(
+      d(
+        [{ sku: 'A' }, { sku: 'B' }, { sku: 'C', zoho_vendor_id: 'v2', zoho_vendor_name: 'Prov 2' }],
+        [
+          { sku: 'A', venta_diaria: 1, lead_time: 3 },
+          { sku: 'B', venta_diaria: 1, lead_time: 7 },
+          { sku: 'C', venta_diaria: 1 },
+        ],
+      ),
+      7,
+      '2026-12-03',
+    );
+    const [v1, v2] = proveedoresQuePedir(filas);
+    expect([v1.ltMin, v1.ltMax]).toEqual([3, 7]);
+    expect([v2.ltMin, v2.ltMax]).toEqual([null, null]);
   });
 });
 

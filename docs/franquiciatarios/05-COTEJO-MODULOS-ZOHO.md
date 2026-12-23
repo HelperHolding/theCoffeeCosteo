@@ -86,3 +86,27 @@ renovación de token de Zoho.
 - **Pendiente después del merge, con OK de Carlos:** recalcular el historial ya guardado (`sucursales_resumen_dia` del
   Tablero México y `bi_lineas`) con `scripts/sucursales/corte.ts`, porque esos días se guardaron con la definición
   anterior. Mientras tanto, la página de cada sucursal (que lee en vivo) ya usa la nueva.
+
+## 6. Corrección del descuento de Rappi (2026-12-21, migración 135)
+
+La regla de la §2 (`descuento_aliado − order_discount`) restaba de más. El tipo `order_discount` mezcla dos promociones:
+
+- **«Pro Rewards»:** el portal la incluye en `descuento_aliado` y la paga Rappi. Se resta.
+- **«Te descontamos $80 en The Coffee»** (y «Recibe $N en HEB»): el portal **no** la incluye en `descuento_aliado`. No hay
+  nada que restar; restarla dejaba el descuento de la tienda en 0 o corto y la venta neta inflada.
+- **Sin nombre:** hay de las dos. Va dentro solo si la oferta de producto y el cupón de la tienda (tipo 17) no explican el
+  total.
+
+La muestra de la §2 (Essentia, 1 al 18 de noviembre) ya traía 11 pedidos con este error ($405.20).
+
+**Cotejo:** export del almacén de datos de Rappi, 1 al 20 de diciembre: el descuento por orden coincide en **8,965 de
+8,965** (en 54 el portal suma además un cupón de la tienda que el export no trae). Con la regla anterior fallaban 610.
+
+| Mes (2026)        | Descuento antes | Descuento ahora | Venta neta de más que se quita |
+| ----------------- | --------------- | --------------- | ------------------------------ |
+| Octubre           | $362,221.40     | $363,873.12     | $1,651.72                      |
+| Noviembre         | $384,857.59     | $422,385.70     | $37,528.11                     |
+| Diciembre (al 21) | $166,669.05     | $184,751.65     | $18,082.60                     |
+
+**Pendiente después de aplicar la migración, con OK de Carlos:** recalcular los días ya guardados con
+`scripts/sucursales/recalcular-historial.ts --promos-rappi`.

@@ -300,3 +300,144 @@ noviembre.
    ```
    npx.cmd tsx --conditions=react-server scripts/sucursales/corte.ts --companias 790 --desde 2026-11-25 --hasta <ayer>
    ```
+
+## Altas de diciembre: las que ya venden (2026-12-09)
+
+La carga automática de metas de Zoho (#270) encontró 11 sucursales con meta y sin tienda en el BI. Carlos pidió dar de
+alta solo las que ya venden.
+
+- **San Felipe CUU** ya estaba dada de alta como «San Felipe» (795). Ahora `lib/bi/metas.ts` tiene un alias para que reciba su
+  meta.
+- **Solo 3 de las otras 10 venden**, según la API, del 9 de noviembre al 9 de diciembre:
+
+| Sucursal (company_id / Jestor) | Ciudad | Desde | Pedidos 30 días | 8-dic (validación) |
+| --- | --- | --- | --- | --- |
+| San Juan de los Lagos (778 / 685) | San Juan de los Lagos (Jalisco) | 17-nov | 947 · ≈$148,171 | 28 · $2,868.00 · APTA |
+| Vía San Ángel Puebla (797 / 708) | Puebla | 17-nov | 1,263 · ≈$189,297 | 71 · $11,884.00 · APTA |
+| Parque las Antenas (800 / 711) | Ciudad de México (Iztapalapa) | 1-dic | 317 · ≈$62,849 | 26 · $4,519.32 · REVISAR¹ |
+
+¹ La única alerta es «primer pedido a las 10h (atípico)»: la tienda abre a esa hora. La venta es igual a la suma por
+productos (0 ¢).
+
+- **Sin pedidos en 30 días** (se dan de alta cuando vendan): Campestre Morelia (814), Kauma Cumbres MTY (805), Mercado
+  Romina (843), Montes Urales CDMX (847), Paseo Tabasco (823), Plaza Sania GDL (808), Sonata Puebla (802).
+- **Identidad:** coincide con el CRM: «San Juan de los Lagos - 685», «Via San Angel Puebla - 708» y «Parque las Antenas
+  -711».
+- **Rappi:** entran solo con el POS.
+- **Tablero:** San Juan de los Lagos se agregó al mapa (Jalisco).
+- **Accesos:** los mismos que en Costera Acapulco, para quien ve todas (`having count(*) >= 84`), con 778, 797 y 800.
+- **BI y metas:** el corte de la noche las da de alta en `bi_tiendas` y, desde el día siguiente, el cron de metas
+  carga y reparte su meta de diciembre.
+
+## Plaza Sania GDL (2026-12-17)
+
+Abre el 17 de diciembre. Es la primera de Guadalajara que **no es de las propias**: es una franquicia de Jorge
+Montelongo.
+
+- **Identidad.** En la API es «The Coffee Plaza Sania GDL» (company 808, lookerStoreId 722). En el sitio viejo es la
+  apertura 722 «Plaza Sania GDL» y en Zoho se llama igual. Todavía no tiene tienda en el CRM.
+- **Su día de apertura:** 23 pedidos y $2,769 brutos hasta las 11:04, según el inventario de la API.
+- **Validación** con `scripts/sucursales/validar-sucursal.ts` y el 17 de diciembre (día cerrado, `America/Mexico_City`):
+  **APTA**. 86 pedidos por $11,094.00, ticket de $129. La venta es igual a la suma por productos (0 ¢ de diferencia).
+  Los pedidos van de las 8 a las 20 h, todos de mostrador (82 con tarjeta y 4 en efectivo), sin alertas.
+  - En producción, `sucursales_resumen_dia` del 17 da lo mismo (86 · $11,094.00) y `sucursales_ciudades` tiene las 12
+    de Guadalajara con 808 (lectura del 18-dic).
+  - El #324 se mergeó el 17-dic antes de esta validación, a pedido de Carlos, como demostración.
+- **En la plataforma.** Se dio de alta con `delPos('Guadalajara')`, solo con el POS, y queda en el Tablero Guadalajara por su
+  ciudad y por el renglón de `sucursales_ciudades` (migración 131). Su punto en el mapa es el centro de la plaza en OSM.
+  - En `bi_tiendas` entra como «Franquicia» por el corte, y así se queda: no va al filtro «Sucursales Propias».
+  - Mientras no tenga costos propios, su costeo usa la base de precios de la ciudad (Essentia, migración 112).
+- **Accesos.** No se le da al franquiciatario del grupo GDL. Sus cuentas propias de Franquiciatarios (franquiciatario,
+  gerente y baristas) se crean aparte. Las cuentas que ven todas reciben 808 con la consulta de siempre, ahora con
+  `having count(*) >= 87`.
+- **Cuentas de Franquiciatarios:** se crean con `scripts/franquiciatarios/invitar-cuentas.ts <personas.json> --company 808`.
+  - La lista de personas es un JSON local, fuera del repositorio.
+  - Sin `--aplicar` solo muestra el plan.
+  - Cada persona recibe la invitación y elige su contraseña.
+  - Con `--aplicar` se detiene si 808 todavía no está en main.
+  - Rechaza las cuentas que ven o vieron otras sucursales, las cuentas internas y las que tienen otros módulos o el
+    módulo en otro nivel.
+- **Rappi:** sin tiendas en el portal el 17-dic. Desde el 21-dic tiene tienda MX1930507040 (ver «Aperturas del 17 y 18
+  de diciembre»).
+- **Otras aperturas en la API sin alta** (inventario del 10 al 17 de diciembre): solo Kauma Cumbres MTY (805) tiene un
+  pedido (de prueba, el 15-dic). Las demás no tienen ni un pedido y se dan de alta cuando vendan:
+  - Guadalajara: Niños Héroes (826), Country (838), Clouthier (841) y Urban Center (848);
+  - resto de Jalisco: Plaza Vertika Cd. Guzmán (803) y Malecón Ocotlán (824);
+  - las de la lista anterior (802, 814, 823, 843, 847) y otras 29, más dos internas (Station TTG 539 y DEV 592).
+
+## Aperturas del 17 y 18 de diciembre (2026-12-18)
+
+Carlos las pidió el 18-dic: empiezan a vender y ya están dadas de alta en nuestro Partner de Rappi. Las tres entran con
+el POS y con Rappi del portal (ver abajo). Ninguna tiene tienda en el CRM. Sus nombres son los del sitio viejo, que
+enlazan sus pedidos de la Comercializadora.
+
+| Sucursal (company / lookerStoreId) | Ciudad | Zona | Día validado | Resultado |
+| --- | --- | --- | --- | --- |
+| Kauma Cumbres MTY (805 / 719) | Monterrey | `America/Monterrey` | 17-dic, cerrado | 48 pedidos · $10,308.00 · 0 ¢ |
+| Mercado Romina (843 / 752) | Villahermosa (Tabasco) | hora del centro | 17-dic, cerrado | 43 · $6,606.00 · 0 ¢ |
+| Sonata Puebla (802 / 715) | Puebla | hora del centro | 18-dic, hasta las 12 h | 22 · $3,218.00 · 0 ¢ |
+
+- **Validación** con `scripts/sucursales/validar-sucursal.ts`. La venta es igual a la suma por productos en las tres.
+  - El validador dice «REVISAR» solo por el horario del primer día. Kauma vendió el 17 de las 18 a las 21 h. Romina
+    vendió el 17 de las 20 a las 23 h, y la inauguración siguió hasta la 1 h del 18 (esos pedidos cuentan en el 18).
+    El 18, Romina abrió a las 11 h. Sonata abrió el 18 a las 11 h.
+  - Kauma tiene un pedido de prueba el 15-dic ($54), antes de abrir. El corte diario de 8 días lo va a guardar en el
+    historial y en el BI. Se acepta; si se quiere quitar, se borra a mano después del primer corte.
+- **Sonata:** en la API es «The Coffee Sonata», con lookerStoreId 715. Antes se llamaba «The Coffee Parque las Antenas»,
+  igual que la 800 (doc 02). En el sitio viejo es la apertura 714 «Sonata Puebla» y no existe una apertura 715. Por eso
+  su config trae `aperturaLegado: 714`, y sus pedidos de la Comercializadora se leen de la 714 con el mismo candado de
+  nombre.
+- **No confundir** con Paseo Tabasco (823 / 733) ni con Plaza San Agustín MTY (825 / 735): todavía no tienen pedidos.
+- **Rappi del portal (21-dic):** Rappi ligó las cuatro aperturas, Sania incluida, a nuestra cuenta de Partners. Todas
+  son de la marca The Coffee (575472), canal normal y sin Turbo. n8n thecoffee da de alta sus tiendas en
+  `rappi_tiendas` con la migración 132 (PR #329); este PR les prende `conPortal`.
+
+  | Sucursal | Tienda de Rappi | Primer pedido |
+  | --- | --- | --- |
+  | Plaza Sania GDL (808) | MX1930507040 «The Coffee Sania» | 19-dic |
+  | Kauma Cumbres MTY (805) | MX1930510938 «The Coffee - Kauma Cumbres» | ninguno al 21-dic |
+  | Mercado Romina (843) | MX1930510865 «The Coffee Mercado Romina» | 18-dic |
+  | Sonata Puebla (802) | MX1930508887 «The Coffee Sonata» | 20-dic |
+
+  - **Orden:** primero el merge del #329 y la 132 en producción, y RAPPI_TIENDAS en el servidor del lector. Luego se
+    repone el historial desde el 18-dic. Después va este PR y el recorte del Tablero (`scripts/sucursales/corte.ts
+    --companias 808,805,843,802` desde el 18-dic), cuadrado contra `rappi_pedidos`.
+  - Paseo Tabasco (823, MX1930511182) y Guadalupe Inn (MX1930510458) ya aparecen en la cuenta, pero sin pedidos. Se dan
+    de alta cuando vendan.
+- **Accesos (hecho el 21-dic, con OK de Carlos):** las 12 cuentas que veían todas pasaron de 87 a 91 sucursales, Sania
+  incluida.
+
+## Paseo Tabasco (2026-12-22)
+
+Abre el 22-dic (pedido de Carlos). Es la segunda de Villahermosa y otra tienda que Mercado Romina (843).
+
+- **Identidad:** company 823, lookerStoreId 733, «The Coffee Paseo Tabasco» en la API. En el sitio viejo es la apertura
+  733 «Paseo Tabasco», con el mismo nombre, así que sus pedidos de la Comercializadora se enlazan solos. Hora del centro.
+- **Validación:** al darla de alta no tenía ningún pedido en el POS. Falta correr `validar-sucursal.ts --company 823
+  --jestor 733` con su primer día cerrado.
+- **Rappi:** tienda MX1930511182, canal normal y sin Turbo, en pausa y sin pedidos el 22-dic. Su renglón de
+  `rappi_tiendas` es la migración 139 (PR #344).
+- **Orden:** aplicar la 139, subir RAPPI_TIENDAS a 123 y después este PR. Con el merge, el corte de cada 10 minutos la
+  empieza a leer y la da de alta en `bi_tiendas`.
+- **Después del merge, con OK:** accesos de quien ve las 91.
+
+## Aperturas y números (migración 140)
+
+Una sucursal que aún no abría no cuenta como cero. La fecha es la de su primer día con venta normal, y va en dos
+lugares: `apertura` en `lib/sucursales/config.ts` y `bi_tiendas.fecha_apertura`.
+
+- **Orden:** la 140 va aplicada ANTES del merge. El panel de Franquiciatarios lee su vista `rappi_servicio_activo` y sin
+  ella no abre. Entre una y otro, probar esa lectura por la API con `rappi_tiendas!inner`.
+- **Rappi:** los días antes de abrir la sucursal o de activarse en Rappi no entran a la disponibilidad. Una tienda que
+  nunca se ha activado, de una sucursal ya abierta, sigue en 0 % hasta que se decida (520, 608 y 610 Turbo).
+- **Consumo:** contra el periodo anterior solo van sucursales que ya habían abierto al empezarlo; «x de y» no espera a
+  las que abrieron después.
+- **Metas:** desde la apertura (`docs/bi/04-METAS-PE.md`). Si Zoho trae fecha, la meta se reparte completa desde ese
+  día; si no, cada día conserva su meta de mes completo. El panel y el P&L toman como meta del mes la suma de sus días.
+- **Ojo:** en las sucursales con `origen_apertura = 'zoho'` la fecha es su primera venta, a veces una prueba días antes de
+  abrir (unas 24 abiertas desde octubre de 2025). Corregirlas es un cambio de datos aparte.
+- **Costeo mensual:** con los costos de cada sucursal (Guadalajara usa los de Essentia), como su página.
+
+En cada alta nueva: `apertura` en la config (si va desde el alta, el corte la copia a `bi_tiendas`; si se agrega o cambia
+después, `bi_tiendas.fecha_apertura` va a mano con origen `pos`), reponer las ventas desde el primer pedido con
+`corte.ts` (el corte diario solo relee 7 días), `rappi_tiendas` y `perfil_sucursales`.

@@ -11,14 +11,21 @@ export function DetallePedido({
   pedido,
   moneda,
   alCerrar,
-  sucursal = '',
+  sucursal,
+  conEtiqueta = true,
 }: {
   pedido: PedidoVista | null;
   moneda: string;
   alCerrar: () => void;
-  /** Nombre de la sucursal para la etiqueta del pedido. */
+  /** Tablero de México: de qué sucursal es la orden. */
   sucursal?: string;
+  /** Imprimir etiquetas solo desde la sucursal (no en el Tablero de México). */
+  conEtiqueta?: boolean;
 }) {
+  const delPortal =
+    pedido?.origen === 'rappi' &&
+    !!pedido.numeroPedidoRappi &&
+    String(pedido.id) === pedido.numeroPedidoRappi;
   return (
     <Dialog open={pedido !== null} onOpenChange={(o) => !o && alCerrar()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-line bg-surface sm:max-w-xl">
@@ -26,9 +33,10 @@ export function DetallePedido({
           <>
             <DialogHeader>
               <DialogTitle className="font-display">
-                Pedido POS {pedido.id} · {dinero(pedido.ventaCent, moneda)}
+                {/* Pedido del portal de Rappi: su id ES el número de orden de Rappi (no hay pedido POS). */}
+                {delPortal ? 'Pedido Rappi' : 'Pedido POS'} {pedido.id} · {dinero(pedido.ventaCent, moneda)}
               </DialogTitle>
-              {pedido.origen === 'rappi' && (
+              {pedido.origen === 'rappi' && !delPortal && (
                 // Identificador distinto del pedido POS: no lo reemplaza ni se reconstruye si la API no lo trae.
                 <p className="text-sm">
                   Orden Rappi{' '}
@@ -40,6 +48,7 @@ export function DetallePedido({
                 </p>
               )}
               <DialogDescription className="flex flex-wrap items-center gap-1.5">
+                {sucursal && <span className="font-medium text-ink">{sucursal}</span>}
                 <span>
                   {fechaCorta(pedido.fecha)}, {pedido.hora}
                 </span>
@@ -47,11 +56,10 @@ export function DetallePedido({
                 <Etiqueta color={COLOR_ORIGEN[pedido.origen]}>{etiquetaOrigen[pedido.origen]}</Etiqueta>
                 {pedido.descuentoCent > 0 && <span>Descuento {dinero(pedido.descuentoCent, moneda)}</span>}
               </DialogDescription>
-              {pedido.lineas.length > 0 && (
+              {conEtiqueta && pedido.lineas.length > 0 && (
                 <div className="pt-1">
                   <BotonEtiqueta
                     pedido={pedido}
-                    sucursal={sucursal}
                     texto={
                       pedido.lineas.length === 1
                         ? 'Imprimir etiqueta'
@@ -104,7 +112,7 @@ export function DetallePedido({
                     <td className="numero">
                       <span className="block">{dinero(l.importeCent, moneda)}</span>
                       {pedido.lineas.length > 1 && (
-                        <BotonEtiqueta pedido={pedido} sucursal={sucursal} indices={[i]} className="mt-1.5" />
+                        <BotonEtiqueta pedido={pedido} indices={[i]} className="mt-1.5" />
                       )}
                     </td>
                   </tr>

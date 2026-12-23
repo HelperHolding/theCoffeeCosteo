@@ -83,6 +83,22 @@ export function esColumnaFaltante(e: unknown): boolean {
   return x?.code === "42703" || x?.code === "PGRST204" || /column .* does not exist|could not find the .* column/i.test(x?.message ?? "");
 }
 
+/**
+ * Todo com_catalogo con `columnas` + zoho_estatus, para el estatus vigente (estatus.ts). Sin la migración de zoho_estatus
+ * (20261203000102) lee sin esa columna y queda solo el estatus del catálogo.
+ */
+export async function leerCatalogoConZoho<T>(db: SupabaseClient, columnas: string): Promise<T[]> {
+  // Columnas dinámicas: supabase-js no infiere el tipo de la fila, se tipa con T.
+  const leer = (cols: string) => todo<T>((a, b) =>
+    db.from("com_catalogo").select(cols).order("sku").range(a, b) as unknown as PromiseLike<{ data: T[] | null; error: unknown }>);
+  try {
+    return await leer(`${columnas},zoho_estatus`);
+  } catch (err) {
+    if (!esColumnaFaltante(err)) throw err;
+    return await leer(columnas);
+  }
+}
+
 export function responder(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

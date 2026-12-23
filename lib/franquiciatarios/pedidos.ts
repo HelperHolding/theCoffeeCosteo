@@ -34,7 +34,7 @@ export interface PedidoFranq {
   total?: number;
   recepcion: Pick<
     FranqRecepcion,
-    'completo' | 'diferencias' | 'observacion' | 'nombre' | 'registrado_en'
+    'id' | 'completo' | 'diferencias' | 'observacion' | 'nombre' | 'registrado_en'
   > | null;
   /** Se puede registrar su recepción (en camino o entregado, reciente y aún sin recepción). */
   recibible: boolean;
@@ -127,6 +127,7 @@ export function armarPedidos(
         ...(opciones.conMontos ? { total: numero(f.monto) > 0 ? numero(f.monto) : calculado } : {}),
         recepcion: r
           ? {
+              id: r.id,
               completo: r.completo,
               diferencias: r.diferencias,
               observacion: r.observacion,

@@ -3,6 +3,7 @@ import { Cierres } from '@/components/comercializadora/cierres';
 import { sesionComercializadora } from '@/lib/supabase/sesion';
 import { puedeEditarCom } from '@/lib/portal/modulos';
 import { leerTodoCom, ultimaProyeccion } from '@/lib/comercializadora/consultas';
+import { leerCatalogoVigente } from '@/lib/comercializadora/catalogoVigente';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 
 export default async function ProveedoresSinStock() {
@@ -17,12 +18,12 @@ export default async function ProveedoresSinStock() {
       'vendor_id,nombre',
       'vendor_id',
     ),
-    leerTodoCom<{
+    leerCatalogoVigente<{
       sku: string;
       nombre: string | null;
       zoho_vendor_id: string | null;
       estatus: string | null;
-    }>(db, 'com_catalogo', 'sku,nombre,zoho_vendor_id,estatus', 'sku'),
+    }>(db, 'sku,nombre,zoho_vendor_id,estatus'),
     leerTodoCom<{ sku: string; lead_time: number }>(db, 'com_minmax', 'sku,lead_time', 'sku'),
   ]);
   return (

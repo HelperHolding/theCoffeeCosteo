@@ -44,6 +44,12 @@ por ciudad y el periodo menos plano). Las gráficas de ejes miden su ancho y dib
    - venta por día: un calendario de lunes a domingo con el promedio de cada día;
    - lo más vendido;
    - sucursales con su tendencia semanal y el cambio de su última semana.
+   - **Rango** (cuarto botón, pedido del 2026-12-03): el periodo con dos fechas propias (`pdesde`, `phasta`; `leerPeriodo`),
+     días cerrados del 10 de agosto a ayer, hasta 120 días, que se aplican con «Ver». Es la misma RPC con otras fechas; el
+     servidor recorta a su «ayer» un final que cae entre ese día y hoy (zonas alrededor de la medianoche). Si el rango corta las
+     semanas de las orillas, esas solo cuentan sus días: se rotulan con su primer día, no van rayadas (no les faltan días
+     guardados) ni llevan cambio; el promedio por semana es por cada 7 días; el calendario deja en blanco los días fuera y
+     la tendencia de cada sucursal usa las semanas completas si hay al menos dos.
 
 **La curva y las horas entre zonas** (`armarHoy`):
 
@@ -52,8 +58,15 @@ por ciudad y el periodo menos plano). Las gráficas de ejes miden su ancho y dib
   4 sucursales.
 - La semana pasada se corta igual (`baseHasta`). El día completo (`base`) queda como referencia del resto del día.
 
+**Aperturas y cambios** (2026-12-22). Una sucursal solo entra en un cambio si ya había abierto cuando empieza el periodo
+anterior (`apertura` y `abiertaDesde` en `lib/sucursales/config.ts`). El total que se ve sigue siendo el de todas; el
+cambio suma las mismas sucursales en los dos lados, y sin base es «—». Aplica a las semanas, la última semana, la tabla
+por sucursal, cada barra del rango y la última hora en vivo. Para las barras, la ruta lee aparte la venta diaria de las
+que aún no abrían (`gruposSinBase`, una lectura por fecha de apertura) y la vista la resta (`rango.sinBase`). La página de
+cada sucursal (En vivo, Rango y Tendencias) y el Rendimiento de Franquiciatarios siguen la misma regla.
+
 **Un día o un rango** (pedido de Carlo, 2026-11-15). Arriba a la izquierda: Hoy / Un día / Rango, con campos de fecha
-del 10 de agosto de 2026 (`HISTORIAL_DESDE`) a ayer. Sin migración: son las mismas dos RPC.
+del 10 de agosto de 2026 (`HISTORIAL_DESDE`) a ayer (un día) o a hoy (un rango). Sin migración: son las mismas dos RPC.
 
 - **Un día:** `sucursales_tablero_hoy` con esa fecha para todas. Se compara el día completo contra el mismo día de la
   semana anterior («vs el sábado 7 nov, día completo»).
@@ -68,10 +81,17 @@ del 10 de agosto de 2026 (`HISTORIAL_DESDE`) a ayer. Sin migración: son las mis
     llevaría otra RPC.
   - Una sucursal sin venta en todo el rango cuenta como «sin venta»: el periodo no distingue un día cerrado de uno sin
     leer. Los días incompletos se avisan aparte.
+  - **Hasta hoy** (pedido del 2026-12-03): la venta de hoy ya está en `sucursales_resumen_dia` (el corte la guarda cada
+    10 min), así que el rango puede terminar hoy y se vuelve a leer cada 2 min. El total incluye hoy a medias; el cambio
+    no: compara solo los días cerrados (`cerrados`, de `desde` a ayer, una lectura más) contra otros tantos justo antes
+    («vs los 2 días anteriores (29–30 nov), sin hoy, que va en curso»). Un día a medias contra uno completo saldría a
+    la baja. La barra de hoy dice «hoy» y no lleva cambio; el promedio por día es de los días cerrados. Un rango de
+    solo hoy no tiene cambio.
 - **Rappi en la comparación:** Rappi del portal se lee desde el 1 de octubre. Si el día o rango tiene Rappi y su base no,
   un aviso dice que el cambio de «Todo» va de más.
 - La validación de fechas (`lib/sucursales/tablero-fechas.ts`) es la misma en la ruta, la vista de prueba y las pruebas.
-  El último día permitido es el anterior al «hoy» más temprano entre zonas.
+  El último día cerrado es el anterior al «hoy» más temprano entre zonas; un rango llega al «hoy» más tardío, y lo que
+  pase de ese día cerrado va en curso (`enCurso`). `respuestaRango` arma la respuesta en la ruta y en la vista.
 
 **Espacio vacío al final de la página** (corregido el 2026-11-15):
 
@@ -168,6 +188,20 @@ Vercel Cron (cada 10 min; 5:30 cierre de 8 días)
     - Rappi: 73 de 73 del 1 al 14 de noviembre (8,350 pedidos, $1,802,568);
     - hoy: 79 de 79 con corte de las 16:00. Reforma, Puerta Polanco y Mayab estaban en $0, igual que el domingo
       anterior.
+
+## Órdenes: rango de fechas
+
+- **Un día por petición.** La API no entrega una semana de todas las sucursales en una sola lectura (50 de 92 se quedaban
+  sin tiempo). La pantalla pide cada día por separado, del más reciente al más antiguo, y suma los totales.
+- **Límite.** Hasta 7 días con todas las sucursales y hasta 62 con 11 o menos (`lib/sucursales/ordenes-rango.ts`).
+- **Filtros.** Las listas de sucursales y formas de pago no dependen de lo que se está leyendo. La lectura empieza 0.6 s
+  después del último cambio.
+- **Cambiar de filtros a media lectura.** El navegador corta la petición y el servidor deja de pedir las sucursales que
+  faltaban (`supportsCancellation` en `vercel.json`). El tiempo de cada sucursal cuenta desde que le toca su lugar.
+- **Precio de lista.** En un rango con sucursales elegidas solo se leen esas. Si un producto regalado no se vendió ahí a
+  precio normal ese día, la orden queda sin precio de lista y la pantalla dice cuántas son.
+- **Excel.** Vuelve a leer día por día y solo se habilita con el rango completo. Si alguna sucursal falla en esa lectura,
+  sale en la hoja «Avisos de lectura».
 
 ## Pasos (cada uno con OK de Carlo)
 
