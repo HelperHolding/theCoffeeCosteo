@@ -126,7 +126,7 @@ const LECTURAS = [
   { metodo: 'GET', ruta: /^\/api\/rests-score\/performance-system\/find\/brandId\/\d+\?country=MX$/ },
   // Menú/Carta (docs/rappi-portal/09): solo el GET. Los botones del menú (menu-update, menu-publish, item/{id}/active,
   // topping/massive/deactivate, delete, cms) no están en ninguna lista.
-  { metodo: 'GET', ruta: /^\/partners-selfservice\/selfservice\/menu\/MX\d+$/ },
+  { metodo: 'GET', ruta: /^\/partners-selfservice\/selfservice\/menu\/MX\d+$/, texto: true },
   // Los apagados de cada tienda (el de arriba trae los de la tienda madre del menú). Solo complete-menu: item,
   // toggle-status, categories, deletions e items-index de menu-reviews-ms escriben y no están en la lista.
   { metodo: 'GET', ruta: /^\/api\/menu-reviews-ms\/menu\/\d+\/complete-menu\?country=MX$/, texto: true },
@@ -321,7 +321,7 @@ const pedirApi = (pagina, metodo, ruta, cuerpo) => {
           },
           body: cuerpo ? JSON.stringify(cuerpo) : undefined,
         });
-        // `texto`: respuestas de ~1 MB; pasan como texto y se interpretan aquí (más ligero que pasar el objeto).
+        // `texto`: los menús (0.5 a 1 MB) pasan como texto y se interpretan en Node: pasar el objeto tarda 2.6 veces más.
         if (texto) return { status: r.status, texto: await r.text() };
         return { status: r.status, json: await r.json().catch(() => null) };
       },
