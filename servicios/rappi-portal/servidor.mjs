@@ -44,7 +44,7 @@ import {
   tiendaNum,
   topDe,
 } from './servicio.mjs';
-import { menuCompacto, tocaMenu } from './menu.mjs';
+import { apagadosDeTienda, conApagados, menuCompacto, tocaMenu } from './menu.mjs';
 import { MAX_DIAS_ADS, campanasDe, desempenoDia, inversionesDe, planAds } from './ads.mjs';
 import { faltantesDe, sinDatos, textoFaltantes, tiendasDeLaCuenta, tiendasNuevas } from './aviso.mjs';
 
@@ -126,7 +126,10 @@ const LECTURAS = [
   { metodo: 'GET', ruta: /^\/api\/rests-score\/performance-system\/find\/brandId\/\d+\?country=MX$/ },
   // Menú/Carta (docs/rappi-portal/09): solo el GET. Los botones del menú (menu-update, menu-publish, item/{id}/active,
   // topping/massive/deactivate, delete, cms) no están en ninguna lista.
-  { metodo: 'GET', ruta: /^\/partners-selfservice\/selfservice\/menu\/MX\d+$/ },
+  { metodo: 'GET', ruta: /^\/partners-selfservice\/selfservice\/menu\/MX\d+$/, texto: true },
+  // Los apagados de cada tienda (el de arriba trae los de la tienda madre del menú). Solo complete-menu: item,
+  // toggle-status, categories, deletions e items-index de menu-reviews-ms escriben y no están en la lista.
+  { metodo: 'GET', ruta: /^\/api\/menu-reviews-ms\/menu\/\d+\/complete-menu\?country=MX$/, texto: true },
   // RappiAds (docs/rappi-portal/10): marcas y tiendas de la cuenta, y las búsquedas de Activas, Inactivas y Desempeño.
   // «Crear inversión», «Acciones» (pausar, editar, extender) y el resto de ads-partners-gateway no están en la lista.
   { metodo: 'GET', ruta: /^\/rests-partners-accounts\/brand\/family\/email\?country=MX$/ },
@@ -306,7 +309,7 @@ const pedirApi = (pagina, metodo, ruta, cuerpo) => {
   if (!lectura) throw new Error(`SOLO LECTURA: llamada no permitida ${metodo} ${ruta}`);
   return pagina
     .evaluate(
-      async ({ url, metodo, cuerpo, version }) => {
+      async ({ url, metodo, cuerpo, version, texto }) => {
         const r = await fetch(url, {
           method: metodo,
           headers: {
@@ -318,10 +321,26 @@ const pedirApi = (pagina, metodo, ruta, cuerpo) => {
           },
           body: cuerpo ? JSON.stringify(cuerpo) : undefined,
         });
+        // `texto`: los menús (0.5 a 1 MB) pasan como texto y se interpretan en Node: pasar el objeto tarda 2.6 veces más.
+        if (texto) return { status: r.status, texto: await r.text().catch(() => '') };
         return { status: r.status, json: await r.json().catch(() => null) };
       },
-      { url: `${lectura.api ?? API}${ruta}`, metodo, cuerpo, version: RAPPI_CLIENTE_VERSION },
+      {
+        url: `${lectura.api ?? API}${ruta}`,
+        metodo,
+        cuerpo,
+        version: RAPPI_CLIENTE_VERSION,
+        texto: lectura.texto === true,
+      },
     )
+    .then((r) => {
+      if (typeof r.texto !== 'string') return r;
+      try {
+        return { status: r.status, json: JSON.parse(r.texto) };
+      } catch {
+        return { status: r.status, json: null };
+      }
+    })
     .catch((e) => {
       if (esFallaSinRespuesta(e)) return { status: 0, json: null };
       throw e;
@@ -511,29 +530,46 @@ async function leerServicio(pagina, plan, { tiendas, inicio, tiendaDePedido, tie
  */
 async function leerMenu(pagina, tiendas, inicio) {
   const fallidas = [];
+  const consulta = async (ruta) => {
+    let r;
+    for (let intento = 0; ; intento++) {
+      r = await pedirApi(pagina, 'GET', ruta);
+      if (!reintentable(r.status) || intento === 2) return r;
+      await esperar(2000 * (intento + 1));
+    }
+  };
   const leidas = await enParalelo(tiendas, CONCURRENCIA, async (t) => {
     if (Date.now() - inicio > LIMITE_CORRIDA_MS) {
       fallidas.push({ tienda: t, motivo: 'se cortó para no pasar de 8 min' });
       return null;
     }
-    let r;
-    for (let intento = 0; ; intento++) {
-      r = await pedirApi(pagina, 'GET', `/partners-selfservice/selfservice/menu/${t}`);
-      if (!reintentable(r.status) || intento === 2) break;
-      await esperar(2000 * (intento + 1));
-    }
+    const r = await consulta(`/partners-selfservice/selfservice/menu/${t}`);
     if (r.status !== 200 || !r.json) {
       fallidas.push({ tienda: t, motivo: `HTTP ${r.status}` });
       return null;
     }
+    // Sin los apagados propios la tienda cuenta como fallida (conserva su último estado): guardar los de la tienda
+    // madre abriría y cerraría tramos falsos.
+    const a = await consulta(`/api/menu-reviews-ms/menu/${t.replace('MX', '')}/complete-menu?country=MX`);
+    if (a.status !== 200 || !a.json) {
+      fallidas.push({ tienda: t, motivo: `apagados HTTP ${a.status}` });
+      return null;
+    }
     try {
-      return menuCompacto(t, r.json);
+      return conApagados(menuCompacto(t, r.json), apagadosDeTienda(t, a.json));
     } catch (e) {
       fallidas.push({ tienda: t, motivo: String(e.message).slice(0, 120) });
       return null;
     }
   });
-  return { momento: new Date().toISOString(), tiendas: leidas.filter(Boolean), fallidas };
+  // `productos_de`: el apagado de los productos es el de cada tienda. Desde la primera lectura con esta marca vale su
+  // historia; las anteriores traían los de la tienda madre del menú.
+  return {
+    momento: new Date().toISOString(),
+    productos_de: 'tienda',
+    tiendas: leidas.filter(Boolean),
+    fallidas,
+  };
 }
 
 /**

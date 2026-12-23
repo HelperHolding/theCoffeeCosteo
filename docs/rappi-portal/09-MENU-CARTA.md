@@ -33,9 +33,22 @@ indicadores con las skills, top de sucursales con items más apagados, por revis
     `toppings[]`.
   - Se lee `published_data`, con `data` de respaldo.
 - **Apagado:**
-  - Producto: `available` o `active_state` en false.
+  - Producto: `available` o `active_state` en false (ver la corrección de abajo).
   - Topping: `active_state` en false.
   - `active: false` es otra cosa (inactivo o eliminado).
+- **CORRECCIÓN 2026-12-23 · los apagados de productos no eran de la tienda.** Las 123 tiendas usan 7
+  menús compartidos y este GET le devuelve a cada una los apagados de la tienda **madre** del menú (Ventura para 71, Aleden Puerta Turbo
+  para 32, San Miguel de Allende Canal 16 para 7, Puerto Paraíso para 4). Medido en las 123: mostrábamos 420 apagados
+  y eran 945; faltaban 728 y 203 eran falsos. Tijuana: 0 contra 18 reales. Los toppings sí son de cada tienda (68 = 68).
+  - **El dato bueno:** `GET …/api/menu-reviews-ms/menu/{id sin MX}/complete-menu?country=MX`, campo `is_stock_out`.
+    Rappi lo saca de `overrides[]` con `override_type: STORE` y `override_id` = la tienda (coincide en los 123 menús).
+  - **Trae además** `suspend_until` (hasta cuándo; null = sin fecha de regreso) y `suspend_reason` (casi siempre null).
+    No trae desde cuándo. El motivo puede llevar el correo de una persona: el lector lo recorta antes de guardarlo.
+  - **El lector** pide los dos: el de arriba para todo el menú y este para `disponible`, `apagado_hasta` y
+    `apagado_motivo`. Si falla el segundo o le falta un producto, la tienda va en `fallidas` y conserva su último
+    estado; nunca se usa el del menú compartido. El lote lleva la marca `productos_de: 'tienda'` en la raíz.
+  - **Historia:** los tramos de productos anteriores a este cambio son de la tienda madre; no sirven como «apagado
+    desde» de una sucursal.
 - **Lo que NO trae:** desde cuándo está apagado, quién lo apagó ni si hay un apagado programado. La historia sale de
   nuestras lecturas: un producto que ya estaba apagado en la primera lectura dice «apagado desde antes del 23 nov»,
   nunca una hora inventada.
