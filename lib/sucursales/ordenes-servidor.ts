@@ -17,6 +17,7 @@ import {
   type SucursalOrdenes,
 } from './ordenes';
 import type { RpcRappiPortal } from './rappi-portal';
+import type { TiendaRappi } from './rappi-tiendas';
 import { mismaHoraQueRappi } from './rappi-pos';
 import { diasEntre, sumarDias } from './tiempo';
 
@@ -39,6 +40,7 @@ const dias = new CacheTtl<DiaCrudo>(1000);
 /** Rappi del portal de un día por sucursal, ya como órdenes (sin filtrar por horario). */
 interface DiaRappi {
   estado: 'completa' | 'error';
+  tiendas: TiendaRappi[] | null;
   ordenes: Orden[];
 }
 const diasRappi = new CacheTtl<DiaRappi>(1000);
@@ -162,9 +164,14 @@ function leerRappi(db: Db, cfg: ConfigSucursal, fecha: string): Promise<DiaRappi
           p_hasta: otraZona ? sumarDias(fecha, 1) : fecha,
         }),
       );
-      if (r.error || !r.data) return { estado: 'error', ordenes: [] };
+      if (r.error || !r.data) return { estado: 'error', tiendas: null, ordenes: [] };
       const d = r.data as unknown as RpcRappiPortal;
-      return { estado: 'completa', ordenes: ordenesRappi(cfg, d.tiendas ?? [], d.pedidos ?? [], fecha) };
+      const tiendas = d.tiendas ?? [];
+      return {
+        estado: 'completa',
+        tiendas: tiendas.map(({ id, canal }) => ({ id, canal })),
+        ordenes: ordenesRappi(cfg, tiendas, d.pedidos ?? [], fecha),
+      };
     },
     (d) => ttl(cfg, fecha, d),
   );
@@ -201,12 +208,15 @@ export async function construirOrdenes(
         .map(async (cfg) => ({ cfg, dia: await leerRappi(db, cfg, c.fecha) })),
     ),
   ]);
+  const tiendasDe = new Map(rappi.map((x) => [x.cfg.companyId, x.dia.tiendas]));
   const datos: SucursalOrdenes[] = leidas.map(({ cfg, dia }) => ({
     companyId: cfg.companyId,
     lookerStoreId: cfg.lookerStoreId,
     nombre: cfg.nombre,
     ciudad: cfg.ciudad,
     registros: dia.registros,
+    // Sin Rappi del portal en la configuración no hay tienda ([]); con él pero sin lectura, null.
+    tiendasRappi: tiendasDe.has(cfg.companyId) ? tiendasDe.get(cfg.companyId)! : [],
   }));
   const desde = `${c.desde}:00`;
   const hasta = `${c.hasta}:59`;

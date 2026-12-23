@@ -256,7 +256,7 @@ describe('Filtros de Órdenes', () => {
     await waitFor(() => expect(pedidas).toHaveLength(3));
   });
 
-  it('cada pedido lleva su número de tienda, en la tabla y al abrirlo (POS y Rappi)', async () => {
+  it('cada pedido lleva el ID de Rappi en la tabla, y al abrirlo también su número de tienda', async () => {
     montar();
     await pasar(700);
     await listo();
@@ -266,10 +266,12 @@ describe('Filtros de Órdenes', () => {
     for (const fuente of ['POS', 'Portal de Rappi'] as const) {
       const i = ordenes.findIndex((o) => o.fuente === fuente);
       expect(i).toBeGreaterThanOrEqual(0);
-      const tienda = String(tiendaDe.get(ordenes[i].companyId));
-      expect(within(renglones[i]).getAllByRole('cell')[1].textContent).toBe(tienda);
+      const { idRappi, companyId } = ordenes[i];
+      expect(idRappi).toMatch(/^MX\d+$/);
+      expect(within(renglones[i]).getAllByRole('cell')[2].textContent).toBe(idRappi);
       fireEvent.click(within(renglones[i]).getByRole('button'));
-      expect(screen.getByRole('dialog')).toHaveTextContent(`Tienda ${tienda}`);
+      expect(screen.getByRole('dialog')).toHaveTextContent(`Tienda ${tiendaDe.get(companyId)} · `);
+      expect(screen.getByRole('dialog')).toHaveTextContent(idRappi!);
       cerrar();
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     }

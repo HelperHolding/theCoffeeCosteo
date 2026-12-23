@@ -56,6 +56,12 @@ export const aPedidoVista = (o: Orden): PedidoVista => ({
   }, []),
 });
 
+/** En un pedido de Rappi solo la tienda que lo tomó; en los demás, las de la sucursal (Rappi y Turbo). */
+const tiendasDelPedido = (o: Orden) =>
+  o.canal && o.idRappi
+    ? [{ id: o.idRappi, canal: o.canal === 'Rappi Turbo' ? ('turbo' as const) : ('normal' as const) }]
+    : o.tiendasRappi;
+
 const sinMarca = (nombre: string) => nombre.replace(/^The Coffee /, '');
 
 /**
@@ -540,8 +546,8 @@ export function OrdenesNacionalVista({
                           <tr>
                             {varios && <th scope="col">Día</th>}
                             <th scope="col">Hora</th>
-                            <th scope="col">Tienda</th>
                             <th scope="col">Sucursal</th>
+                            <th scope="col">ID de Rappi</th>
                             <th scope="col" className="numero">
                               Total de lista
                             </th>
@@ -569,8 +575,8 @@ export function OrdenesNacionalVista({
                             <tr key={`${o.fuente}${o.id}`}>
                               {varios && <td className="tabular whitespace-nowrap">{fechaCorta(o.fecha)}</td>}
                               <td className="tabular whitespace-nowrap">{o.hora.slice(0, 5)}</td>
-                              <td className="tabular">{o.storeId}</td>
                               <td className="whitespace-nowrap">{sinMarca(o.sucursal)}</td>
+                              <td className="font-mono text-sm tabular">{o.idRappi ?? '—'}</td>
                               <td className="numero">{o.listaCent === null ? '—' : dinero(o.listaCent)}</td>
                               <td className="numero">{o.descuentoCent ? dinero(o.descuentoCent) : '—'}</td>
                               <td className="numero">{dinero(o.cobradoCent)}</td>
@@ -642,6 +648,7 @@ export function OrdenesNacionalVista({
         alCerrar={() => setAbierta(null)}
         sucursal={abierta ? sinMarca(abierta.sucursal) : undefined}
         tienda={abierta?.storeId}
+        tiendasRappi={abierta ? tiendasDelPedido(abierta) : undefined}
         conEtiqueta={false}
       />
     </div>

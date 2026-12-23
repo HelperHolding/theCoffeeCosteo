@@ -5,6 +5,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { dinero, fechaCorta } from './formato';
 import { COLOR_ORIGEN, Etiqueta, TIPOS, colorPago, tipoPersonalizacion } from './colores';
 import { BotonEtiqueta } from './etiqueta';
+import { IdsRappi } from './ids-rappi';
+import type { TiendaRappi } from '@/lib/sucursales/rappi-tiendas';
 
 /** Detalle de un pedido: líneas y personalizaciones con su importe, descuento en % (ya aplicado). */
 export function DetallePedido({
@@ -13,6 +15,7 @@ export function DetallePedido({
   alCerrar,
   sucursal,
   tienda,
+  tiendasRappi = null,
   conEtiqueta = true,
 }: {
   pedido: PedidoVista | null;
@@ -22,6 +25,8 @@ export function DetallePedido({
   sucursal?: string;
   /** Y su número de tienda. */
   tienda?: number;
+  /** Y sus tiendas en el portal de Rappi (null = no se pudieron leer: no se dice nada). */
+  tiendasRappi?: TiendaRappi[] | null;
   /** Imprimir etiquetas solo desde la sucursal (no en el Tablero de México). */
   conEtiqueta?: boolean;
 }) {
@@ -52,7 +57,6 @@ export function DetallePedido({
               )}
               <DialogDescription className="flex flex-wrap items-center gap-1.5">
                 {sucursal && <span className="font-medium text-ink">{sucursal}</span>}
-                {tienda !== undefined && <span className="tabular">Tienda {tienda}</span>}
                 <span>
                   {fechaCorta(pedido.fecha)}, {pedido.hora}
                 </span>
@@ -60,6 +64,12 @@ export function DetallePedido({
                 <Etiqueta color={COLOR_ORIGEN[pedido.origen]}>{etiquetaOrigen[pedido.origen]}</Etiqueta>
                 {pedido.descuentoCent > 0 && <span>Descuento {dinero(pedido.descuentoCent, moneda)}</span>}
               </DialogDescription>
+              {tienda !== undefined && (
+                <p className="text-sm">
+                  <span className="tabular">Tienda {tienda}</span>
+                  <IdsRappi tiendas={tiendasRappi} />
+                </p>
+              )}
               {conEtiqueta && pedido.lineas.length > 0 && (
                 <div className="pt-1">
                   <BotonEtiqueta
@@ -77,7 +87,9 @@ export function DetallePedido({
               <caption className="sr-only">Productos del pedido</caption>
               <thead>
                 <tr>
-                  <th scope="col">Producto y personalizaciones</th>
+                  <th scope="col" className="whitespace-normal">
+                    Producto y personalizaciones
+                  </th>
                   <th scope="col" className="numero">
                     Importe
                   </th>
