@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { archivosFactura, etiquetaFactura, MAX_BYTES_FACTURA } from '@/lib/franquiciatarios/facturas';
-import { ultimoInventario } from '@/lib/franquiciatarios/conteos';
+import { inventarioDeHoy, ultimoInventario } from '@/lib/franquiciatarios/conteos';
 import { armarPedidos } from '@/lib/franquiciatarios/pedidos';
 
 const U = '63e994a6-5cbc-4605-b0d0-78bde4264890';
@@ -118,5 +118,21 @@ describe('inventario del domingo', () => {
     // 7 activos + el dado de baja: 7 de 9 = 78 % (no llega)
     expect(ultimoInventario(insumos, conteo('2026-12-13', [1, 2, 3, 4, 5, 6, 7, 10]))).toBeNull();
     expect(ultimoInventario([], conteo('2026-12-13', [1]))).toBeNull();
+  });
+
+  it('la cuenta de baristas sabe si el de HOY ya está con el estado (sin cantidades), con la misma regla', () => {
+    const estado = (momento: string, n: number) => [
+      { momento, nombre: 'Ana', registrado_en: '2026-12-20T15:00:00Z', insumos: n },
+    ];
+    expect(inventarioDeHoy(insumos, estado('apertura', 9), '2026-12-20')).toEqual({
+      dia: '2026-12-20',
+      insumos: 9,
+      nombre: 'Ana',
+      registrado_en: '2026-12-20T15:00:00Z',
+    });
+    expect(inventarioDeHoy(insumos, estado('apertura', 3), '2026-12-20')).toBeNull(); // solo el conteo diario
+    expect(inventarioDeHoy(insumos, estado('apertura', 7), '2026-12-20')).toBeNull(); // 78 %
+    expect(inventarioDeHoy(insumos, estado('medio', 9), '2026-12-20')).toBeNull();
+    expect(inventarioDeHoy(insumos, [], '2026-12-20')).toBeNull();
   });
 });

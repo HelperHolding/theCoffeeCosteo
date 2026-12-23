@@ -1,10 +1,12 @@
 import { ClipboardCheck, ClipboardList, Coins } from 'lucide-react';
-import { contextoGestor } from '@/lib/franquiciatarios/pagina';
+import { contextoSucursal } from '@/lib/franquiciatarios/pagina';
+import { baristaElegido, leerBaristas } from '@/lib/franquiciatarios/servidor';
 import { diaOperacion, sumarDias } from '@/lib/franquiciatarios/dia';
 import {
   armarHistorial,
   DIAS_HISTORIAL,
   DIAS_INVENTARIO,
+  inventarioDeHoy,
   ultimoInventario,
 } from '@/lib/franquiciatarios/conteos';
 import type { FranqConteo } from '@/lib/franquiciatarios/tipos';
@@ -14,12 +16,14 @@ import { InventarioFranq } from '@/components/franquiciatarios/inventario';
 import { InventarioSemanal } from '@/components/franquiciatarios/inventario-semanal';
 import { ValorInventarioFranq } from '@/components/franquiciatarios/valor';
 import { Pestanas } from '@/components/franquiciatarios/pestanas';
+import { NombreDeclarado, QuienEres } from '@/components/franquiciatarios/quien-eres';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Inventario (solo gerencia; la cuenta de baristas no lo ve): la lista de insumos de la sucursal (alta, edición, baja y
- * categoría) con el historial de conteos, y el valor del inventario con el cotejo de costos contra Costeo.
+ * Inventario. Gerencia: la lista de insumos de la sucursal (alta, edición, baja y categoría) con el historial de
+ * conteos, el inventario completo y el valor con el cotejo de costos contra Costeo. La cuenta de baristas solo captura
+ * el inventario completo, a ciegas: sin lista editable, costos, valor ni lo contado antes (la RLS tampoco se los da).
  */
 export default async function PaginaInventario({
   params,
@@ -28,7 +32,8 @@ export default async function PaginaInventario({
   params: Promise<{ companyId: string }>;
   searchParams: Promise<{ vista?: string }>;
 }) {
-  const c = await contextoGestor(params);
+  const c = await contextoSucursal(params);
+  if (!c.gestor) return <InventarioBarista c={c} />;
   const pedida = (await searchParams).vista;
   const vista = pedida === 'valor' || pedida === 'semanal' ? pedida : 'lista';
   const base = `/franquiciatarios/${c.companyId}/inventario`;
@@ -122,6 +127,54 @@ export default async function PaginaInventario({
           columnas={h.columnas}
           filas={h.filas}
           ultimo={ultimo}
+        />
+      )}
+    </>
+  );
+}
+
+/** La cuenta de baristas: elige su nombre y captura el inventario completo. */
+async function InventarioBarista({ c }: { c: Awaited<ReturnType<typeof contextoSucursal>> }) {
+  const encabezado = (
+    <Encabezado
+      area={c.cfg.nombre}
+      titulo="Inventario"
+      descripcion="Cuenta todos los insumos de la sucursal. Si de algo no hay, escribe 0."
+    />
+  );
+  const baristas = await leerBaristas(c.db, c.companyId);
+  const elegido = await baristaElegido(baristas, c.companyId);
+  if (!elegido)
+    return (
+      <>
+        {encabezado}
+        <QuienEres companyId={c.companyId} nombres={baristas.filter((b) => b.activo)} />
+      </>
+    );
+  const hoy = diaOperacion();
+  const [insumos, estados] = await Promise.all([
+    c.db
+      .from('franq_insumos')
+      .select('id,nombre,unidad,orden,activo,categoria,conteo_diario')
+      .eq('company_id', c.companyId)
+      .eq('activo', true)
+      .order('orden'),
+    c.db.rpc('franq_conteo_estado', { p_company: c.companyId, p_dia: hoy }),
+  ]);
+  return (
+    <>
+      {encabezado}
+      <NombreDeclarado companyId={c.companyId} nombre={elegido.nombre} />
+      {insumos.error || estados.error ? (
+        <p className="aviso">No se pudo leer la lista de insumos. Intenta de nuevo.</p>
+      ) : (
+        <InventarioSemanal
+          companyId={c.companyId}
+          hoy={hoy}
+          insumos={insumos.data ?? []}
+          anteriores={{}}
+          ultimo={inventarioDeHoy(insumos.data ?? [], estados.data ?? [], hoy)}
+          gestor={false}
         />
       )}
     </>

@@ -12,6 +12,8 @@ import { gruposInsumos, TONOS } from './inventario';
 import { Franja, TONO } from './colores';
 import { diaCorto, hora } from './formato';
 
+type InsumoInventario = Pick<FranqInsumo, 'id' | 'nombre' | 'unidad' | 'orden' | 'activo' | 'categoria'>;
+
 const SIN_RED = 'No se guardó: no hay conexión. Lo capturado sigue aquí; reintenta cuando vuelva la red.';
 const cantidad = (n: number) => n.toLocaleString('es-MX', { maximumFractionDigits: 3 });
 /** Solo llaves de insumo (número) con texto: un borrador viejo o alterado no rompe la pantalla. */
@@ -35,13 +37,16 @@ export function InventarioSemanal({
   insumos,
   anteriores,
   ultimo,
+  gestor = true,
 }: {
   companyId: number;
   hoy: string;
-  insumos: FranqInsumo[];
+  insumos: InsumoInventario[];
   /** Último conteo vigente de apertura por insumo (para detectar un dedazo). */
   anteriores: Record<number, { cantidad: number; dia: string }>;
   ultimo: InventarioCompleto | null;
+  /** false = cuenta de baristas: captura a ciegas y sin enlaces a Existencias ni a la lista (son de gerencia). */
+  gestor?: boolean;
 }) {
   const clave = `franq-inventario-${companyId}-${hoy}`;
   const [valores, setValores] = useState<Record<number, string>>({});
@@ -132,17 +137,37 @@ export function InventarioSemanal({
           <CircleCheck className="text-ok" aria-hidden="true" /> Inventario guardado
         </p>
         <p className="mt-1 text-sm text-ink-2">
-          Se contaron {listo} insumos. Desde hoy, Existencias calcula lo esperado a partir de este inventario.
+          Se contaron {listo} insumos.{' '}
+          {gestor
+            ? 'Desde hoy, Existencias calcula lo esperado a partir de este inventario.'
+            : 'Tu gerente ya puede verlo.'}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button asChild size="lg">
-            <Link href={`/franquiciatarios/${companyId}/existencias`}>Ver existencias</Link>
-          </Button>
-          <Button asChild size="lg" variant="outline">
-            <Link href={`/franquiciatarios/${companyId}/inventario`}>Volver a la lista</Link>
-          </Button>
+          {gestor ? (
+            <>
+              <Button asChild size="lg">
+                <Link href={`/franquiciatarios/${companyId}/existencias`}>Ver existencias</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline">
+                <Link href={`/franquiciatarios/${companyId}/inventario`}>Volver a la lista</Link>
+              </Button>
+            </>
+          ) : (
+            <Button asChild size="lg">
+              <Link href={`/franquiciatarios/${companyId}`}>Volver a Hoy</Link>
+            </Button>
+          )}
         </div>
       </div>
+    );
+
+  if (!activos.length)
+    return (
+      <p className="aviso">
+        {gestor
+          ? 'La sucursal aún no tiene insumos en su lista. Agrégalos en «Lista y conteos».'
+          : 'La sucursal aún no tiene insumos en su lista. Pide a tu gerente que los agregue.'}
+      </p>
     );
 
   return (
@@ -157,7 +182,7 @@ export function InventarioSemanal({
             <p className="mt-1 max-w-prose text-sm text-ink-2">
               Hazlo a la hora que quieras: cada cantidad guarda la hora en que la escribiste y lo vendido
               antes ya no se descuenta. Escribe cada cantidad al momento de contarla. Queda como el conteo de
-              hoy y es la nueva base de Existencias. Si de algo no hay, escribe 0.
+              hoy{gestor && ' y es la nueva base de Existencias'}. Si de algo no hay, escribe 0.
             </p>
           </div>
           <p className="text-right text-xs text-ink-2">
@@ -169,7 +194,7 @@ export function InventarioSemanal({
                 </span>
               </>
             ) : (
-              'Aún no hay un inventario completo.'
+              gestor && 'Aún no hay un inventario completo.'
             )}
           </p>
         </div>

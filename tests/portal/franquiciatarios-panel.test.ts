@@ -341,6 +341,15 @@ describe('menú «Mis sucursales»', () => {
     expect(titulos(gruposFranquicia({ ...base, gestor: false, varias: false }))).toEqual(['Essentia']);
   });
 
+  it('Inventario: una vez para cada quien; la cuenta de baristas no lleva Existencias ni lo demás de gerencia', () => {
+    const rutas = (gestor: boolean) =>
+      gruposFranquicia({ ...base, gestor, varias: false }).flatMap((g) => g.enlaces.map((e) => e.href));
+    for (const gestor of [true, false])
+      expect(rutas(gestor).filter((h) => h === '/franquiciatarios/514/inventario')).toHaveLength(1);
+    for (const r of ['existencias', 'compras', 'proveedores', 'pyl'])
+      expect(rutas(false)).not.toContain(`/franquiciatarios/514/${r}`);
+  });
+
   it('P&L y metas: solo con pyl (franquiciatario o admin); la gerencia conserva el resto de su grupo', () => {
     const gerencia = (f: Parameters<typeof gruposFranquicia>[0]) =>
       gruposFranquicia(f)

@@ -24,7 +24,7 @@ import { construirTira, sinDatosSensibles } from '../../../lib/franquiciatarios/
 import { enZona, sumarDias } from '../../../lib/sucursales/tiempo';
 import { facturasArnes, restaurarEstado, sembrado, SUCURSAL, tienda } from './franq-acciones';
 import { InventarioSemanal } from '../../../components/franquiciatarios/inventario-semanal';
-import { ultimoInventario } from '../../../lib/franquiciatarios/conteos';
+import { inventarioDeHoy, ultimoInventario } from '../../../lib/franquiciatarios/conteos';
 import type { FacturaVista } from '../../../lib/franquiciatarios/facturas';
 import { GRABAR, REAL } from './franq-real';
 import { rappiArnes } from './sucursales';
@@ -864,7 +864,7 @@ export function VistaFranquiciatarios() {
           )
         }
       />
-      {(vista === 'hoy' || vista === 'checklist') && necesitaNombre ? (
+      {['hoy', 'checklist', 'inventario-semanal'].includes(vista) && necesitaNombre ? (
         <QuienEres companyId={514} nombres={tienda.baristas.filter((b) => b.activo)} />
       ) : vista === 'hoy' ? (
         <>
@@ -1662,6 +1662,22 @@ function InventarioSemanalArnes() {
     .sort((a, b) => a.registrado_en.localeCompare(b.registrado_en));
   const anteriores: Record<number, { cantidad: number; dia: string }> = {};
   for (const x of vigentes) anteriores[x.insumo_id] = { cantidad: Number(x.cantidad), dia: x.dia };
+  // La cuenta de baristas captura a ciegas: ni lo de antes ni quién hizo el último (solo si el de hoy ya está).
+  if (tienda.rol === 'barista') {
+    const deHoy = vigentes.filter((x) => x.dia === tienda.dia);
+    const ultima = deHoy.at(-1);
+    const estados = ultima ? [{ ...ultima, insumos: new Set(deHoy.map((x) => x.insumo_id)).size }] : [];
+    return (
+      <InventarioSemanal
+        companyId={514}
+        hoy={tienda.dia}
+        insumos={tienda.insumos}
+        anteriores={{}}
+        ultimo={inventarioDeHoy(tienda.insumos, estados, tienda.dia)}
+        gestor={false}
+      />
+    );
+  }
   return (
     <InventarioSemanal
       companyId={514}

@@ -148,4 +148,41 @@ describe('migración 112 · conteo diario', () => {
     expect(await diario(pan)).toBe(true);
     await expect(contar([{ insumo: vaso, cantidad: 118 }])).rejects.toThrow(/Faltan 1 insumos/);
   });
+
+  it('la cuenta de baristas guarda el inventario completo (también lo que no es diario) y no lee cantidades ni costos', async () => {
+    const tienda = await crearUsuario(db, 'tienda');
+    await darModulo(db, tienda, 'franquiciatarios', 'lectura');
+    await db.query(`insert into franq_miembros (user_id, company_id, rol) values ($1, $2, 'barista')`, [
+      tienda,
+      E,
+    ]);
+    const ana = (await uno(gerente, `select public.franq_barista_guardar($1,null,'Ana',true) id`, [E])).id;
+    await uno(gerente, `select public.franq_insumo_guardar($1,null,'Arugula','kg',null,true,'PERECEDEROS')`, [
+      E,
+    ]);
+    const lista = await como(
+      tienda,
+      async () =>
+        (
+          await db.query<F>('select id, conteo_diario from franq_insumos where company_id = $1 and activo', [
+            E,
+          ])
+        ).rows,
+    );
+    expect(lista.some((i) => !i.conteo_diario)).toBe(true);
+    const r = await uno(tienda, `select public.franq_contar($1,'apertura',$2::jsonb,$3,'prueba') n`, [
+      E,
+      JSON.stringify(lista.map((i) => ({ insumo: Number(i.id), cantidad: 2 }))),
+      ana,
+    ]);
+    expect(r.n).toBe(lista.length);
+    const estado = await uno(
+      tienda,
+      `select nombre, insumos from public.franq_conteo_estado($1, public.franq_dia_operacion())`,
+      [E],
+    );
+    expect(estado).toEqual({ nombre: 'Ana', insumos: lista.length });
+    expect((await uno(tienda, 'select count(*)::int n from franq_conteos')).n).toBe(0);
+    expect((await uno(tienda, 'select count(*)::int n from franq_insumo_costos')).n).toBe(0);
+  });
 });

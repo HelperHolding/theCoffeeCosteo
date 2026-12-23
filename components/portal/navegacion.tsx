@@ -119,6 +119,8 @@ export function gruposFranquicia(f: Franquicia): Grupo[] {
         { href: `${b}/ventas`, nombre: 'Ventas y pedidos', icono: Activity },
         { href: `${b}/tira`, nombre: 'Tira de venta', icono: ReceiptText },
         { href: `${b}/conteo`, nombre: 'Conteo de insumos', icono: ClipboardList },
+        // El barista solo captura el inventario completo; la gerencia lo tiene en su grupo, con lista y valor.
+        ...(f.gestor ? [] : [{ href: `${b}/inventario`, nombre: 'Inventario', icono: Boxes }]),
         { href: `${b}/recepciones`, nombre: 'Recepciones', icono: ArrowDownToLine },
         ...(f.traspasos ? [{ href: `${b}/traspasos`, nombre: 'Traspasos', icono: ArrowLeftRight }] : []),
         { href: `${b}/caja`, nombre: 'Caja', icono: Banknote },

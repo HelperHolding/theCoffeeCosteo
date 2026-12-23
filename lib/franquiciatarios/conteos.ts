@@ -100,3 +100,19 @@ export function ultimoInventario(
   const [dia, d] = completos[0];
   return { dia, insumos: d.ids.size, nombre: d.nombre, registrado_en: d.registrado_en };
 }
+
+/**
+ * Inventario completo de HOY a partir del estado de los conteos (franq_conteo_estado: quién, a qué hora y cuántos
+ * insumos, sin cantidades). Es lo único que puede saber la cuenta de baristas; misma regla que ultimoInventario.
+ */
+export function inventarioDeHoy(
+  insumos: Pick<FranqInsumo, 'activo' | 'conteo_diario'>[],
+  estados: { momento: string; nombre: string; registrado_en: string; insumos: number }[],
+  hoy: string,
+): InventarioCompleto | null {
+  const activos = insumos.filter((i) => i.activo);
+  const diarios = activos.filter((i) => i.conteo_diario !== false).length;
+  const a = estados.find((e) => e.momento === 'apertura');
+  if (!a || !activos.length || a.insumos <= diarios || a.insumos < activos.length * 0.8) return null;
+  return { dia: hoy, insumos: a.insumos, nombre: a.nombre, registrado_en: a.registrado_en };
+}
