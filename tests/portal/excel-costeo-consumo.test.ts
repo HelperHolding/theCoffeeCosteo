@@ -335,6 +335,8 @@ describe('Excel del Menú en Rappi', () => {
     completa: true,
     fallidas: [],
     primera: '2026-11-23T18:07:00Z',
+    primeraProductos: '2026-12-13T18:17:00Z',
+    compartidas: [],
   } as unknown as RespuestaMenu['lectura'];
   const item = {
     nivel: 'grave' as const,
@@ -348,6 +350,8 @@ describe('Excel del Menú en Rappi', () => {
     desde: null,
     previo: true,
     horas: 49.94,
+    primera: '2026-12-13T18:17:00Z',
+    hasta: '2026-12-15T06:00:00Z',
   };
 
   it('una sucursal: por tienda con total, todo lo por revisar, toppings y cambios', () => {
@@ -362,7 +366,17 @@ describe('Excel del Menú en Rappi', () => {
       toppingsApagados: [
         {
           grupo: 'Leches',
-          items: [{ nombre: 'Avena', canal: 'turbo', previo: false, horas: 3, productos: 12 }],
+          items: [
+            {
+              nombre: 'Avena',
+              canal: 'turbo',
+              desde: '2026-12-14T13:30:00Z',
+              previo: false,
+              horas: 3,
+              primera: null,
+              productos: 12,
+            },
+          ],
         },
       ],
       cambios: [
@@ -389,12 +403,33 @@ describe('Excel del Menú en Rappi', () => {
     expect(hoja(hojas, 'Menú por revisar')[0]).toMatchObject({
       'Precio (MXN)': 75,
       'Horas en ese estado': 49.9,
+      'Ya estaba así en la primera lectura': 'Sí',
+      'Primera lectura (hora del centro)': '2026-12-13 12:17',
+      // Medianoche del centro: en UTC ya sería el día 15 a las 6:00.
+      'Programado para volver (hora del centro)': '2026-12-15 00:00',
     });
     expect(hoja(hojas, 'Cambios del menú (24 h)')[0].Cambio).toBe('Se apagó');
     expect(
       hojasMenu({ ...d, lectura: { ...lecturaMenu, estado: 'sin' } as RespuestaMenu['lectura'] }),
     ).toEqual([]);
-    expect(filtrosMenu(lecturaMenu)).toEqual([['Menú en Rappi, lectura', '2026-12-14T16:30:00Z']]);
+    expect(filtrosMenu(lecturaMenu)).toEqual([
+      ['Menú en Rappi, lectura (hora del centro)', '2026-12-14 10:30'],
+      ['Productos apagados de cada tienda, leídos desde (hora del centro)', '2026-12-13 12:17'],
+    ]);
+    expect(
+      filtrosMenu(lecturaMenu, [{ canal: 'normal', tiendas: 71, de: 85, productos: 3 }]).at(-1)?.[1],
+    ).toContain('71 de 85 tiendas de Rappi');
+    // Sin lectura propia de la tienda no se afirma que ya estaba así.
+    expect(
+      hoja(hojasMenu({ ...d, revisar: [{ ...item, primera: null, horas: null }] }), 'Menú por revisar')[0][
+        'Ya estaba así en la primera lectura'
+      ],
+    ).toBeNull();
+    // Mientras una tienda siga con el menú compartido, el Excel también lo dice.
+    expect(filtrosMenu({ ...lecturaMenu, compartidas: ['Tijuana'] }).at(-1)).toEqual([
+      'Productos apagados del menú compartido (no usar)',
+      'Tijuana',
+    ]);
   });
 
   it('tablero: todas las sucursales por canal (en pantalla, 10) y apagados en varias', () => {
@@ -404,7 +439,7 @@ describe('Excel del Menú en Rappi', () => {
       ciudad: 'Guadalajara',
       conteo: conteo(i),
       parte: i / 80,
-      masAntiguo: { horas: 5, previo: false },
+      masAntiguo: { desde: '2026-12-14T11:30:00Z', horas: 5, previo: false, primera: null },
     });
     const filas = Array.from({ length: 12 }, (_, i) => fila(i + 1));
     const d: RespuestaMenuNacional = {
@@ -430,6 +465,7 @@ describe('Excel del Menú en Rappi', () => {
         turbo: [],
       },
       revisar: [{ ...item, companyId: 501, sucursal: 'Sucursal 1' }],
+      iguales: [],
       sinTienda: ['Aleden'],
       sinLectura: [],
     };

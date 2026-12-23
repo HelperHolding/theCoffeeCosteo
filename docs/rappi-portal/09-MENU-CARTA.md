@@ -186,3 +186,27 @@ canales contaba como un solo producto dos artículos distintos («107 de 116 tie
   canales juntos.
 - **Pantalla:** en lugar de una lista hay dos, «Apagados en Rappi» y «Apagados en Rappi Turbo», cada una con su scroll.
   El Tablero Guadalajara usa la misma vista.
+
+## Apagado por tienda (2026-12-23, migración 141)
+
+- **Qué pasó:** Rappi tiene 7 menús para las 123 tiendas. El GET `selfservice/menu/{storeId}` devuelve a cada tienda los
+  productos apagados de la tienda madre de su menú. Operaciones avisó que Tijuana tenía 18 apagados y el Tablero decía 0.
+- **Tamaño del error** (portal 13:43 contra la lectura de 13:19): 420 apagados mostrados contra 945 reales; 728 no se
+  veían, 203 sobraban y 217 coincidían. Solo 6 tiendas estaban exactas. Los toppings siempre estuvieron bien (68 = 68).
+- **Dato correcto:** `complete-menu` del portal, campo `is_stock_out` por tienda. Trae `suspend_until` (hasta cuándo;
+  null = sin fecha de regreso) y, casi nunca, el motivo. No trae desde cuándo.
+- **Comprobación con pedidos:** lo apagado en la lista nueva debía vender unas 49 piezas ese día si estuviera prendido y
+  vendió 8, casi todas antes de apagarse. En la lista vieja no había diferencia: 5 esperadas y 5 vendidas.
+- **Lote del lector:** lleva `productos_de: 'tienda'` en la raíz, y en cada producto `apagado_hasta` y `apagado_motivo`.
+- **Historia:** `rappi_tiendas.menu_productos_desde` guarda la primera lectura propia de cada tienda. Ahí se cierran los
+  tramos de productos anteriores. Se conservan guardados, pero no se muestran ni cuentan como cambio, porque no son de la
+  sucursal. Los toppings conservan toda su historia.
+- **Candados:**
+  - Un lote sin la marca ya no pisa a una tienda con lectura propia; queda como fallida en la corrida.
+  - La pantalla avisa si una tienda sigue con el menú compartido.
+  - La pantalla avisa si 10 o más tiendas, y 30 % o más del canal, traen exactamente los mismos apagados (dos o más).
+    Con la lectura vieja eran 71 de 85; con la correcta, el grupo igual más grande es de 4.
+- **«Por revisar» el primer día:** los productos empiezan a contar sus 24 h en la primera lectura propia, así que ese día
+  solo se ven toppings y lo que no se puede pedir.
+- **Orden de activación** (cada paso con OK de Carlos): 1) migración 141; 2) lector; 3) una lectura completa, cotejada
+  contra el portal; 4) merge de la pantalla.

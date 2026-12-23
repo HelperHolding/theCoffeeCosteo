@@ -1,16 +1,27 @@
 import type { CanalServicio } from '@/lib/sucursales/servicio';
-import type {
-  ConteoMenu,
-  ItemRevisar,
-  LecturaMenu,
-  Nivel,
-  RespuestaMenu,
-  RespuestaMenuNacional,
+import {
+  textoIguales,
+  type ApagadosIguales,
+  type ConteoMenu,
+  type ItemRevisar,
+  type LecturaMenu,
+  type Nivel,
+  type RespuestaMenu,
+  type RespuestaMenuNacional,
 } from '@/lib/sucursales/menu-rappi';
 import { pct, type Filtro, type Fila, type Hoja } from '@/lib/reportes/excel';
 
 const CANAL: Record<CanalServicio, string> = { normal: 'Rappi', turbo: 'Rappi Turbo' };
 const NIVEL: Record<Nivel, string> = { grave: 'Grave', alto: 'Revisar', medio: 'Apagado', info: 'Info' };
+/** «2026-12-24 00:00», en hora del centro como la pantalla: la hora de Rappi viene en UTC y cambiaba hasta el día. */
+const centro = (iso: string | null) =>
+  iso === null
+    ? null
+    : new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'America/Mexico_City',
+        dateStyle: 'short',
+        timeStyle: 'short',
+      }).format(new Date(iso));
 const horas = (h: number | null) => (h === null ? null : Math.round(h * 10) / 10);
 
 function conteo(c: ConteoMenu): Fila {
@@ -36,18 +47,30 @@ const revisar = (x: ItemRevisar & { sucursal?: string }, conSucursal: boolean): 
   Categoría: x.categoria,
   'Precio (MXN)': x.precio === null ? null : Number(x.precio),
   Motivo: x.motivo,
-  Desde: x.desde,
+  'Desde (hora del centro)': centro(x.desde),
   'Horas en ese estado': horas(x.horas),
-  'Ya estaba así en la primera lectura': x.previo ? 'Sí' : null,
+  // Sin lectura propia de la tienda (`primera` null) no se sabe si ya estaba así.
+  'Ya estaba así en la primera lectura': x.previo && x.primera ? 'Sí' : null,
+  'Primera lectura (hora del centro)': x.previo ? centro(x.primera) : null,
+  'Programado para volver (hora del centro)': centro(x.hasta),
 });
 
 /** Filtros del Menú en Rappi: cuándo fue la lectura. */
-export function filtrosMenu(l: LecturaMenu): Filtro[] {
+export function filtrosMenu(l: LecturaMenu, iguales: ApagadosIguales[] = []): Filtro[] {
   return [
-    ['Menú en Rappi, lectura', l.fin ?? 'sin lectura todavía'],
+    ['Menú en Rappi, lectura (hora del centro)', centro(l.fin) ?? 'sin lectura todavía'],
     ...(l.fallidas.length
       ? ([['Tiendas que fallaron en la lectura', l.fallidas.join(', ')]] as Filtro[])
       : []),
+    ...(l.primeraProductos
+      ? ([
+          ['Productos apagados de cada tienda, leídos desde (hora del centro)', centro(l.primeraProductos)],
+        ] as Filtro[])
+      : []),
+    ...(l.compartidas.length
+      ? ([['Productos apagados del menú compartido (no usar)', l.compartidas.join(', ')]] as Filtro[])
+      : []),
+    ...iguales.map((x): Filtro => ['Revisar antes de usar', textoIguales(x)]),
   ];
 }
 
@@ -79,7 +102,7 @@ export function hojasMenu(d: RespuestaMenu): Hoja[] {
     {
       nombre: 'Cambios del menú (24 h)',
       filas: d.cambios.map((x) => ({
-        Cuándo: x.cuando,
+        'Cuándo (hora del centro)': centro(x.cuando),
         Tienda: CANAL[x.canal],
         Tipo: x.tipo === 'topping' ? 'Topping' : 'Producto',
         Nombre: x.nombre,

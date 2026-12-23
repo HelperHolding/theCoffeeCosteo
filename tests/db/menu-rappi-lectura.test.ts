@@ -84,6 +84,7 @@ beforeAll(async () => {
   // Primera lectura: Producto 2 y Leche 6 apagados; en Turbo, Producto 3 encendido pero sin opción obligatoria.
   await importar({
     momento: LECTURA_1.toISOString(),
+    productos_de: 'tienda',
     tiendas: [
       {
         tienda: NORMAL,
@@ -101,6 +102,7 @@ beforeAll(async () => {
   // Segunda, 30 min después: se apaga Producto 1 en Rappi y se prende Leche 6.
   await importar({
     momento: LECTURA_2.toISOString(),
+    productos_de: 'tienda',
     tiendas: [
       {
         tienda: NORMAL,
