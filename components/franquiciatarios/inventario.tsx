@@ -56,9 +56,12 @@ const normal = (t: string) =>
     .replace(/[\u0300-\u036f]/g, '');
 
 /** Insumos agrupados por categoría (orden alfabético; «Sin categoría» al final), filtrados por la búsqueda. */
-export function gruposInsumos(insumos: FranqInsumo[], busca = '') {
+export function gruposInsumos<T extends Pick<FranqInsumo, 'nombre' | 'orden' | 'categoria'>>(
+  insumos: T[],
+  busca = '',
+) {
   const q = normal(busca.trim());
-  const m = new Map<string, FranqInsumo[]>();
+  const m = new Map<string, T[]>();
   for (const i of [...insumos].sort((a, b) => a.orden - b.orden)) {
     if (q && !normal(`${i.nombre} ${i.categoria ?? ''}`).includes(q)) continue;
     const k = i.categoria?.trim() || SIN_CATEGORIA;
