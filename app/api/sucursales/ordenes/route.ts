@@ -17,6 +17,8 @@ const FORMA = /^[\p{L}_ -]{1,60}$/u;
  * Tablero de México · Órdenes: los pedidos del POS de un día y un horario, de las sucursales asignadas y configuradas del
  * usuario (el mismo acceso que el Tablero de México), con el detalle de productos y las columnas del Excel de Finanzas.
  * Pagina en el servidor (50); con `todo=1`, tandas de 1,000 para el Excel (desde la segunda, con `hastaId` y `hastaRappi`).
+ * Un rango se pide día por día (use-ordenes-rango.ts); con `solo=1` se leen únicamente las sucursales elegidas.
+ * Si el navegador cambia de filtros y corta la petición, las sucursales que faltaban ya no se leen (vercel.json).
  * Rappi y Rappi Turbo salen del portal, leído con la sesión del usuario. Solo el tablero nacional.
  */
 export async function GET(req: Request) {
@@ -60,7 +62,9 @@ export async function GET(req: Request) {
     return json({ error: 'Tanda inválida.' }, 400);
   return json(
     await construirOrdenes(
-      sucursales,
+      sucursal && q.get('solo') === '1'
+        ? sucursales.filter((x) => sucursal.includes(x.companyId))
+        : sucursales,
       {
         fecha,
         desde,
@@ -73,6 +77,7 @@ export async function GET(req: Request) {
         hastaRappi,
       },
       a.db,
+      req.signal,
     ),
   );
 }

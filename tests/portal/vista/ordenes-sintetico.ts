@@ -83,7 +83,7 @@ function registros(cfg: ConfigSucursal, fecha: string): RegistroPos[] {
     );
     const gross = Math.round(bruto * 100) / 100;
     return {
-      id: cfg.companyId * 100_000 + i,
+      id: (cfg.companyId * 1000 + i) * 1_000_000 + Number(fecha.slice(2).replaceAll('-', '')),
       companyId: cfg.companyId,
       lookerStoreId: cfg.lookerStoreId,
       createdAt: `${fecha}T${hora}.000Z`,
@@ -121,7 +121,7 @@ function pedidosRappi(cfg: ConfigSucursal, fecha: string): PedidoRappi[] {
     const tienda = r() < 0.25 && cfg.companyId % 3 === 0 ? 'turbo' : 'normal';
     const desc = r() < 0.3 ? Math.round(bruto * 0.2) : 0;
     return {
-      id: String(1_900_000_000 + cfg.companyId * 100 + i),
+      id: String(1_000_000_000 + Number(fecha.slice(8)) * 10_000_000 + cfg.companyId * 1000 + i),
       tienda,
       creado: `${fecha} ${hora}`,
       fecha,

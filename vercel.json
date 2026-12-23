@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/sucursales/ordenes/route.ts": { "supportsCancellation": true }
+  },
   "crons": [
     { "path": "/thecoffee/api/sucursales/corte", "schedule": "*/10 * * * *" },
     { "path": "/thecoffee/api/sucursales/corte?dias=8", "schedule": "30 11 * * *" },

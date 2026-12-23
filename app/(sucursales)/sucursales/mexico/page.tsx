@@ -46,6 +46,7 @@ export default async function TableroMexico({
               ? q.vista
               : 'ventas'
           }
+          sucursales={lista.map(({ companyId, nombre }) => ({ companyId, nombre }))}
         />
       )}
     </>

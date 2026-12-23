@@ -25,7 +25,7 @@ type Db = Awaited<ReturnType<typeof servidor>>;
 /**
  * Órdenes del Tablero de México: los pedidos crudos de la API de un día por sucursal, tal como los manda el POS (sin
  * prorratear el saldo de la app), para armar el formato del Excel de Finanzas. Un día por entrada de caché y por
- * sucursal (87 sucursales × 4 días), solo con los campos que se usan. Solo se llama después de autorizar al usuario.
+ * sucursal (92 sucursales × 10 días: una semana cabe completa), solo con los campos que se usan. Solo se llama después de autorizar al usuario.
  */
 interface DiaCrudo {
   estado: 'completa' | 'parcial' | 'error';
@@ -34,16 +34,26 @@ interface DiaCrudo {
 }
 
 let deps: Dependencias = dependenciasReales;
-const dias = new CacheTtl<DiaCrudo>(350);
+const dias = new CacheTtl<DiaCrudo>(1000);
 
 /** Rappi del portal de un día por sucursal, ya como órdenes (sin filtrar por horario). */
 interface DiaRappi {
   estado: 'completa' | 'error';
   ordenes: Orden[];
 }
-const diasRappi = new CacheTtl<DiaRappi>(350);
+const diasRappi = new CacheTtl<DiaRappi>(1000);
 // Un día sin caché pide el portal de ~76 sucursales: de 8 en 8 para no saturar la base.
 const limitarRappi = semaforo(8);
+/**
+ * Lecturas de sucursales a la vez. El presupuesto de 25 s de leerPedidos empieza al tomar lugar aquí, no mientras espera
+ * detrás de otras: con dos días encimados, las últimas sucursales salían «tiempo agotado» sin haberse pedido.
+ */
+const limitarLecturas = semaforo(6);
+/** Tope de espera por lugar: con los 25 s de la lectura cabe en los 60 s de la ruta. */
+const ESPERA_MAXIMA_MS = 30_000;
+/** Peticiones que esperan cada sucursal y día. Si todas se cortaron antes de empezar, ya no se lee. */
+const interesados = new Map<string, Set<AbortSignal>>();
+class Abandonada extends Error {}
 
 /** Lo que manda la API por orden, validado (un registro inválido se excluye, nunca tumba la vista). */
 const Registro = PedidoApi.extend({
@@ -58,21 +68,51 @@ export function __reiniciarOrdenesParaPruebas(d: Dependencias = dependenciasReal
   diasRappi.limpiar();
 }
 
-/** Mismos TTL que las lecturas de Sucursales: hoy 45 s; ≤ 3 días 10 min; más viejo 6 h; parcial o error 15 s. */
+/** Mismos TTL que las lecturas de Sucursales: hoy 45 s; ≤ 3 días 10 min; más viejo 6 h; parcial o error 5 s, para
+ * que «Volver a leer» sí vuelva a leer. */
 function ttl(cfg: ConfigSucursal, fecha: string, d: { estado: string }) {
-  if (d.estado !== 'completa') return 15_000;
+  if (d.estado !== 'completa') return 5_000;
   const hoy = hoyLocal(cfg).fecha;
   if (fecha >= hoy) return 45_000;
   return diasEntre(fecha, hoy) <= 3 ? 600_000 : 21_600_000;
 }
 
-function leerDia(cfg: ConfigSucursal, fecha: string): Promise<DiaCrudo> {
+async function leerDia(cfg: ConfigSucursal, fecha: string, senal: AbortSignal): Promise<DiaCrudo> {
+  const clave = [VERSION_DATOS, 'ordenes', cfg.companyId, fecha].join('|');
+  const espera = interesados.get(clave) ?? new Set();
+  interesados.set(clave, espera.add(senal));
+  try {
+    return await cargarDia(clave, cfg, fecha, () => [...espera].every((s) => s.aborted));
+  } catch (e) {
+    if (!(e instanceof Abandonada)) throw e;
+    // Nadie recibe esta respuesta. Si justo se sumó otra petición, esa sí la lee.
+    if (senal.aborted) return { estado: 'error', aviso: null, registros: [] };
+    return await cargarDia(clave, cfg, fecha, () => senal.aborted);
+  } finally {
+    espera.delete(senal);
+    if (!espera.size && interesados.get(clave) === espera) interesados.delete(clave);
+  }
+}
+
+function cargarDia(
+  clave: string,
+  cfg: ConfigSucursal,
+  fecha: string,
+  abandonada: () => boolean,
+): Promise<DiaCrudo> {
   return dias.obtener(
-    [VERSION_DATOS, 'ordenes', cfg.companyId, fecha].join('|'),
+    clave,
     async () => {
       const identidad = await verificarIdentidad(cfg);
       if (identidad) return { estado: 'error', aviso: mensajeError[identidad], registros: [] };
-      const r = await leerPedidos(cfg.companyId, fecha, fecha, deps);
+      const pedida = deps.ahora();
+      const r = await limitarLecturas(async () => {
+        if (abandonada()) throw new Abandonada();
+        return deps.ahora() - pedida > ESPERA_MAXIMA_MS
+          ? null
+          : await leerPedidos(cfg.companyId, fecha, fecha, deps);
+      });
+      if (!r) return { estado: 'error', aviso: mensajeError['tiempo-agotado'], registros: [] };
       if (r.paginas === 0 && r.errores.length)
         return { estado: 'error', aviso: mensajeError[r.errores[0].codigo], registros: [] };
       const registros: RegistroPos[] = [];
@@ -151,9 +191,10 @@ export async function construirOrdenes(
   sucursales: ConfigSucursal[],
   c: ConsultaOrdenes,
   db: Db,
+  senal: AbortSignal = new AbortController().signal,
 ): Promise<RespuestaOrdenes> {
   const [leidas, rappi] = await Promise.all([
-    Promise.all(sucursales.map(async (cfg) => ({ cfg, dia: await leerDia(cfg, c.fecha) }))),
+    Promise.all(sucursales.map(async (cfg) => ({ cfg, dia: await leerDia(cfg, c.fecha, senal) }))),
     Promise.all(
       sucursales
         .filter((cfg) => cfg.rappiPortal)

@@ -48,11 +48,14 @@ export function VistasMexico({
   ciudad = null,
   puedeCostear = false,
   asignadas = null,
+  sucursales = [],
 }: {
   vistaInicial: Vista;
   ciudad?: CiudadTablero | null;
   puedeCostear?: boolean;
   asignadas?: number[] | null;
+  /** Las del usuario, para el filtro de Órdenes. */
+  sucursales?: { companyId: number; nombre: string }[];
 }) {
   const secciones = SECCIONES_CIUDAD.filter((s) => s.id !== 'costeo' || puedeCostear);
   const valida = (v: Vista) => (ciudad ? secciones.some((s) => s.id === v) : v !== 'costeo');
@@ -126,7 +129,7 @@ export function VistasMexico({
               ) : vista === 'consumo' ? (
                 <ConsumoNacionalVista />
               ) : vista === 'ordenes' && !ciudad ? (
-                <OrdenesNacionalVista />
+                <OrdenesNacionalVista sucursales={sucursales} />
               ) : vista === 'ads' && !ciudad ? (
                 <AdsNacionalVista />
               ) : (

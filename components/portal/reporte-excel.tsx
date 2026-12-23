@@ -18,8 +18,12 @@ import { descargarLibro, type Filtro, type Hoja } from '@/lib/reportes/excel';
  * tiene en pantalla con sus filtros y todo el detalle (también lo plegado). El botón junta las de las secciones montadas.
  */
 
-/** `extra`: hojas que se leen al descargar (un detalle que la pantalla no trae completo). */
-type Aporte = { orden: number; hojas: Hoja[]; filtros: Filtro[]; extra?: () => Promise<Hoja[]> };
+/**
+ * `extra`: hojas que se leen al descargar (un detalle que la pantalla no trae completo). Puede agregar renglones a la
+ * hoja «Filtros» con lo que de verdad leyó (cuántas órdenes, por ejemplo).
+ */
+type Extra = (agregar: (f: Filtro) => void) => Promise<Hoja[]>;
+type Aporte = { orden: number; hojas: Hoja[]; filtros: Filtro[]; extra?: Extra };
 type Registro = {
   poner: (clave: string, aporte: Aporte | null) => void;
   leer: () => Aporte[];
@@ -54,7 +58,7 @@ export function ProveedorReporte({ children }: { children: ReactNode }) {
 export function useHojasReporte(
   clave: string,
   hojas: Hoja[] | null,
-  { filtros, orden = 100, extra }: { filtros?: Filtro[]; orden?: number; extra?: () => Promise<Hoja[]> } = {},
+  { filtros, orden = 100, extra }: { filtros?: Filtro[]; orden?: number; extra?: Extra } = {},
 ) {
   const registro = useContext(Contexto);
   const poner = registro?.poner;
@@ -100,13 +104,14 @@ export function DescargarExcel({
     try {
       const ahora = new Date();
       const filtros = aportes.flatMap((a) => a.filtros);
+      const hojas = await Promise.all(
+        aportes.map(async (a) =>
+          a.extra ? [...a.hojas, ...(await a.extra((f) => filtros.push(f)))] : a.hojas,
+        ),
+      );
       const vistos = new Set<string>();
       await descargarLibro(
-        (
-          await Promise.all(
-            aportes.map(async (a) => (a.extra ? [...a.hojas, ...(await a.extra())] : a.hojas)),
-          )
-        ).flat(),
+        hojas.flat(),
         {
           titulo,
           vista,
