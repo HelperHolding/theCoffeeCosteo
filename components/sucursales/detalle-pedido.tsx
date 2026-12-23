@@ -12,6 +12,7 @@ export function DetallePedido({
   moneda,
   alCerrar,
   sucursal,
+  tienda,
   conEtiqueta = true,
 }: {
   pedido: PedidoVista | null;
@@ -19,6 +20,8 @@ export function DetallePedido({
   alCerrar: () => void;
   /** Tablero de México: de qué sucursal es la orden. */
   sucursal?: string;
+  /** Y su número de tienda. */
+  tienda?: number;
   /** Imprimir etiquetas solo desde la sucursal (no en el Tablero de México). */
   conEtiqueta?: boolean;
 }) {
@@ -49,6 +52,7 @@ export function DetallePedido({
               )}
               <DialogDescription className="flex flex-wrap items-center gap-1.5">
                 {sucursal && <span className="font-medium text-ink">{sucursal}</span>}
+                {tienda !== undefined && <span className="tabular">Tienda {tienda}</span>}
                 <span>
                   {fechaCorta(pedido.fecha)}, {pedido.hora}
                 </span>

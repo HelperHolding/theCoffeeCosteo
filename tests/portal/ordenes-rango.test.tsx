@@ -256,6 +256,25 @@ describe('Filtros de Órdenes', () => {
     await waitFor(() => expect(pedidas).toHaveLength(3));
   });
 
+  it('cada pedido lleva su número de tienda, en la tabla y al abrirlo (POS y Rappi)', async () => {
+    montar();
+    await pasar(700);
+    await listo();
+    const { ordenes } = dia('2026-12-23');
+    const renglones = screen.getAllByRole('row').slice(1);
+    const tiendaDe = new Map(ELEGIBLES.map((c) => [c.companyId, c.lookerStoreId]));
+    for (const fuente of ['POS', 'Portal de Rappi'] as const) {
+      const i = ordenes.findIndex((o) => o.fuente === fuente);
+      expect(i).toBeGreaterThanOrEqual(0);
+      const tienda = String(tiendaDe.get(ordenes[i].companyId));
+      expect(within(renglones[i]).getAllByRole('cell')[1].textContent).toBe(tienda);
+      fireEvent.click(within(renglones[i]).getByRole('button'));
+      expect(screen.getByRole('dialog')).toHaveTextContent(`Tienda ${tienda}`);
+      cerrar();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+  });
+
   it('el Excel lleva todas las órdenes del rango con sus filtros', async () => {
     const bajar = vi.spyOn(libro, 'descargarLibro').mockResolvedValue();
     montar();
