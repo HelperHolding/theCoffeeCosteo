@@ -322,7 +322,7 @@ const pedirApi = (pagina, metodo, ruta, cuerpo) => {
           body: cuerpo ? JSON.stringify(cuerpo) : undefined,
         });
         // `texto`: los menús (0.5 a 1 MB) pasan como texto y se interpretan en Node: pasar el objeto tarda 2.6 veces más.
-        if (texto) return { status: r.status, texto: await r.text() };
+        if (texto) return { status: r.status, texto: await r.text().catch(() => '') };
         return { status: r.status, json: await r.json().catch(() => null) };
       },
       {
