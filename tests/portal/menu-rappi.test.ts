@@ -339,4 +339,62 @@ describe('Menú de Rappi en el Tablero de México', () => {
     // Con lecturas de hoy, nada lleva 24 h todavía: solo lo grave.
     expect(construirMenuNacional(rpc, sucursales, AHORA).revisar.map((x) => x.nivel)).toEqual(['grave']);
   });
+
+  it('avisa cuando demasiadas tiendas traen exactamente los mismos apagados (menú compartido)', () => {
+    const N = 20;
+    const caso = (iguales: number, productos: string[]): RpcMenuNacional => ({
+      ...rpc,
+      tiendas: Array.from({ length: N }, (_, i) => ({
+        id: `S${i}`,
+        company_id: i + 1,
+        nombre: `S${i}`,
+        canal: 'normal' as const,
+        productos_desde: PRIMERA,
+      })),
+      por_tienda: Array.from({ length: N }, (_, i) => ({ ...rpc.por_tienda[2], tienda: `S${i}` })),
+      apagados: Array.from({ length: N }, (_, i) =>
+        (i < iguales ? productos : [`propio ${i}`, 'brownie']).map((x) => ({
+          tienda: `S${i}`,
+          tipo: 'producto' as const,
+          id: x,
+          nombre: x,
+          nombre_norm: x,
+          categoria: null,
+          desde: PRIMERA,
+        })),
+      ).flat(),
+      sin_opcion: [],
+    });
+    const suc = Array.from({ length: N }, (_, i) => ({ companyId: i + 1, nombre: `S${i}`, ciudad: 'X' }));
+    const iguales = (r: RpcMenuNacional) => construirMenuNacional(r, suc, AHORA).iguales;
+    expect(iguales(caso(12, ['a', 'b']))).toEqual([{ canal: 'normal', tiendas: 12, de: N, productos: 2 }]);
+    expect(iguales(caso(9, ['a', 'b']))).toEqual([]);
+    // Un solo producto agotado en muchas tiendas es falta de abasto, no un error de lectura.
+    expect(iguales(caso(12, ['a']))).toEqual([]);
+    // Una tienda que sigue con el menú compartido no calla el aviso de las demás (tiene el suyo).
+    const r = caso(12, ['a', 'b']);
+    r.tiendas = r.tiendas.map((t) => (t.id === 'S0' ? { ...t, productos_desde: null } : t));
+    const m = construirMenuNacional(r, suc, AHORA);
+    expect(m.iguales).toEqual([{ canal: 'normal', tiendas: 11, de: N - 1, productos: 2 }]);
+    expect(m.lectura.compartidas).toEqual(['S0']);
+  });
+
+  it('cada tienda mide sus productos desde su propia primera lectura; los toppings, desde la de siempre', () => {
+    const r: RpcMenuNacional = {
+      ...rpc,
+      primera_lectura: '2026-11-20T00:07:00Z',
+      tiendas: rpc.tiendas.map((t) => ({ ...t, productos_desde: t.id === 'N1' ? PRIMERA : null })),
+    };
+    const m = construirMenuNacional(r, sucursales, AHORA);
+    // Brownie de N1: 1 h desde su primera lectura propia. Brownie de N2: sin lectura propia, no se sabe.
+    expect(m.revisar.map((x) => [x.nivel, x.nombre])).toEqual([
+      ['grave', 'The Perfect Match'],
+      ['alto', 'Avena'],
+    ]);
+    expect(m.lectura).toMatchObject({
+      primeraProductos: PRIMERA,
+      productosRecientes: true,
+      compartidas: ['Essentia', 'Namóra'],
+    });
+  });
 });

@@ -423,7 +423,12 @@ window.fetch = async (entrada, init) => {
     await new Promise((r) => setTimeout(r, 200));
     return Response.json(
       construirMenuNacional(
-        menuNacionalSintetico(sucursalesConfiguradas),
+        // &menu=compartido: los apagados del menú compartido de Rappi, para ver el aviso.
+        menuNacionalSintetico(
+          sucursalesConfiguradas,
+          Date.now(),
+          new URLSearchParams(window.location.search).get('menu') === 'compartido',
+        ),
         sucursalesConfiguradas.map((s) => ({ ...s, rappiPortal: !!s.rappiPortal })),
       ),
     );

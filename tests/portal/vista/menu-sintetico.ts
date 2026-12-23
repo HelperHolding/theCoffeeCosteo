@@ -18,6 +18,11 @@ const toppings = muestra.toppings as ToppingMenuRpc[];
 
 export function menuSintetico(ahora = Date.now(), vacio = false): RpcMenuRappi {
   const primera = iso(ahora - 72 * H);
+  // Productos propios de cada tienda desde hace 48 h (migración 141); los toppings, desde la primera lectura.
+  const tiendas = (muestra.tiendas as RpcMenuRappi['tiendas']).map((t) => ({
+    ...t,
+    productos_desde: iso(ahora - 48 * H),
+  }));
   if (vacio)
     return {
       tiendas: muestra.tiendas as RpcMenuRappi['tiendas'],
@@ -29,13 +34,19 @@ export function menuSintetico(ahora = Date.now(), vacio = false): RpcMenuRappi {
     };
   // De lo apagado: una parte desde la primera lectura, otra desde hace 30 h y otra desde hace 3 h.
   const ps = productos.map((p, i) =>
-    p.disponible ? p : { ...p, desde: i % 3 === 0 ? null : iso(ahora - (i % 3 === 1 ? 30 : 3) * H) },
+    p.disponible
+      ? p
+      : {
+          ...p,
+          desde: i % 3 === 0 ? null : iso(ahora - (i % 3 === 1 ? 30 : 3) * H),
+          apagado_hasta: i % 3 === 2 ? iso(ahora + 9 * H) : null,
+        },
   );
   const ts = toppings.map((t, i) => (t.disponible ? t : { ...t, desde: i % 2 ? iso(ahora - 5 * H) : null }));
   const apagadosHoy = ps.filter((p) => p.desde && ahora - Date.parse(p.desde) < 24 * H);
   const prendido = productos.find((p) => p.disponible)!;
   return {
-    tiendas: muestra.tiendas as RpcMenuRappi['tiendas'],
+    tiendas,
     productos: ps,
     toppings: ts,
     primera_lectura: primera,
@@ -69,8 +80,15 @@ export function menuSintetico(ahora = Date.now(), vacio = false): RpcMenuRappi {
   };
 }
 
-/** Todas las sucursales con portal: el menú de Essentia con una parte distinta apagada en cada una. */
-export function menuNacionalSintetico(sucursales: ConfigSucursal[], ahora = Date.now()): RpcMenuNacional {
+/**
+ * Todas las sucursales con portal: el menú de Essentia con una parte distinta apagada en cada una. `compartido`: como
+ * antes de la migración 141, con los mismos apagados en casi todas y sin lectura propia de la tienda.
+ */
+export function menuNacionalSintetico(
+  sucursales: ConfigSucursal[],
+  ahora = Date.now(),
+  compartido = false,
+): RpcMenuNacional {
   const tiendas: RpcMenuNacional['tiendas'] = [];
   const por_tienda: RpcMenuNacional['por_tienda'] = [];
   const apagados: RpcMenuNacional['apagados'] = [];
@@ -90,11 +108,14 @@ export function menuNacionalSintetico(sucursales: ConfigSucursal[], ahora = Date
           company_id: s.companyId,
           nombre: `${s.nombre}${canal === 'turbo' ? ' Turbo' : ''}`,
           canal,
+          productos_desde: compartido ? null : iso(ahora - 48 * H),
         });
         // Parte apagada distinta por sucursal (de 0 a ~25 %), con los mismos productos más seguido.
         const cada = 4 + ((s.companyId * 7) % 23);
-        const off = normales.filter(
-          (p, i) => (i * 13 + s.companyId) % cada === 0 || (!p.disponible && k % 4 === 0),
+        const off = normales.filter((p, i) =>
+          compartido
+            ? i % 27 === 0
+            : (i * 13 + s.companyId) % cada === 0 || (!p.disponible && k % 4 === 0),
         );
         const topsOff = tops.filter((_, i) => (i + s.companyId) % 37 === 0);
         for (const p of normales) {
@@ -123,6 +144,7 @@ export function menuNacionalSintetico(sucursales: ConfigSucursal[], ahora = Date
             nombre_norm: p.nombre_norm,
             categoria: p.categoria,
             desde: i % 3 === 0 ? null : iso(ahora - ((i * 11 + k) % 70) * H),
+            apagado_hasta: i % 4 === 1 ? iso(ahora + 9 * H) : null,
           }),
         );
         topsOff.forEach((t) =>

@@ -6,6 +6,8 @@ import type { CanalServicio } from '@/lib/sucursales/servicio';
 import {
   HORAS_REVISAR,
   MINUTOS_RETRASO,
+  textoIguales,
+  type ApagadosIguales,
   type ConteoMenu,
   type FilaEnVarias,
   type ItemRevisar,
@@ -13,6 +15,7 @@ import {
   type Nivel,
   type RespuestaMenu,
   type RespuestaMenuNacional,
+  type Tiempo,
 } from '@/lib/sucursales/menu-rappi';
 import { Tarjeta, Vacio } from '@/components/portal/piezas';
 import { ErrorCarga, Esqueleto } from './estados';
@@ -40,13 +43,18 @@ export function duracion(horas: number) {
   if (horas < 48) return `${Math.round(horas)} h`;
   return `${Math.round(horas / 24)} días`;
 }
-/** «hace 3 h» o «desde antes del 23 nov» (si ya estaba así en la primera lectura). */
-export function tiempoTexto(x: { horas: number | null; previo: boolean }, primera: string | null) {
+/** «hace 3 h» o «al menos desde el 23 nov» (si ya estaba así en la primera lectura que vale para ese artículo). */
+export function tiempoTexto(x: Tiempo) {
   if (x.horas === null) return '—';
   if (x.previo)
-    return primera ? `desde antes del ${fechaCorta(fechaLocal(primera))}` : `al menos ${duracion(x.horas)}`;
+    return x.primera
+      ? `al menos desde el ${fechaCorta(fechaLocal(x.primera))}`
+      : `al menos ${duracion(x.horas)}`;
   return `hace ${duracion(x.horas)}`;
 }
+/** «Programado para volver el 24 dic, 00:00 (hora del centro)»: en Tijuana o Cancún la hora local es otra. */
+export const regresoTexto = (hasta: string) =>
+  `Programado para volver el ${fechaCorta(fechaLocal(hasta))}, ${horaDe(Date.parse(hasta), ZONA)} (hora del centro)`;
 const fechaLocal = (iso: string) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: ZONA }).format(new Date(iso));
 
@@ -137,6 +145,43 @@ function EstadoLectura({ l }: { l: LecturaMenu }) {
     </div>
   );
 }
+
+/** La lectura de productos no es confiable: se dice arriba, antes de los números. */
+function AvisoProductos({ l, iguales = [] }: { l: LecturaMenu; iguales?: ApagadosIguales[] }) {
+  const textos = [
+    l.compartidas.length
+      ? `Los productos apagados de ${l.compartidas.length > 6 ? `${numero(l.compartidas.length)} sucursales` : l.compartidas.join(', ')} todavía salen del menú compartido de Rappi, no de cada tienda. No los uses para reclamar.`
+      : null,
+    ...iguales.map(textoIguales),
+  ].filter((x): x is string => !!x);
+  if (!textos.length) return null;
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2.5 rounded-2xl border border-warn/40 bg-warn-soft px-4 py-3 text-sm text-ink"
+    >
+      <TriangleAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn" />
+      <div className="space-y-1">
+        <p className="font-semibold">Revisa los productos apagados antes de usarlos</p>
+        {textos.map((t) => (
+          <p key={t}>{t}</p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** La historia de productos empieza después que la de toppings: se dice desde cuándo. */
+const historiaProductos = (l: LecturaMenu) =>
+  l.primeraProductos
+    ? ` En productos, lo que apaga cada tienda se lee desde el ${fechaCorta(fechaLocal(l.primeraProductos))}.`
+    : '';
+
+/** El primer día ningún producto llega a 24 h: se dice, para que un «por revisar» corto no parezca que todo está bien. */
+const notaRevisar = (l: LecturaMenu) =>
+  l.productosRecientes && l.primeraProductos
+    ? ` Los productos apagados empezaron a contar sus ${HORAS_REVISAR} h el ${fechaCorta(fechaLocal(l.primeraProductos))} a las ${horaDe(Date.parse(l.primeraProductos), ZONA)} (hora del centro): los que sigan apagados aparecerán aquí al cumplirlas.`
+    : '';
 
 /** Indicadores del menú en un solo contenedor. */
 function IndicadoresMenu({ titulo, t, hallazgo }: { titulo: string; t: ConteoMenu; hallazgo?: string }) {
@@ -236,14 +281,14 @@ function ChipNivel({ n }: { n: Nivel }) {
 /** Lo que hay que revisar, de lo más grave y antiguo a lo menos. */
 function ListaRevisar({
   items,
-  primera,
   conSucursal,
   vacio,
+  nota = '',
 }: {
   items: (ItemRevisar & { companyId?: number; sucursal?: string })[];
-  primera: string | null;
   conSucursal?: boolean;
   vacio: string;
+  nota?: string;
 }) {
   const [filtro, setFiltro] = useState<'todo' | 'alertas'>('alertas');
   const alertas = items.filter((x) => x.nivel !== 'info');
@@ -251,7 +296,7 @@ function ListaRevisar({
   return (
     <Tarjeta
       titulo="Por revisar"
-      descripcion={`Primero lo que no se puede pedir, luego lo apagado hace ${HORAS_REVISAR} h o más y lo apagado hoy. Lo informativo (sin foto, precio distinto) va en «Todo».`}
+      descripcion={`Primero lo que no se puede pedir, luego lo apagado hace ${HORAS_REVISAR} h o más y lo apagado hoy. Lo informativo (sin foto, precio distinto) va en «Todo».${nota}`}
       acciones={
         <div
           role="radiogroup"
@@ -329,9 +374,14 @@ function ListaRevisar({
                       {x.categoria ? ` · ${x.categoria}` : ''}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 align-top text-ink-2">{x.motivo}</td>
+                  <td className="px-3 py-2.5 align-top text-ink-2">
+                    {x.motivo}
+                    {x.hasta && (
+                      <span className="block text-xs text-muted-foreground">{regresoTexto(x.hasta)}</span>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap px-5 py-2.5 text-right align-top tabular text-muted-foreground">
-                    {tiempoTexto(x, primera)}
+                    {tiempoTexto(x)}
                   </td>
                 </tr>
               ))}
@@ -377,6 +427,7 @@ export function MenuRappi({ companyId }: { companyId: number }) {
         </div>
       ) : (
         <>
+          <AvisoProductos l={d.lectura} />
           <IndicadoresMenu
             titulo="Menú en Rappi, ahora"
             t={t}
@@ -385,7 +436,7 @@ export function MenuRappi({ companyId }: { companyId: number }) {
             }
           />
           <PorTienda d={d} />
-          <ListaRevisar items={d.revisar} primera={d.lectura.primera} vacio="Nada por revisar en el menú" />
+          <ListaRevisar items={d.revisar} vacio="Nada por revisar en el menú" nota={notaRevisar(d.lectura)} />
           <div className="grid gap-6 lg:grid-cols-2">
             <ToppingsApagados d={d} />
             <CambiosRecientes d={d} />
@@ -396,6 +447,7 @@ export function MenuRappi({ companyId }: { companyId: number }) {
         Fuente: Menú/Carta del portal de Rappi Partners, leído cada 30 min (solo lectura; nada se cambia en
         Rappi). Rappi no dice desde cuándo está apagado algo: el «desde» sale de nuestras lecturas
         {d.lectura.primera ? `, que empezaron el ${fechaCorta(fechaLocal(d.lectura.primera))}` : ''}.
+        {historiaProductos(d.lectura)}
       </p>
     </div>
   );
@@ -462,7 +514,7 @@ function ToppingsApagados({ d }: { d: RespuestaMenu }) {
                   <li
                     key={`${x.canal}-${x.nombre}`}
                     className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/60 px-2.5 py-1 text-xs"
-                    title={tiempoTexto(x, d.lectura.primera)}
+                    title={tiempoTexto(x)}
                   >
                     <span className="font-medium text-ink">{x.nombre}</span>
                     <span className="text-muted-foreground">
@@ -525,7 +577,7 @@ export function MenuRappiNacional() {
   );
   // El Excel lleva todas las sucursales de cada canal (en pantalla, 10), los apagados en varias y lo por revisar.
   const hojas = useMemo(() => (datos ? hojasMenuNacional(datos) : null), [datos]);
-  const filtros = useMemo(() => (datos ? filtrosMenu(datos.lectura) : undefined), [datos]);
+  const filtros = useMemo(() => (datos ? filtrosMenu(datos.lectura, datos.iguales) : undefined), [datos]);
   useHojasReporte('menu-rappi-nacional', hojas, { filtros, orden: 60 });
   if (!datos) return error ? <ErrorCarga error={error} alReintentar={recargar} /> : <Esqueleto filas={3} />;
   const d = datos;
@@ -545,6 +597,7 @@ export function MenuRappiNacional() {
         </div>
       ) : (
         <>
+          <AvisoProductos l={d.lectura} iguales={d.iguales} />
           <IndicadoresMenu
             titulo={`Menú en Rappi, ahora: ${numero(d.sucursales.length)} sucursales`}
             t={d.totales}
@@ -558,7 +611,7 @@ export function MenuRappiNacional() {
           {(['normal', 'turbo'] as const).map((canal) => (
             <div key={canal} className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
               <div className="xl:col-span-7">
-                <TopSucursales filas={d.porCanal[canal]} canal={canal} primera={d.lectura.primera} />
+                <TopSucursales filas={d.porCanal[canal]} canal={canal} />
               </div>
               <div className="xl:col-span-5">
                 <EnVarias filas={d.enVarias[canal]} canal={canal} />
@@ -567,15 +620,16 @@ export function MenuRappiNacional() {
           ))}
           <ListaRevisar
             items={d.revisar}
-            primera={d.lectura.primera}
             conSucursal
             vacio="Nada por revisar en los menús"
+            nota={notaRevisar(d.lectura)}
           />
-          {(d.sinLectura.length > 0 || d.sinTienda.length > 0) && (
+          {(d.sinLectura.length > 0 || d.sinTienda.length > 0 || d.lectura.primeraProductos) && (
             <p className="placa px-3 py-2 text-xs text-muted-foreground">
               {d.sinLectura.length > 0 && `Sin lectura del menú todavía: ${d.sinLectura.join(', ')}. `}
               {d.sinTienda.length > 0 &&
                 `Sin tienda en el portal de Rappi (no cuentan): ${d.sinTienda.join(', ')}.`}
+              {historiaProductos(d.lectura)}
             </p>
           )}
         </>
@@ -589,11 +643,9 @@ export function MenuRappiNacional() {
 function TopSucursales({
   filas: todasLasFilas,
   canal,
-  primera,
 }: {
   filas: RespuestaMenuNacional['porCanal'][CanalServicio];
   canal: CanalServicio;
-  primera: string | null;
 }) {
   const [todas, setTodas] = useState(false);
   const nombreCanal = canal === 'turbo' ? 'Rappi Turbo' : 'Rappi';
@@ -627,9 +679,7 @@ function TopSucursales({
                   <span className="block truncate text-xs text-muted-foreground">
                     {s.ciudad}
                     {s.conteo.toppingsApagados ? ` · ${numero(s.conteo.toppingsApagados)} toppings` : ''}
-                    {s.masAntiguo?.horas != null
-                      ? ` · el más antiguo ${tiempoTexto(s.masAntiguo, primera)}`
-                      : ''}
+                    {s.masAntiguo?.horas != null ? ` · el más antiguo ${tiempoTexto(s.masAntiguo)}` : ''}
                   </span>
                 </span>
                 <span
