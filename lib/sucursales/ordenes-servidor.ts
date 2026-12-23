@@ -203,6 +203,7 @@ export async function construirOrdenes(
   ]);
   const datos: SucursalOrdenes[] = leidas.map(({ cfg, dia }) => ({
     companyId: cfg.companyId,
+    lookerStoreId: cfg.lookerStoreId,
     nombre: cfg.nombre,
     ciudad: cfg.ciudad,
     registros: dia.registros,

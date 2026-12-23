@@ -106,6 +106,7 @@ const sucursal = (
   nombre = 'The Coffee Cd. Juárez',
 ): SucursalOrdenes => ({
   companyId,
+  lookerStoreId: 477,
   nombre,
   ciudad: 'Ciudad Juárez',
   registros: registros.map((r) => ({ ...r, companyId })),
@@ -245,6 +246,7 @@ describe('armarOrdenes: reglas del Excel de Finanzas (Orders Analysis, 14-dic)',
         ]),
         {
           companyId: 477,
+          lookerStoreId: 382,
           nombre: 'Granja',
           ciudad: 'Guadalajara',
           registros: [reg({ id: 13, companyId: 612 })],
@@ -259,6 +261,7 @@ describe('armarOrdenes: reglas del Excel de Finanzas (Orders Analysis, 14-dic)',
 describe('ordenesRappi: pedidos del portal de Rappi', () => {
   const s = {
     companyId: 612,
+    lookerStoreId: 477,
     nombre: 'The Coffee Cd. Juárez',
     ciudad: 'Ciudad Juárez',
     zona: 'America/Mexico_City',
@@ -293,7 +296,7 @@ describe('ordenesRappi: pedidos del portal de Rappi', () => {
       descuentoRappiCent: 1000,
       fuenteLista: 'portal de Rappi',
       numeroPedidoRappi: '1000000001',
-      storeId: null,
+      storeId: 477,
       productos: 1,
       personalizaciones: 1,
     });
@@ -413,6 +416,7 @@ describe('paginarOrdenes', () => {
   it('el ancla del portal de Rappi es aparte (su número de pedido es otra serie)', () => {
     const s0 = {
       companyId: 612,
+      lookerStoreId: 477,
       nombre: 'The Coffee Cd. Juárez',
       ciudad: 'Ciudad Juárez',
       zona: 'America/Mexico_City',
@@ -467,6 +471,8 @@ describe('Excel de Órdenes', () => {
       'Propina (MXN)': 'No viene en la API del POS',
       'Nombre del voucher': 'No viene en la API del POS',
     });
+    // El número de tienda va en las tres hojas, también en Rappi.
+    expect([hojas[1].filas[0]['Store ID'], hojas[2].filas[0]['Store ID']]).toEqual([477, 477]);
     expect(hojas[1].filas.map((f) => [f.Tipo, f.Nombre])).toEqual([
       ['Producto', 'LAT'],
       ['Personalización de LAT', 'Oatmilk'],

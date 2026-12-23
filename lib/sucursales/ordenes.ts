@@ -36,7 +36,9 @@ export type RegistroPos = {
   refundId?: unknown;
   items: Item[];
 };
-export type SucursalOrdenes = { companyId: number; nombre: string; ciudad: string; registros: RegistroPos[] };
+/** `lookerStoreId`: el número de tienda (config), el mismo del encabezado de cada sucursal y del Excel de Finanzas. */
+type SucursalOrden = { companyId: number; lookerStoreId: number; nombre: string; ciudad: string };
+export type SucursalOrdenes = SucursalOrden & { registros: RegistroPos[] };
 
 export type FuenteLista =
   'lista' | 'descuento del pedido' | 'precio del día' | 'sin precio' | 'portal de Rappi';
@@ -57,7 +59,8 @@ export interface Orden {
   companyId: number;
   sucursal: string;
   ciudad: string;
-  storeId: number | null;
+  /** Número de tienda (Store ID de Finanzas). */
+  storeId: number;
   fecha: string;
   hora: string;
   origen: Origen;
@@ -189,7 +192,7 @@ export function armarOrdenes(
         companyId: s.companyId,
         sucursal: s.nombre,
         ciudad: s.ciudad,
-        storeId: r.lookerStoreId ?? null,
+        storeId: r.lookerStoreId ?? s.lookerStoreId,
         fecha,
         hora: resto.slice(0, 8),
         origen:
@@ -248,7 +251,7 @@ const pct = (lista: number, importe: number) =>
  * venta neta.
  */
 export function ordenesRappi(
-  s: { companyId: number; nombre: string; ciudad: string; zona: string },
+  s: SucursalOrden & { zona: string },
   tiendas: { id: string; canal: CanalRappi }[],
   pedidos: PedidoRappi[],
   fecha: string,
@@ -294,7 +297,8 @@ export function ordenesRappi(
       companyId: s.companyId,
       sucursal: s.nombre,
       ciudad: s.ciudad,
-      storeId: null,
+      // El portal de Rappi no manda el número de tienda: es el de la sucursal.
+      storeId: s.lookerStoreId,
       fecha: x.fecha,
       hora: x.hora,
       origen: 'rappi',

@@ -540,6 +540,7 @@ export function OrdenesNacionalVista({
                           <tr>
                             {varios && <th scope="col">Día</th>}
                             <th scope="col">Hora</th>
+                            <th scope="col">Tienda</th>
                             <th scope="col">Sucursal</th>
                             <th scope="col" className="numero">
                               Total de lista
@@ -568,6 +569,7 @@ export function OrdenesNacionalVista({
                             <tr key={`${o.fuente}${o.id}`}>
                               {varios && <td className="tabular whitespace-nowrap">{fechaCorta(o.fecha)}</td>}
                               <td className="tabular whitespace-nowrap">{o.hora.slice(0, 5)}</td>
+                              <td className="tabular">{o.storeId}</td>
                               <td className="whitespace-nowrap">{sinMarca(o.sucursal)}</td>
                               <td className="numero">{o.listaCent === null ? '—' : dinero(o.listaCent)}</td>
                               <td className="numero">{o.descuentoCent ? dinero(o.descuentoCent) : '—'}</td>
@@ -639,6 +641,7 @@ export function OrdenesNacionalVista({
         moneda="MXN"
         alCerrar={() => setAbierta(null)}
         sucursal={abierta ? sinMarca(abierta.sucursal) : undefined}
+        tienda={abierta?.storeId}
         conEtiqueta={false}
       />
     </div>

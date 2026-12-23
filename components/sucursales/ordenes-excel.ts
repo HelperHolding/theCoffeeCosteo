@@ -51,7 +51,7 @@ export function hojasOrdenes(
           Sucursal: o.sucursal,
           Ciudad: o.ciudad,
           'Company ID': o.companyId,
-          'Store ID': portal ? PORTAL : o.storeId,
+          'Store ID': o.storeId,
           Orden: o.id,
           Fuente: o.fuente,
           'Canal Rappi': o.canal,
@@ -100,6 +100,7 @@ export function hojasOrdenes(
       filas: ordenes.flatMap((o) =>
         o.lineas.map((l) => ({
           Sucursal: o.sucursal,
+          'Store ID': o.storeId,
           Orden: o.id,
           Fuente: o.fuente,
           Fecha: o.fecha,
@@ -119,6 +120,7 @@ export function hojasOrdenes(
       filas: [...porSucursal.entries()]
         .map(([sucursal, os]) => ({
           Sucursal: sucursal,
+          'Store ID': os[0].storeId,
           Ciudad: os[0].ciudad,
           Órdenes: os.length,
           'De ellas, Rappi del portal': os.filter((o) => o.fuente === 'Portal de Rappi').length,
@@ -157,7 +159,11 @@ export const FUENTES: [string, string, string][] = [
     'Configuración de sucursales del portal (companyId de la API)',
     'Store Name',
   ],
-  ['Store ID', 'lookerStoreId', 'Store ID'],
+  [
+    'Store ID',
+    'Número de tienda: lookerStoreId; en Rappi, el de la sucursal en la configuración del portal',
+    'Store ID',
+  ],
   ['Orden', 'id del POS; en Rappi, el número de pedido del portal', 'Order ID'],
   [
     'Fuente',

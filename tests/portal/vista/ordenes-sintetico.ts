@@ -148,6 +148,7 @@ export function ordenesSinteticas(sucursales: ConfigSucursal[], q: URLSearchPara
   const todas = armarOrdenes(
     sucursales.map((cfg) => ({
       companyId: cfg.companyId,
+      lookerStoreId: cfg.lookerStoreId,
       nombre: cfg.nombre,
       ciudad: cfg.ciudad,
       registros: registros(cfg, fecha),
