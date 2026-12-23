@@ -55,9 +55,30 @@ export async function enParalelo(elementos, n, fn) {
  * a media lectura; la siguiente tuvo que volver a entrar). También si el portal recarga la página a medio `evaluate`.
  */
 export const esFallaSinRespuesta = (e) =>
-  /Failed to fetch|NetworkError when attempting to fetch|Load failed|net::ERR_|Execution context was destroyed/i.test(
+  /Failed to fetch|NetworkError when attempting to fetch|Load failed|net::ERR_|Execution context was destroyed|signal timed out|TimeoutError/i.test(
     String(e?.message ?? e),
   );
+
+/**
+ * Sesión guardada sin la analítica que el candado de SOLO LECTURA no deja salir. Amplitude y Braze guardan en
+ * localStorage cada evento que no pudieron enviar; en un mes llenaron el tope de Chromium (5,242,880 caracteres por
+ * sitio: el 2026-12-01 había 5,242,013, de ellos 4.7 M de «amplitude_unsent»). Con el localStorage lleno el portal no
+ * puede guardar el token nuevo y el login automático «falla» aunque usuario y contraseña estén bien.
+ */
+const ANALITICA_LOCAL = /^(amplitude_unsent|ab\.storage\.events\.)/;
+export const TOPE_VALOR_LOCAL = 100_000;
+export function limpiarSesion(estado) {
+  if (!estado || !Array.isArray(estado.origins)) return estado;
+  return {
+    ...estado,
+    origins: estado.origins.map((o) => ({
+      ...o,
+      localStorage: (o.localStorage ?? []).filter(
+        (i) => !ANALITICA_LOCAL.test(i.name) && String(i.value ?? '').length <= TOPE_VALOR_LOCAL,
+      ),
+    })),
+  };
+}
 
 /** ¿Vale la pena repetir la consulta? 0 = sin respuesta (esFallaSinRespuesta), 429 o 5xx. */
 export const reintentable = (status) => status === 0 || status === 429 || status >= 500;

@@ -86,7 +86,9 @@ const st = $getWorkflowStaticData('global');
 const tipo = lote?.tipo ?? pedido.tipo;
 const hora = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
 let avisar = false;
-if (estado === 'error' || estado === 'sesion_expirada') {
+// «ocupado» también: una vez puede ser que la anterior siga; dos seguidas es que el lector se trabó (del 2026-11-27 al
+// 12-01 respondió «ocupado» 4 días sin avisar y no entró ningún pedido).
+if (estado === 'error' || estado === 'sesion_expirada' || estado === 'ocupado') {
   if (tipo === 'vivo' && !st.pendiente && !st.ultimoAviso) {
     st.pendiente = hora + ' (vivo): ' + String(lote?.mensaje || mensaje).slice(0, 200);
   } else {
@@ -107,7 +109,7 @@ if (estado === 'error' || estado === 'sesion_expirada') {
 // falla, pero conviene saber si se vuelven frecuentes. Se juntan y van en UN correo al día, con el cierre de las 5:07.
 const recuperada = estado === 'ok' || estado === 'sin_ordenes' ? /A media lectura: (.*?) Se volvió a entrar/.exec(mensaje) : null;
 if (recuperada) st.recuperadas = [...(st.recuperadas ?? []), hora + ' (' + tipo + '): ' + recuperada[1]].slice(-50);
-let asunto = estado === 'sesion_expirada' ? 'el lector no pudo entrar' : estado === 'error' ? 'revisar lectura' : 'revisar pedidos';
+let asunto = estado === 'sesion_expirada' ? 'el lector no pudo entrar' : estado === 'ocupado' ? 'el lector está trabado (responde ocupado)' : estado === 'error' ? 'revisar lectura' : 'revisar pedidos';
 // La conectividad (store-status-detail) da 500 a ratos, 1 o 2 veces al día, y la corrida siguiente (10 min) la vuelve a
 // leer: si solo falló eso y la siguiente sale bien, no va al correo. Dos seguidas, sí (las dos).
 const soloConectividad = tipo === 'vivo' && servicioFalla === lote?.servicio_error && /^Nivel de servicio con fallas: store-status-detail\\/retrieve \\d+\\.$/.test(servicioFalla ?? '');
