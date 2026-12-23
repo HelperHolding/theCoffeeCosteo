@@ -4,16 +4,31 @@
  * Analysis» de Finanzas y lo que la API no manda marcado como tal.
  */
 import { etiquetaOrigen } from '@/lib/sucursales/metricas';
-import type { Orden } from '@/lib/sucursales/ordenes';
+import type { Orden, RespuestaOrdenes } from '@/lib/sucursales/ordenes';
 import { pesos, type Filtro, type Hoja } from '@/lib/reportes/excel';
 
 const NO_VIENE = 'No viene en la API del POS';
 const PORTAL = 'Pedido del portal de Rappi';
 const NO_VIENE_PORTAL = 'No viene en el portal de Rappi';
 
-export function hojasOrdenes(ordenes: Orden[]): Hoja[] {
+/** `lecturas`: de ellas salen los avisos (qué sucursal y día no se leyó completo al descargar). */
+export function hojasOrdenes(
+  ordenes: Orden[],
+  lecturas: Pick<RespuestaOrdenes, 'fecha' | 'lectura'>[] = [],
+): Hoja[] {
+  const avisos = new Map<string, Hoja['filas'][number]>();
+  for (const { fecha, lectura } of lecturas) {
+    for (const s of lectura.conError)
+      avisos.set(`${fecha}${s}`, { Día: fecha, Sucursal: s, Aviso: 'Sin datos de la API' });
+    for (const s of lectura.incompletas)
+      avisos.set(`${fecha}${s}`, { Día: fecha, Sucursal: s, Aviso: 'Lectura incompleta' });
+  }
   const porSucursal = new Map<string, Orden[]>();
-  for (const o of ordenes) porSucursal.set(o.sucursal, [...(porSucursal.get(o.sucursal) ?? []), o]);
+  for (const o of ordenes) {
+    const suyas = porSucursal.get(o.sucursal);
+    if (suyas) suyas.push(o);
+    else porSucursal.set(o.sucursal, [o]);
+  }
   const suma = (
     os: Orden[],
     k:
@@ -26,6 +41,7 @@ export function hojasOrdenes(ordenes: Orden[]): Hoja[] {
       | 'ivaCent',
   ) => os.reduce((s, o) => s + (o[k] ?? 0), 0);
   return [
+    ...(avisos.size ? [{ nombre: 'Avisos de lectura', filas: [...avisos.values()] }] : []),
     {
       nombre: 'Órdenes',
       filas: ordenes.map((o) => {
@@ -128,11 +144,10 @@ export function hojasOrdenes(ordenes: Orden[]): Hoja[] {
   ];
 }
 
-export const filtrosOrdenes = (fecha: string, desde: string, hasta: string, total: number): Filtro[] => [
-  ['Día', fecha],
-  ['Horario', `${desde} a ${hasta} (hora del POS de cada sucursal)`],
+export const filtrosOrdenes = (inicio: string, fin: string, desde: string, hasta: string): Filtro[] => [
+  inicio === fin ? ['Día', inicio] : ['Fechas', `${inicio} a ${fin}`],
+  ['Horario', `${desde} a ${hasta}${inicio === fin ? '' : ' cada día'} (hora del POS de cada sucursal)`],
   ['Sucursales', 'Todas (las del Tablero de México)'],
-  ['Órdenes', String(total)],
 ];
 
 /** Columna, de dónde sale, y su equivalente en el Excel «Orders Analysis». */

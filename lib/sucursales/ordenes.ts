@@ -335,6 +335,8 @@ export interface ResumenOrdenes {
   cobradoCent: number;
   voucherCent: number;
   porCobrarCent: number;
+  /** Órdenes sin precio de lista conocido: no suman en lista ni en descuento. */
+  sinLista: number;
 }
 
 export interface RespuestaOrdenes {
@@ -371,8 +373,10 @@ export function resumirOrdenes(os: Orden[]): ResumenOrdenes {
     cobradoCent: 0,
     voucherCent: 0,
     porCobrarCent: 0,
+    sinLista: 0,
   };
   for (const o of os) {
+    if (o.listaCent === null) r.sinLista++;
     r.listaCent += o.listaCent ?? 0;
     r.descuentoCent += o.descuentoCent ?? 0;
     r.cobradoCent += o.cobradoCent;

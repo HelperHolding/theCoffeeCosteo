@@ -42,6 +42,7 @@ import {
   type RespuestaOrdenes,
   type SucursalOrdenes,
 } from '../../lib/sucursales/ordenes';
+import { sucursalesConfiguradas } from '../../lib/sucursales/config';
 import { FUENTES, hojasOrdenes } from '../../components/sucursales/ordenes-excel';
 import { apiFalsa, pedido } from './sucursales-fixtures';
 import type { PedidoRappi } from '../../lib/sucursales/rappi-portal';
@@ -585,6 +586,61 @@ describe('ruta /api/sucursales/ordenes', () => {
     const e = (await (await llamar('?fecha=2026-10-21')).json()) as RespuestaOrdenes;
     expect(e.total).toBe(2);
     expect(e.lectura.incompletas).toEqual([expect.stringMatching(/Juárez \(Rappi\)$/)]);
+  });
+
+  it('solo=1 lee únicamente las sucursales elegidas; sin él, todas; y nunca una ajena', async () => {
+    sesion.companias = [612, 477];
+    const leidas = () =>
+      new Set(
+        fetchSpy.mock.calls.flatMap(([u]) => /\/order\/company\/(\d+)/.exec(String(u))?.[1] ?? []),
+      );
+    const d = (await (await llamar('?fecha=2026-10-21&sucursal=612&solo=1')).json()) as RespuestaOrdenes;
+    expect(d.total).toBe(2);
+    expect(d.lectura.sucursales).toBe(1);
+    expect(leidas()).toEqual(new Set(['612']));
+    expect(sesion.rpc.map((x) => x.args.p_company)).toEqual([612]);
+    await llamar('?fecha=2026-10-21&sucursal=612');
+    expect(leidas()).toEqual(new Set(['612', '477']));
+    expect((await llamar('?fecha=2026-10-21&sucursal=513&solo=1')).status).toBe(404);
+  });
+
+  it('si el navegador corta la petición, las sucursales en espera ya no se leen y la consulta nueva sale completa', async () => {
+    const ids = sucursalesConfiguradas.slice(0, 20).map((s) => s.companyId);
+    sesion.companias = ids;
+    const compuertas: (() => void)[] = [];
+    let abierto = false;
+    fetchSpy = vi.fn<typeof fetch>(async (u) => {
+      if (String(u).includes('/company/list/all'))
+        return Response.json(
+          sucursalesConfiguradas.map((s) => ({ id: s.companyId, name: s.nombre, lookerStoreId: s.lookerStoreId })),
+        );
+      if (!abierto) await new Promise<void>((r) => compuertas.push(r));
+      return Response.json({ currentPage: 1, totalItems: 0, totalPages: 0, data: [] });
+    });
+    const deps = { fetch: fetchSpy, esperar: async () => {}, ahora: () => AHORA, token: () => 'tk' };
+    __reiniciarParaPruebas(deps);
+    __reiniciarOrdenesParaPruebas(deps);
+    const de = (fecha: string) =>
+      fetchSpy.mock.calls.filter(([u]) => String(u).includes(`dateStart=${fecha}`)).length;
+    const pedir = (q: string, signal?: AbortSignal) =>
+      GET(new Request(`http://localhost/api/sucursales/ordenes?${q}`, { signal }));
+    const corte = new AbortController();
+    const abandonada = pedir('fecha=2026-10-21', corte.signal);
+    // Otra persona pide una de esas mismas sucursales y no la corta: esa sí se lee.
+    const ultima = ids[ids.length - 1];
+    const otra = pedir(`fecha=2026-10-21&sucursal=${ultima}&solo=1`);
+    await vi.waitFor(() => expect(compuertas.length).toBe(4));
+    corte.abort();
+    const nueva = pedir('fecha=2026-10-20');
+    abierto = true;
+    compuertas.forEach((f) => f());
+    const d = (await (await nueva).json()) as RespuestaOrdenes;
+    expect(d.lectura.conError).toEqual([]);
+    expect(de('2026-10-20')).toBe(20);
+    expect(((await (await otra).json()) as RespuestaOrdenes).lectura.conError).toEqual([]);
+    await abandonada;
+    // Las 6 que ya tenían lugar y la que esperaba la otra persona.
+    expect(de('2026-10-21')).toBe(7);
   });
 
   it('un registro inválido de la API se excluye y marca la sucursal como incompleta, sin tumbar la vista', async () => {

@@ -112,5 +112,6 @@ export async function descargarLibro(hojas: Hoja[], meta: MetaLibro, archivo: st
     if (columnas.length) hoja['!autofilter'] = { ref: hoja['!ref'] ?? 'A1' };
     XLSX.utils.book_append_sheet(libro, hoja, h.nombre);
   }
-  XLSX.writeFile(libro, archivo);
+  // Comprimido: una semana de órdenes pesaba 73 MB.
+  XLSX.writeFile(libro, archivo, { compression: true });
 }

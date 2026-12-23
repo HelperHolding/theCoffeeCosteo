@@ -189,6 +189,20 @@ Vercel Cron (cada 10 min; 5:30 cierre de 8 días)
     - hoy: 79 de 79 con corte de las 16:00. Reforma, Puerta Polanco y Mayab estaban en $0, igual que el domingo
       anterior.
 
+## Órdenes: rango de fechas
+
+- **Un día por petición.** La API no entrega una semana de todas las sucursales en una sola lectura (50 de 92 se quedaban
+  sin tiempo). La pantalla pide cada día por separado, del más reciente al más antiguo, y suma los totales.
+- **Límite.** Hasta 7 días con todas las sucursales y hasta 62 con 11 o menos (`lib/sucursales/ordenes-rango.ts`).
+- **Filtros.** Las listas de sucursales y formas de pago no dependen de lo que se está leyendo. La lectura empieza 0.6 s
+  después del último cambio.
+- **Cambiar de filtros a media lectura.** El navegador corta la petición y el servidor deja de pedir las sucursales que
+  faltaban (`supportsCancellation` en `vercel.json`). El tiempo de cada sucursal cuenta desde que le toca su lugar.
+- **Precio de lista.** En un rango con sucursales elegidas solo se leen esas. Si un producto regalado no se vendió ahí a
+  precio normal ese día, la orden queda sin precio de lista y la pantalla dice cuántas son.
+- **Excel.** Vuelve a leer día por día y solo se habilita con el rango completo. Si alguna sucursal falla en esa lectura,
+  sale en la hoja «Avisos de lectura».
+
 ## Pasos (cada uno con OK de Carlo)
 
 1. **Ensayo de la migración 37** en producción con ROLLBACK, y merge del PR (el merge la aplica).

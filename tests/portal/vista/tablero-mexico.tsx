@@ -367,8 +367,19 @@ window.fetch = async (entrada, init) => {
   // El portal pide con el prefijo (lib/ruta.ts, `publica`); aquí se compara sin él.
   if (url.pathname.startsWith(`${BASE}/`)) url.pathname = url.pathname.slice(BASE.length);
   if (url.pathname === '/api/sucursales/ordenes') {
-    await new Promise((r) => setTimeout(r, 250));
-    return Response.json(ordenesSinteticas(configuradas, url.searchParams));
+    // &lento=1500: cada día tarda eso. &falla=AAAA-MM-DD: ese día no se puede leer.
+    await new Promise((r) => setTimeout(r, Number(parametros.get('lento') ?? 250)));
+    if (parametros.get('falla') === url.searchParams.get('fecha'))
+      return Response.json({ error: 'La API The Coffee tardó demasiado en responder.' }, { status: 504 });
+    const elegidas = (url.searchParams.get('sucursal') ?? '').split(',');
+    return Response.json(
+      ordenesSinteticas(
+        url.searchParams.get('solo') === '1'
+          ? configuradas.filter((s) => elegidas.includes(String(s.companyId)))
+          : configuradas,
+        url.searchParams,
+      ),
+    );
   }
   if (url.pathname === '/api/sucursales/costeo-ciudad') {
     await new Promise((r) => setTimeout(r, 250));
@@ -748,8 +759,10 @@ export function VistaTableroMexico() {
         />
         <VistasMexico
           vistaInicial={
-            (['consumo', 'servicio', 'ads'] as const).find((v) => v === parametros.get('vista')) ?? 'ventas'
+            (['consumo', 'servicio', 'ads', 'ordenes'] as const).find((v) => v === parametros.get('vista')) ??
+            'ventas'
           }
+          sucursales={configuradas.map(({ companyId, nombre }) => ({ companyId, nombre }))}
         />
       </div>
     </Marco>
