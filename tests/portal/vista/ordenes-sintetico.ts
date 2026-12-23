@@ -5,6 +5,7 @@
  */
 import type { ConfigSucursal } from '../../../lib/sucursales/config';
 import type { PedidoRappi } from '../../../lib/sucursales/rappi-portal';
+import type { TiendaRappi } from '../../../lib/sucursales/rappi-tiendas';
 import {
   armarOrdenes,
   ordenarOrdenes,
@@ -100,6 +101,17 @@ function registros(cfg: ConfigSucursal, fecha: string): RegistroPos[] {
   });
 }
 
+/** Todas con tienda normal y una de cada tres también con Turbo (ID inventados). */
+export const tiendasDe = (cfg: ConfigSucursal): TiendaRappi[] =>
+  cfg.rappiPortal
+    ? [
+        { id: `MX19300${10_000 + cfg.companyId}`, canal: 'normal' },
+        ...(cfg.companyId % 3 === 0
+          ? [{ id: `MX19307${10_000 + cfg.companyId}`, canal: 'turbo' as const }]
+          : []),
+      ]
+    : [];
+
 function pedidosRappi(cfg: ConfigSucursal, fecha: string): PedidoRappi[] {
   const r = azar(cfg.companyId * 17 + Number(fecha.replaceAll('-', '')));
   return Array.from({ length: Math.floor(r() * 9) }, (_, i) => {
@@ -118,7 +130,8 @@ function pedidosRappi(cfg: ConfigSucursal, fecha: string): PedidoRappi[] {
       };
     });
     const bruto = productos.reduce((t, x) => t + x.precio, 0);
-    const tienda = r() < 0.25 && cfg.companyId % 3 === 0 ? 'turbo' : 'normal';
+    const [normal, turbo] = tiendasDe(cfg);
+    const tienda = r() < 0.25 && turbo ? turbo.id : normal.id;
     const desc = r() < 0.3 ? Math.round(bruto * 0.2) : 0;
     return {
       id: String(1_000_000_000 + Number(fecha.slice(8)) * 10_000_000 + cfg.companyId * 1000 + i),
@@ -151,17 +164,14 @@ export function ordenesSinteticas(sucursales: ConfigSucursal[], q: URLSearchPara
       lookerStoreId: cfg.lookerStoreId,
       nombre: cfg.nombre,
       ciudad: cfg.ciudad,
+      tiendasRappi: tiendasDe(cfg),
       registros: registros(cfg, fecha),
     })),
     (r) => r.createdAt.slice(11, 19) >= `${desde}:00` && r.createdAt.slice(11, 19) <= `${hasta}:59`,
   );
-  const tiendas = [
-    { id: 'normal', canal: 'normal' as const },
-    { id: 'turbo', canal: 'turbo' as const },
-  ];
   const portal = sucursales
     .filter((cfg) => cfg.rappiPortal)
-    .flatMap((cfg) => ordenesRappi(cfg, tiendas, pedidosRappi(cfg, fecha), fecha))
+    .flatMap((cfg) => ordenesRappi(cfg, tiendasDe(cfg), pedidosRappi(cfg, fecha), fecha))
     .filter((o) => o.hora >= `${desde}:00` && o.hora <= `${hasta}:59`);
   todas.push(...portal);
   ordenarOrdenes(todas);

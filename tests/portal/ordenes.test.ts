@@ -107,6 +107,10 @@ const sucursal = (
 ): SucursalOrdenes => ({
   companyId,
   lookerStoreId: 477,
+  tiendasRappi: [
+    { id: 'T1', canal: 'normal' },
+    { id: 'T2', canal: 'turbo' },
+  ],
   nombre,
   ciudad: 'Ciudad Juárez',
   registros: registros.map((r) => ({ ...r, companyId })),
@@ -247,6 +251,7 @@ describe('armarOrdenes: reglas del Excel de Finanzas (Orders Analysis, 14-dic)',
         {
           companyId: 477,
           lookerStoreId: 382,
+          tiendasRappi: [],
           nombre: 'Granja',
           ciudad: 'Guadalajara',
           registros: [reg({ id: 13, companyId: 612 })],
@@ -297,6 +302,7 @@ describe('ordenesRappi: pedidos del portal de Rappi', () => {
       fuenteLista: 'portal de Rappi',
       numeroPedidoRappi: '1000000001',
       storeId: 477,
+      idRappi: 'T1',
       productos: 1,
       personalizaciones: 1,
     });
@@ -304,7 +310,8 @@ describe('ordenesRappi: pedidos del portal de Rappi', () => {
     expect(os[0].lineas.reduce((t, l) => t + l.importeCent, 0)).toBe(8000);
     expect(os[0].lineas.reduce((t, l) => t + (l.listaCent ?? 0), 0)).toBe(10000);
     expect(os[0].lineas[1]).toMatchObject({ tipo: 'personalización', de: os[0].lineas[0].nombre });
-    expect(os[1]).toMatchObject({ canal: 'Rappi Turbo', formaPago: 'RAPPI TURBO', cobradoCent: 10000 });
+    expect(os[1]).toMatchObject({ canal: 'Rappi Turbo', idRappi: 'T2', cobradoCent: 10000 });
+    expect(os[1].formaPago).toBe('RAPPI TURBO');
   });
 
   it('fuera de la hora del centro, la hora se pasa a la zona de la sucursal (puede cambiar de día)', () => {
@@ -464,6 +471,7 @@ describe('Excel de Órdenes', () => {
     expect(hojas[0].filas[0]).toMatchObject({
       Orden: 1,
       'Store ID': 477,
+      'ID de Rappi': 'T1',
       'Forma de pago': 'TABLET - CARD',
       'Total de lista (MXN)': 103,
       'Descuento (MXN)': 9,
@@ -473,6 +481,12 @@ describe('Excel de Órdenes', () => {
     });
     // El número de tienda va en las tres hojas, también en Rappi.
     expect([hojas[1].filas[0]['Store ID'], hojas[2].filas[0]['Store ID']]).toEqual([477, 477]);
+    expect(hojas[1].filas[0]['ID de Rappi']).toBe('T1');
+    expect(hojas[2].filas[0]).toMatchObject({ 'ID de Rappi': 'T1', 'ID de Rappi Turbo': 'T2' });
+    // Sin tienda en Rappi va vacío; si no se pudo leer, se dice (no parece que no tenga).
+    const con = (tiendasRappi: SucursalOrdenes['tiendasRappi']) =>
+      hojasOrdenes(armarOrdenes([{ ...sucursal([reg({ id: 2 })]), tiendasRappi }]))[0].filas[0]['ID de Rappi'];
+    expect([con([]), con(null)]).toEqual([null, 'No se pudo leer']);
     expect(hojas[1].filas.map((f) => [f.Tipo, f.Nombre])).toEqual([
       ['Producto', 'LAT'],
       ['Personalización de LAT', 'Oatmilk'],
@@ -568,7 +582,13 @@ describe('ruta /api/sucursales/ordenes', () => {
     expect(d.ordenes.find((o) => o.fuente === 'Portal de Rappi')).toMatchObject({
       id: 1000000077,
       canal: 'Rappi Turbo',
+      idRappi: 'T2',
       sucursal: expect.stringContaining('Juárez'),
+    });
+    // Los del POS llevan las tiendas de Rappi de su sucursal.
+    expect(d.ordenes.find((o) => o.fuente === 'POS')).toMatchObject({
+      idRappi: 'T2',
+      tiendasRappi: [{ id: 'T2', canal: 'turbo' }],
     });
     expect(sesion.rpc).toHaveLength(1);
     expect(sesion.rpc[0]).toMatchObject({ fn: 'sucursales_rappi_portal', args: { p_company: 612 } });
@@ -591,6 +611,7 @@ describe('ruta /api/sucursales/ordenes', () => {
     sesion.rappi = null;
     const e = (await (await llamar('?fecha=2026-10-21')).json()) as RespuestaOrdenes;
     expect(e.total).toBe(2);
+    expect(e.ordenes[0]).toMatchObject({ idRappi: null, tiendasRappi: null });
     expect(e.lectura.incompletas).toEqual([expect.stringMatching(/Juárez \(Rappi\)$/)]);
   });
 

@@ -11,6 +11,12 @@ const NO_VIENE = 'No viene en la API del POS';
 const PORTAL = 'Pedido del portal de Rappi';
 const NO_VIENE_PORTAL = 'No viene en el portal de Rappi';
 
+const SIN_LEER = 'No se pudo leer';
+/** Vacío = la sucursal no tiene tienda en Rappi. */
+const idRappi = (o: Orden) => o.idRappi ?? (o.tiendasRappi === null ? SIN_LEER : null);
+const tiendaDe = (tiendas: Orden['tiendasRappi'], canal: 'normal' | 'turbo') =>
+  tiendas === null ? SIN_LEER : (tiendas.find((t) => t.canal === canal)?.id ?? null);
+
 /** `lecturas`: de ellas salen los avisos (qué sucursal y día no se leyó completo al descargar). */
 export function hojasOrdenes(
   ordenes: Orden[],
@@ -52,6 +58,7 @@ export function hojasOrdenes(
           Ciudad: o.ciudad,
           'Company ID': o.companyId,
           'Store ID': o.storeId,
+          'ID de Rappi': idRappi(o),
           Orden: o.id,
           Fuente: o.fuente,
           'Canal Rappi': o.canal,
@@ -101,6 +108,7 @@ export function hojasOrdenes(
         o.lineas.map((l) => ({
           Sucursal: o.sucursal,
           'Store ID': o.storeId,
+          'ID de Rappi': idRappi(o),
           Orden: o.id,
           Fuente: o.fuente,
           Fecha: o.fecha,
@@ -121,6 +129,8 @@ export function hojasOrdenes(
         .map(([sucursal, os]) => ({
           Sucursal: sucursal,
           'Store ID': os[0].storeId,
+          'ID de Rappi': tiendaDe(os[0].tiendasRappi, 'normal'),
+          'ID de Rappi Turbo': tiendaDe(os[0].tiendasRappi, 'turbo'),
           Ciudad: os[0].ciudad,
           Órdenes: os.length,
           'De ellas, Rappi del portal': os.filter((o) => o.fuente === 'Portal de Rappi').length,
@@ -163,6 +173,11 @@ export const FUENTES: [string, string, string][] = [
     'Store ID',
     'Número de tienda: lookerStoreId; en Rappi, el de la sucursal en la configuración del portal',
     'Store ID',
+  ],
+  [
+    'ID de Rappi',
+    'Tienda en el portal de Rappi: en un pedido de Rappi o Rappi Turbo, la que lo tomó; en los demás, la tienda de Rappi de la sucursal. Vacío = sin tienda en Rappi',
+    '—',
   ],
   ['Orden', 'id del POS; en Rappi, el número de pedido del portal', 'Order ID'],
   [

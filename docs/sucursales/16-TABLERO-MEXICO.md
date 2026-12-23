@@ -202,8 +202,10 @@ Vercel Cron (cada 10 min; 5:30 cierre de 8 días)
   precio normal ese día, la orden queda sin precio de lista y la pantalla dice cuántas son.
 - **Excel.** Vuelve a leer día por día y solo se habilita con el rango completo. Si alguna sucursal falla en esa lectura,
   sale en la hoja «Avisos de lectura».
-- **Número de tienda.** Cada pedido lleva el de su sucursal (`lookerStoreId`, el Store ID de Finanzas): columna «Tienda»,
-  ventana del pedido y columna «Store ID» del Excel. El portal de Rappi no lo manda; ahí sale de la configuración.
+- **Número de tienda.** Cada pedido lleva el de su sucursal (`lookerStoreId`, el Store ID de Finanzas): ventana del pedido
+  y columna «Store ID» del Excel. El portal de Rappi no lo manda; ahí sale de la configuración.
+- **ID de Rappi.** En un pedido de Rappi o Turbo, la tienda del portal que lo tomó; en los de mostrador o app, la tienda de
+  Rappi de la sucursal (en la tabla, la que no es Turbo; al abrir el pedido, las dos). «—» = sin tienda en Rappi.
 
 ## Pasos (cada uno con OK de Carlo)
 

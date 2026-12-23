@@ -17,6 +17,7 @@
 import { centavos, type Origen } from './normalizar';
 import { etiquetaPago } from './metricas';
 import type { CanalRappi, PedidoRappi } from './rappi-portal';
+import type { TiendaRappi } from './rappi-tiendas';
 import { lineasDe as lineasRappi, pedidoRappiAPos } from './rappi-pos';
 
 type Custom = { defaultCode?: string | null; productName: string; amount: number; discount: number };
@@ -38,7 +39,11 @@ export type RegistroPos = {
 };
 /** `lookerStoreId`: el número de tienda (config), el mismo del encabezado de cada sucursal y del Excel de Finanzas. */
 type SucursalOrden = { companyId: number; lookerStoreId: number; nombre: string; ciudad: string };
-export type SucursalOrdenes = SucursalOrden & { registros: RegistroPos[] };
+/** `tiendasRappi`: las de la sucursal en el portal de Rappi ([] = no tiene; null = no se pudieron leer). */
+export type SucursalOrdenes = SucursalOrden & {
+  registros: RegistroPos[];
+  tiendasRappi: TiendaRappi[] | null;
+};
 
 export type FuenteLista =
   'lista' | 'descuento del pedido' | 'precio del día' | 'sin precio' | 'portal de Rappi';
@@ -61,6 +66,10 @@ export interface Orden {
   ciudad: string;
   /** Número de tienda (Store ID de Finanzas). */
   storeId: number;
+  /** Pedido de Rappi: la tienda del portal que lo tomó. Los demás: la tienda de Rappi de la sucursal (la que no es Turbo). */
+  idRappi: string | null;
+  /** Todas las de la sucursal; null = no se pudieron leer. */
+  tiendasRappi: TiendaRappi[] | null;
   fecha: string;
   hora: string;
   origen: Origen;
@@ -145,7 +154,8 @@ export function armarOrdenes(
 ): Orden[] {
   const precio = preciosDelDia(sucursales);
   const ordenes: Orden[] = [];
-  for (const s of sucursales)
+  for (const s of sucursales) {
+    const idRappi = s.tiendasRappi?.find((t) => t.canal === 'normal')?.id ?? s.tiendasRappi?.[0]?.id ?? null;
     for (const r of s.registros) {
       // Rappi viene del portal (ordenesRappi): lo que el POS cobra como RAPPI no se cuenta, como en Ventas (#136).
       if (r.companyId !== s.companyId || r.paymentMethod === 'RAPPI' || !filtro(r)) continue;
@@ -193,6 +203,8 @@ export function armarOrdenes(
         sucursal: s.nombre,
         ciudad: s.ciudad,
         storeId: r.lookerStoreId ?? s.lookerStoreId,
+        idRappi,
+        tiendasRappi: s.tiendasRappi,
         fecha,
         hora: resto.slice(0, 8),
         origen:
@@ -229,6 +241,7 @@ export function armarOrdenes(
         lineas,
       });
     }
+  }
   return ordenarOrdenes(ordenes);
 }
 
@@ -257,6 +270,7 @@ export function ordenesRappi(
   fecha: string,
 ): Orden[] {
   const canalDe = new Map(tiendas.map((t) => [t.id, t.canal]));
+  const tiendasRappi = tiendas.map(({ id, canal }) => ({ id, canal }));
   const ordenes: Orden[] = [];
   for (const p of pedidos) {
     const x = pedidoRappiAPos(p, s.zona);
@@ -299,6 +313,8 @@ export function ordenesRappi(
       ciudad: s.ciudad,
       // El portal de Rappi no manda el número de tienda: es el de la sucursal.
       storeId: s.lookerStoreId,
+      idRappi: p.tienda,
+      tiendasRappi,
       fecha: x.fecha,
       hora: x.hora,
       origen: 'rappi',
