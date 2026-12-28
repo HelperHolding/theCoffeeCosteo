@@ -5,7 +5,7 @@ import { Activity, ArrowUpRight } from 'lucide-react';
 import type { RespuestaVivo } from '@/lib/sucursales/contratos';
 import { Delta } from './colores';
 import { dinero, hace, numero } from './formato';
-import { useLectura } from './use-lectura';
+import { REFRESCO_POS_MS, useLectura } from './use-lectura';
 import { ConInfo } from '@/components/portal/con-info';
 import { infoHoy } from './info-tableros';
 
@@ -45,7 +45,7 @@ export function TarjetaHoy({
   }, [visible]);
   const url = visible ? `/api/sucursales/${companyId}/vivo?origen=todos` : null;
   const { datos, error } = useLectura<RespuestaVivo>(url, {
-    intervaloMs: 60_000,
+    intervaloMs: REFRESCO_POS_MS,
   });
   const errorHoy = datos?.lecturas.hoy.estado === 'error';
   const tarjeta = (

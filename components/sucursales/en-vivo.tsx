@@ -38,7 +38,7 @@ import {
   textoConciliacion,
   variacionTexto,
 } from './formato';
-import { useLectura } from './use-lectura';
+import { REFRESCO_POS_MS, useLectura } from './use-lectura';
 import { useSonidoVentas } from './sonido-ventas';
 import { NetoRappi } from './neto-rappi';
 import { VentasRango } from './ventas-rango';
@@ -195,7 +195,7 @@ export function EnVivo({
   const { datos, error, cargando, recibidoEn, recargar } = useLectura<RespuestaVivo>(
     rango ? null : `${api}/${companyId}/vivo?origen=${origen}${esHoy ? '' : `&fecha=${dia}`}`,
     // Un día cerrado no cambia: sin refresco periódico.
-    { intervaloMs: esHoy ? 60_000 : undefined },
+    { intervaloMs: esHoy ? REFRESCO_POS_MS : undefined },
   );
   // Excel de la vista: el día con todas sus horas, productos, pagos y los últimos pedidos con su detalle.
   const hojas = useMemo(() => (!rango && datos ? hojasVivo(datos) : null), [rango, datos]);

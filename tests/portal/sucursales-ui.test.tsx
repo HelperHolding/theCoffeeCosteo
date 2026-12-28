@@ -248,18 +248,18 @@ describe('En vivo', () => {
     expect(within(screen.getByRole('alert')).queryByRole('button')).toBeNull();
   });
 
-  it('refresca cada 60 s solo con la pestaña visible y sin solapar peticiones', async () => {
+  it('refresca cada 65 s (más del minuto mínimo con el POS) solo con la pestaña visible y sin solapar peticiones', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     render(<EnVivo companyId={612} origen="todos" />);
     await responder(0, vivoTodos);
     const visibilidad = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    act(() => vi.advanceTimersByTime(60_000));
+    act(() => vi.advanceTimersByTime(65_000));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     visibilidad.mockReturnValue('visible');
-    act(() => vi.advanceTimersByTime(60_000));
+    act(() => vi.advanceTimersByTime(65_000));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     // Con una petición en vuelo, el siguiente tick no lanza otra.
-    act(() => vi.advanceTimersByTime(60_000));
+    act(() => vi.advanceTimersByTime(65_000));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await responder(1, vivoTodos);
     act(() => document.dispatchEvent(new Event('visibilitychange')));

@@ -2,6 +2,12 @@
 import { publica } from '@/lib/ruta';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+/**
+ * Cada cuánto se relee «hoy» del POS. Un poco más del minuto mínimo entre consultas (lib/sucursales/lectura.ts): a los
+ * 60 s justos la lectura anterior aún está vigente y la pantalla recibiría la misma, con ventas de hasta 2 minutos.
+ */
+export const REFRESCO_POS_MS = 65_000;
+
 export interface ErrorLecturaUi {
   status: number;
   mensaje: string;

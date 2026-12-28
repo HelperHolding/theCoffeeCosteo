@@ -167,6 +167,7 @@ Vercel Cron (cada 10 min; 5:35 cierre de 8 días)
     (sin UUID de transacción). No es un candado: dos instancias en el mismo instante sí pueden pedir lo mismo.
   - Se entiende por sucursal. Un minuto entre dos consultas cualesquiera haría que un corte de 92 sucursales tardara
     más de hora y media.
+  - En vivo y las tarjetas del Directorio se actualizan cada 65 s: a los 60 justos recibirían la lectura anterior.
   - El corte guarda la hora en que se leyó el POS, no la del cron: puede usar una lectura de hace menos de un minuto.
   - Quedan fuera los reintentos de una consulta que falló (429, 5xx o red: a lo más 2, respetando `Retry-After`), las
     páginas de una misma lectura, repetirla una vez si entró un pedido mientras se recorrían sus páginas (solo con más
