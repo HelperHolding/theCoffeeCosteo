@@ -376,6 +376,10 @@ const configuradas: ConfigSucursal[] = [
   // Es otra tienda que Mercado Romina (843). Sin tienda en el CRM. Rappi del portal desde la migración 139:
   // «The Coffee Paseo Tabasco» (MX1930511182, sin Turbo).
   conPortal(delPos('Villahermosa')(823, 733, 'Paseo Tabasco', 'Paseo Tabasco')),
+  // Campestre Morelia, primera de Michoacán, abrió el 28-dic-2026 (pedido de Carlos ese día): «The Coffee Campestre
+  // Morelia» en la API (lookerStoreId 727) y apertura 727 «Campestre Morelia» del sitio viejo, que enlaza sus pedidos de
+  // la Comercializadora. Sin tienda en el CRM ni en Rappi: entra solo con el POS.
+  delPos('Morelia')(814, 727, 'Campestre Morelia', 'Campestre'),
 ];
 
 /**
@@ -464,6 +468,7 @@ const APERTURAS: Record<number, string> = {
   802: '2026-12-18',
   805: '2026-12-17',
   808: '2026-12-17',
+  814: '2026-12-28',
   823: '2026-12-22',
   843: '2026-12-17',
 };
