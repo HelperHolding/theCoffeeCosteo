@@ -37,11 +37,11 @@ import {
 } from './metricas';
 import { costear, type DatosCosteo } from './costeo';
 import { consumir, type DatosConsumo } from './consumo';
+import { __reiniciarLecturas, leerPedidosCompartidos, leidaConDiaAbierto, restoIntervalo } from './lectura';
 import { normalizar, type PedidoNormal } from './normalizar';
 import {
   dependenciasReales,
   leerCatalogo,
-  leerPedidos,
   mensajeError,
   type CodigoError,
   type Dependencias,
@@ -76,15 +76,19 @@ export function __reiniciarParaPruebas(d: Dependencias = dependenciasReales) {
   deps = d;
   lecturas.limpiar();
   catalogo.limpiar();
+  __reiniciarLecturas();
 }
 
 export const hoyLocal = (cfg: ConfigSucursal) => enZona(new Date(deps.ahora()), cfg.zona);
 
-/** TTL: hoy 45 s; cerrada reciente (≤ 3 días) 10 min; cerrada antigua 6 h; parcial o error 15 s. */
+/**
+ * TTL: leída con el día abierto, hasta cumplir el minuto de su lectura; cerrada reciente (≤ 3 días) 10 min; cerrada
+ * antigua 6 h; parcial o error 15 s (el minuto con el POS lo cuida lectura.ts, no este plazo).
+ */
 function ttl(cfg: ConfigSucursal, l: LecturaNormal) {
-  if (l.estado !== 'completa') return 15_000;
   const hoy = hoyLocal(cfg).fecha;
-  if (l.hasta >= hoy) return 45_000;
+  if (l.estado !== 'completa') return 15_000;
+  if (leidaConDiaAbierto(l.leidoEn, l.hasta, cfg.zona)) return restoIntervalo(l.leidoEn, deps.ahora());
   return diasEntre(l.hasta, hoy) <= 3 ? 600_000 : 21_600_000;
 }
 
@@ -114,7 +118,7 @@ export async function leerVentana(
     async () => {
       const identidad = await verificarIdentidad(cfg);
       if (identidad) return fallo(desde, hasta, identidad);
-      const cruda = await leerPedidos(cfg.companyId, desde, hasta, deps);
+      const cruda = await leerPedidosCompartidos(cfg.companyId, desde, hasta, deps);
       const n = normalizar(cruda.registros, cfg, { desde, hasta });
       const codigos = cruda.errores.map((e) => e.codigo);
       const avisos = [...new Set(codigos)].map((c) => mensajeError[c]);
@@ -145,7 +149,7 @@ export async function leerVentana(
 
 /**
  * Periodo largo (hasta 62 días) leído DÍA POR DÍA: cada día cerrado queda en caché con su TTL largo y solo hoy se
- * relee a los 45 s. En 532, 62 días: 16 s en una sola lectura frente a 6.8 s por días (4 en paralelo, el semáforo del
+ * relee al minuto. En 532, 62 días: 16 s en una sola lectura frente a 6.8 s por días (4 en paralelo, el semáforo del
  * proveedor). Mismos pedidos que una lectura única; si falla algún día, el periodo es parcial (nunca venta cero).
  */
 export async function leerDias(cfg: ConfigSucursal, desde: string, hasta: string): Promise<LecturaNormal> {

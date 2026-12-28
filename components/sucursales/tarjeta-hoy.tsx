@@ -11,7 +11,7 @@ import { infoHoy } from './info-tableros';
 
 /**
  * Tarjeta del directorio con "hoy": reutiliza la ruta de En vivo de ESA sucursal (misma autorización y
- * caché de 45 s). Solo se monta para sucursales asignadas al usuario; un error se muestra como tal.
+ * caché de un minuto). Solo se monta para sucursales asignadas al usuario; un error se muestra como tal.
  * Lectura diferida: con 13 sucursales el directorio en frío pedía 27 lecturas a la API (5.4 s la más lenta;
  * docs/sucursales/13), así que cada tarjeta lee hasta que entra en pantalla y desde ahí refresca cada minuto.
  */

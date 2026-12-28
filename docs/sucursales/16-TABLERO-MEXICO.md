@@ -127,7 +127,7 @@ sin estado se lista como «sin estado asignado»; no se pierde.
 ## Cómo funciona
 
 ```
-Vercel Cron (cada 10 min; 5:30 cierre de 8 días)
+Vercel Cron (cada 10 min; 5:35 cierre de 8 días)
    └─ /api/sucursales/corte  (CRON_SECRET)
         └─ por sucursal configurada: leerVentana + conRappi   ← lo mismo que su página
              └─ resumirDia → sucursales_resumen_dia (llave de servicio)
@@ -158,7 +158,19 @@ Vercel Cron (cada 10 min; 5:30 cierre de 8 días)
 - **Tamaño:** cada renglón pesa unos 4–6 KB. Los tramos de 10 min se borran a los 8 días; las horas y los productos
   quedan. Con 79 sucursales son unos 100–150 MB al año.
 - **Carga en la API del POS:** una lectura de hoy por sucursal cada 10 minutos. Con 79 sucursales tarda ~17 s, medido
-  hoy con 4 lecturas a la vez. El cierre de las 5:30 relee 8 días.
+  hoy con 4 lecturas a la vez. El cierre de las 5:35 relee 8 días (antes 5:30, a la
+  vez que un corte de 10 minutos: pedían hoy dos veces).
+- **Una consulta por minuto (Brasil, 2026-12-28):** el proveedor pidió no repetir una consulta a Orders antes de 60 s.
+  - `lib/sucursales/lectura.ts` es la única puerta del portal a los pedidos: la misma sucursal y periodo se pide a lo
+    más una vez por minuto, sin importar qué pantalla la pida, si se tocó «Actualizar» o si la lectura falló.
+  - La lectura se comparte entre las instancias de Vercel con la Runtime Cache, solo con los campos que usa el portal
+    (sin UUID de transacción). No es un candado: dos instancias en el mismo instante sí pueden pedir lo mismo.
+  - Se entiende por sucursal. Un minuto entre dos consultas cualesquiera haría que un corte de 92 sucursales tardara
+    más de hora y media.
+  - El corte guarda la hora en que se leyó el POS, no la del cron: puede usar una lectura de hace menos de un minuto.
+  - Quedan fuera los reintentos de una consulta que falló (429, 5xx o red: a lo más 2, respetando `Retry-After`), las
+    páginas de una misma lectura, repetirla una vez si entró un pedido mientras se recorrían sus páginas (solo con más
+    de 500 pedidos) y los scripts que se corren a mano.
 
 ## Verificación
 

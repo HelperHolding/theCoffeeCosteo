@@ -12,7 +12,7 @@ Cada corte que guarda un día de una sucursal en `sucursales_resumen_dia` guarda
 | Camino | Cuándo | Qué guarda |
 |---|---|---|
 | Cron | Cada 10 minutos | Hoy de cada sucursal |
-| Cierre | 5:30 de la Ciudad de México, `?dias=8` | Hoy y los 7 días cerrados anteriores |
+| Cierre | 5:35 de la Ciudad de México, `?dias=8` | Hoy y los 7 días cerrados anteriores |
 | Historial | A mano, `scripts/sucursales/corte.ts` | Las fechas que se pidan, de 7 en 7 días |
 
 - Las líneas salen de `lineasBi` (`lib/bi/lineas.ts`): una fila por línea del pedido, con el importe de la línea más sus
