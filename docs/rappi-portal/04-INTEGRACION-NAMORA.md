@@ -24,7 +24,10 @@ No hay migración. Todo se lee de lo que el cron ya guarda (`sucursales_rappi_po
    - una línea por unidad, con códigos y personalizaciones del POS;
    - descuento = el que paga el aliado.
 
-   Los cancelados y rechazados no suman.
+   Los cancelados y rechazados no suman. Desde el 2026-12-28 tampoco un pedido que se quedó a medias (creado, en tienda o
+   en camino) y ya no aparece en el portal: `revisar = true` sin llegar a terminado (`cuentaComoVenta`). Del 4-nov al
+   26-dic hubo 31, por $6,628 antes de descuentos; en el cotejo del 21 al 27-dic Rappi no trae ninguno de los 3 suyos.
+   Los días ya guardados se recalculan con `recalcular-historial.ts --rappi-desaparecidas`.
 
 2. `conRappi` (`lib/sucursales/datos.ts`) suma esos pedidos a la lectura del POS del mismo periodo, en En vivo,
    Tendencias, Productos, Pedidos, Costeo y Consumo:

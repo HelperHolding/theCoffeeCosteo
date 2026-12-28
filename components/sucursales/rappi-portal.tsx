@@ -10,7 +10,12 @@ import {
   ReceiptText,
   ShoppingBag,
 } from 'lucide-react';
-import type { CanalRappi, ClaseEstado, RappiPortalVista } from '@/lib/sucursales/rappi-portal';
+import {
+  cuentaComoVenta,
+  type CanalRappi,
+  type ClaseEstado,
+  type RappiPortalVista,
+} from '@/lib/sucursales/rappi-portal';
 import { Kpi, Tarjeta, Vacio } from '@/components/portal/piezas';
 import { claseCampo } from '@/lib/crm/formato';
 import { BarraCelda, COLOR_ORIGEN, Etiqueta, TIPOS, type TipoPersonalizacion } from './colores';
@@ -222,7 +227,7 @@ export function RappiPortal({
                     valor={numero(t.enDisputa)}
                     icono={AlertTriangle}
                     tono={t.enDisputa ? 'bajo' : 'neutro'}
-                    nota={t.otros ? `${numero(t.otros)} en otro estado (en curso)` : undefined}
+                    nota={t.otros ? `${numero(t.otros)} sin terminar` : undefined}
                   />
                 </div>
               )}
@@ -416,7 +421,11 @@ function EncabezadoPedido({ p }: { p: PedidoVista }) {
           Con reclamo{p.estado_disputa ? ` (${p.estado_disputa})` : ''}
         </p>
       )}
-      {p.revisar && <p className="mt-1 text-xs text-muted-foreground">Ya no aparece en el portal</p>}
+      {p.revisar && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Ya no aparece en el portal{cuentaComoVenta(p) ? '' : ': no cuenta como venta'}
+        </p>
+      )}
       <p className="mt-1 text-xs text-muted-foreground">{p.metodo_pago ?? 'Pago sin dato'}</p>
     </>
   );

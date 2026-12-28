@@ -24,6 +24,8 @@ import { sumarDias } from '../../lib/sucursales/tiempo';
  *   al POS), en todo el historial; ignora --todos-desde.
  *   --promos-rappi: solo los pares con pedidos de Rappi que cambian con la migración 135 (promociones «Te descontamos
  *   $80», que no vienen dentro del descuento del aliado). Correr DESPUÉS de aplicarla. No toca el consumo por día.
+ *   --rappi-desaparecidas: solo los pares con pedidos de Rappi que se quedaron a medias y ya no aparecen en el portal
+ *   (cuentaComoVenta, 2026-12-28). Correr DESPUÉS de publicar esa regla.
  */
 const args = process.argv.slice(2);
 const opcion = (n: string) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
@@ -112,8 +114,19 @@ const conPromo = promosRappi
       ).map((x) => x.k),
     )
   : null;
-/** Pares elegidos por --codigos o --promos-rappi; null = el criterio general (--todos-desde y afectados). */
-const elegidos = conCodigo ?? conPromo;
+const desaparecidas = args.includes('--rappi-desaparecidas');
+if (desaparecidas && (codigos || promosRappi))
+  throw new Error('--rappi-desaparecidas no se combina con --codigos ni --promos-rappi');
+const conDesaparecida = desaparecidas
+  ? new Set(
+      (
+        await sql(`select distinct company_id || '|' || fecha_local k from rappi_pedidos
+          where revisar and estado !~ '^cancel' and estado not in ('finished', 'pending_review')`)
+      ).map((x) => x.k),
+    )
+  : null;
+/** Pares elegidos por una de esas opciones; null = el criterio general (--todos-desde y afectados). */
+const elegidos = conCodigo ?? conPromo ?? conDesaparecida;
 
 const clave = (c: number, f: string) => `${c}|${f}`;
 const conBi = new Map(cargas.map((c) => [clave(c.company_id, c.fecha), c]));
@@ -144,6 +157,7 @@ console.log(
     todosDesde: elegidos ? null : todosDesde,
     codigos,
     promosRappi,
+    desaparecidas,
     pares: validos.length,
     conBi: validos.filter((p) => conBi.has(p.k)).length,
     soloResumen: validos.filter((p) => !conBi.has(p.k)).length,

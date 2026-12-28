@@ -596,6 +596,17 @@ describe('pedido de Rappi en la forma del POS', () => {
       pedidoRappiAPos({ ...pedido('3', 'finished', [producto('Iced Latte', 89)]), bruto: 90 })!.cuadra,
     ).toBe(false);
   });
+  it('un pedido a medias que ya no aparece en el portal no es venta; en curso o terminado, sí', () => {
+    const venta = (estado: string, revisar: boolean) =>
+      pedidoRappiAPos({ ...pedido('2498562478', estado, [producto('Iced Latte', 89)]), revisar })?.ventaCent ?? null;
+    for (const estado of ['created', 'in_store', 'on_the_route']) {
+      expect(venta(estado, false), estado).toBe(8900);
+      expect(venta(estado, true), estado).toBeNull();
+    }
+    // Ya terminado: es venta aunque una lectura no lo traiga.
+    for (const estado of ['finished', 'pending_review']) expect(venta(estado, true), estado).toBe(8900);
+    expect(venta('canceled', true)).toBeNull();
+  });
   it('venta neta = bruto − descuento que paga la tienda; Pro Rewards aparte; líneas prorrateadas a la venta', () => {
     const base = pedido('2950000002', 'finished', [producto('Iced Latte', 89), producto('Brownie', 59)]);
     const p = pedidoRappiAPos({ ...base, descuento_aliado: 30, descuento_venta: 12.5 })!;

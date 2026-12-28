@@ -61,6 +61,16 @@ export const claseEstado = (estado: string): ClaseEstado =>
       ? 'terminado'
       : 'otro';
 
+/**
+ * ¿El pedido cuenta como venta? Los terminados y los que siguen en curso sí; los cancelados no. Tampoco uno que se quedó
+ * a medias y ya no aparece en el portal (`revisar`): Rappi no lo da por terminado, y a veces hay otro igual hecho minutos
+ * después (docs/rappi-portal/04). Si vuelve a aparecer, el lector quita la marca y cuenta otra vez.
+ */
+export const cuentaComoVenta = (p: Pick<PedidoRappi, 'estado' | 'revisar'>): boolean => {
+  const clase = claseEstado(p.estado);
+  return clase === 'terminado' || (clase === 'otro' && !p.revisar);
+};
+
 const cent = (pesos: number) => Math.round(pesos * 100);
 /** Nombres del menú de Rappi con espacios sobrantes («Crea tu The Coffee »): se agrupan sin ellos. */
 export const nombreRappi = (s: string) => s.replace(/\s+/g, ' ').trim();
