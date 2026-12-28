@@ -10,7 +10,7 @@ export class CacheTtl<T> {
 
   constructor(
     private readonly max = 100,
-    private readonly reloj: () => number = Date.now,
+    private readonly reloj: () => number = () => Date.now(),
   ) {}
 
   /**
@@ -31,6 +31,8 @@ export class CacheTtl<T> {
     const p = cargar()
       .then((valor) => {
         const creado = this.reloj();
+        // Las vencidas ya no se entregan: fuera, para no ocupar memoria.
+        for (const [k, x] of this.datos) if (x.expira <= creado) this.datos.delete(k);
         this.datos.delete(clave);
         this.datos.set(clave, { valor, creado, expira: creado + ttl(valor) });
         while (this.datos.size > this.max) this.datos.delete(this.datos.keys().next().value!);

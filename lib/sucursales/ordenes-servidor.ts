@@ -4,7 +4,8 @@ import type { servidor } from '../supabase/servidor';
 import { CacheTtl, semaforo } from './cache';
 import { VERSION_DATOS, type ConfigSucursal } from './config';
 import { hoyLocal, verificarIdentidad } from './datos';
-import { dependenciasReales, leerPedidos, mensajeError, type Dependencias } from './proveedor';
+import { __reiniciarLecturas, leerPedidosCompartidos, leidaConDiaAbierto, restoIntervalo } from './lectura';
+import { dependenciasReales, mensajeError, type Dependencias } from './proveedor';
 import { PedidoApi } from './normalizar';
 import {
   armarOrdenes,
@@ -32,6 +33,8 @@ interface DiaCrudo {
   estado: 'completa' | 'parcial' | 'error';
   aviso: string | null;
   registros: RegistroPos[];
+  /** Cuándo se leyó el POS. */
+  leidoEn?: number;
 }
 
 let deps: Dependencias = dependenciasReales;
@@ -68,12 +71,18 @@ export function __reiniciarOrdenesParaPruebas(d: Dependencias = dependenciasReal
   deps = d;
   dias.limpiar();
   diasRappi.limpiar();
+  __reiniciarLecturas();
 }
 
-/** Mismos TTL que las lecturas de Sucursales: hoy 45 s; ≤ 3 días 10 min; más viejo 6 h; parcial o error 5 s, para
- * que «Volver a leer» sí vuelva a leer. */
-function ttl(cfg: ConfigSucursal, fecha: string, d: { estado: string }) {
+/**
+ * Mismos TTL que las lecturas de Sucursales: leída con el día abierto, hasta cumplir el minuto de su lectura (Rappi,
+ * que no sale del POS, 45 s); ≤ 3 días 10 min; más viejo 6 h; parcial o error 5 s, para que «Volver a leer» sí vuelva a
+ * leer (el minuto con el POS lo cuida lectura.ts, no este plazo).
+ */
+function ttl(cfg: ConfigSucursal, fecha: string, d: { estado: string; leidoEn?: number }) {
   if (d.estado !== 'completa') return 5_000;
+  if (d.leidoEn !== undefined && leidaConDiaAbierto(d.leidoEn, fecha, cfg.zona))
+    return restoIntervalo(d.leidoEn, deps.ahora());
   const hoy = hoyLocal(cfg).fecha;
   if (fecha >= hoy) return 45_000;
   return diasEntre(fecha, hoy) <= 3 ? 600_000 : 21_600_000;
@@ -112,7 +121,7 @@ function cargarDia(
         if (abandonada()) throw new Abandonada();
         return deps.ahora() - pedida > ESPERA_MAXIMA_MS
           ? null
-          : await leerPedidos(cfg.companyId, fecha, fecha, deps);
+          : await leerPedidosCompartidos(cfg.companyId, fecha, fecha, deps);
       });
       if (!r) return { estado: 'error', aviso: mensajeError['tiempo-agotado'], registros: [] };
       if (r.paginas === 0 && r.errores.length)
@@ -142,6 +151,7 @@ function cargarDia(
             ? mensajeError[r.errores[0].codigo]
             : null,
         registros,
+        leidoEn: r.leidoEn,
       };
     },
     (d) => ttl(cfg, fecha, d),

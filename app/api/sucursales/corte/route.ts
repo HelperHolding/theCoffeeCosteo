@@ -7,7 +7,7 @@ export const maxDuration = 300;
 
 /**
  * Corte del Tablero de México (docs/sucursales/16), llamado por Vercel Cron con `Authorization: Bearer CRON_SECRET`:
- * cada 10 min, hoy; a las 5:30 de la Ciudad de México, `?dias=8` (hoy y los 7 días cerrados anteriores, para que
+ * cada 10 min, hoy; a las 5:35 de la Ciudad de México, `?dias=8` (hoy y los 7 días cerrados anteriores, para que
  * entren los cambios tardíos de Rappi y el cierre del día). Sin CRON_SECRET configurado no corre.
  */
 export async function GET(req: Request) {

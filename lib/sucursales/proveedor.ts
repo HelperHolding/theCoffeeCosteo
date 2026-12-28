@@ -80,7 +80,7 @@ export interface Dependencias {
 export const dependenciasReales: Dependencias = {
   fetch: (...a) => fetch(...a),
   esperar: (ms) => new Promise((r) => setTimeout(r, ms)),
-  ahora: Date.now,
+  ahora: () => Date.now(),
   token: () => process.env.THECOFFEE_API_TOKEN || undefined,
 };
 

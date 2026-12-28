@@ -178,6 +178,26 @@ describe('cortar: guarda también el BI', () => {
     expect(rpc.p_leido_en).toBe(fila.leido_en);
   });
 
+  it('hoy con una lectura de hace 45 s: el corte queda a la hora de la lectura, no del cron', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // 12:10:05 en la Ciudad de México: con la hora del cron, el tramo 12:00–12:10 contaría como completo.
+      vi.setSystemTime(new Date('2026-10-21T18:10:05Z'));
+      const { db, llamadas } = clienteCorte({ existentes: [base.companyId] });
+      const leidoEn = Date.parse('2026-10-21T18:09:20Z');
+      await cortar(db, {
+        sucursales: [{ ...cfg(false), zona: 'America/Mexico_City' }],
+        leer: async () => ({ ...lectura('completa'), leidoEn }),
+      });
+      const [fila] = llamadas.find((l) => l.que === 'upsert' && l.tabla === 'sucursales_resumen_dia')!.args as {
+        corte_segundo: number; leido_en: string;
+      }[];
+      expect(fila).toMatchObject({ corte_segundo: 12 * 3600 + 9 * 60 + 20, leido_en: '2026-10-21T18:09:20.000Z' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('un día con estado error no llama a bi_guardar_dia', async () => {
     const { db, llamadas } = clienteCorte({ existentes: [base.companyId] });
     const r = await cortar(db, {

@@ -12,7 +12,7 @@ import type { PedidoNormal } from './normalizar';
 import type { PedidoRappi } from './rappi-portal';
 import { mismaHoraQueRappi, pedidoRappiAPos } from './rappi-pos';
 import { resumirDia, type FilaResumen } from './resumen';
-import { sumarDias } from './tiempo';
+import { enZona, sumarDias } from './tiempo';
 
 /**
  * Corte del Tablero de México (docs/sucursales/16): por cada sucursal configurada, lee sus días con las MISMAS
@@ -355,8 +355,15 @@ export async function cortar(
   // lectura cuenta su presupuesto de 25 s mientras espera turno y muchas se agotan (historial del 2026-11-03: 35 de 161
   // días sin leer en el primer bloque).
   const cortarUno = async ({ cfg, fecha, corte }: (typeof trabajos)[number]) => {
-    const leidoEn = new Date();
+    let leidoEn = new Date();
+    let corteSegundo = corte;
     const l = await leer(cfg, fecha, corte);
+    // Hoy puede venir de una lectura de hace menos de un minuto (lectura.ts): el corte es a la hora en que se leyó.
+    const lectura = enZona(new Date(l.leidoEn), cfg.zona);
+    if (corte < 86400 && lectura.fecha === fecha && lectura.segundo < corte) {
+      leidoEn = new Date(l.leidoEn);
+      corteSegundo = lectura.segundo;
+    }
     if (l.estado === 'error') {
       fallidas.push({ companyId: cfg.companyId, fecha, motivo: l.error ?? 'error' });
       return;
@@ -366,7 +373,7 @@ export async function cortar(
         companyId: cfg.companyId,
         fecha,
         leidoEn,
-        corteSegundo: corte,
+        corteSegundo,
         completa: l.estado === 'completa',
         pedidos: l.pedidos,
         catalogo: cat,
