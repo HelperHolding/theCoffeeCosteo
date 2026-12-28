@@ -1,5 +1,5 @@
 import { prorratear, type CustomNormal, type LineaNormal, type PedidoNormal } from './normalizar';
-import type { PedidoRappi, ProductoRappi } from './rappi-portal';
+import { cuentaComoVenta, type PedidoRappi, type ProductoRappi } from './rappi-portal';
 import { enZona } from './tiempo';
 
 /**
@@ -715,9 +715,6 @@ export function lineasDe(x: ProductoRappi): (LineaNormal & { partes?: ParteLinea
   }));
 }
 
-/** Estados que suman: terminados y en curso. Cancelados y rechazados no son venta. */
-const sumaVenta = (estado: string) => !/^cancel/.test(estado);
-
 /**
  * Zona en la que el portal manda `created_at` de TODAS las tiendas (comprobado el 2026-11-15 con el número de pedido,
  * que es correlativo en todo el país: los de Tijuana y Hermosillo calzan con los de CDMX sin desfase). Por eso una
@@ -761,11 +758,11 @@ export function mismaHoraQueRappi(zona: string, fecha: string): boolean {
 }
 
 /**
- * Un pedido de Rappi en la forma del POS (origen «rappi»), o null si fue cancelado o rechazado. `zona` es la de la
- * sucursal (config): la hora del portal se convierte a ella.
+ * Un pedido de Rappi en la forma del POS (origen «rappi»), o null si no cuenta como venta (cuentaComoVenta).
+ * `zona` es la de la sucursal (config): la hora del portal se convierte a ella.
  */
 export function pedidoRappiAPos(p: PedidoRappi, zona: string = ZONA_RAPPI): PedidoNormal | null {
-  if (!sumaVenta(p.estado)) return null;
+  if (!cuentaComoVenta(p)) return null;
   const c = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2}):(\d{2})/.exec(p.creado);
   if (!c) return null;
   const local = horaRappiEnZona(c[1], Number(c[2]) * 3600 + Number(c[3]) * 60 + Number(c[4]), zona);
