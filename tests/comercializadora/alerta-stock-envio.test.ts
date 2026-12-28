@@ -2,23 +2,17 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { correrAlertaStock, type DepsAlerta } from '@/lib/comercializadora/alertaStockEnvio';
-import type { FilaAlerta } from '@/lib/comercializadora/alertaStock';
+import type { DatosCorreo } from '@/lib/comercializadora/alertaStockCorreo';
+import { datosCorreo } from './correo-fixture';
 
-const fila = (o: Partial<FilaAlerta>): FilaAlerta => ({
-  nivel: 'agotado', sku: 'A', nombre: 'Vaso', estatus: 'Compra Recurrente', proveedor: 'P', categoria: 'DES', disponible: 0, fisico: null, faltante: 0,
-  ventaDiaria: 1, dias: 0, enCamino: 0, llega: null, llegaTarde: false, llegaAtrasada: false, minimo: 5, maximo: 10, bajoMinimo: true,
-  pedir: 10, monto: 100, sinCosto: false, alta: null, nuevo: false, ...o,
-});
-const alerta = (filas: FilaAlerta[]) => ({
-  alerta: { filas, conteo: { agotado: filas.filter((f) => f.nivel === 'agotado').length, porAgotarse: 0, pedir: filas.filter((f) => f.nivel === 'pedir').length, vigilar: 0, sinVenta: 0 }, montoPedir: 100 },
-  ultimaSync: '2026-11-30T12:50:00Z', maxEdadSyncHoras: 2, sinMinimos: false, ventaPlan: null, hoy: '2026-11-30',
-});
+const conAlerta = (): DatosCorreo => datosCorreo([{ sku: 'A', inventario: 0, pedir: 10 }]);
+const sinAlerta = (): DatosCorreo => datosCorreo([]);
 const libre = { ok: false, enCurso: false, enviadosA: [] as string[] };
 function deps(o: Partial<DepsAlerta> & { cfg?: unknown } = {}) {
   const d = {
     ahora: () => new Date('2026-11-30T13:00:00Z'),
     config: vi.fn(async () => o.cfg ?? { alerta_stock: { activo: true, compras: ['c@x.com'], ventas: ['c@x.com', 'v@x.com'] }, auto: { correos: ['ti@x.com'] } }),
-    leer: vi.fn(async () => alerta([fila({})])),
+    leer: vi.fn(async () => conAlerta()),
     estadoHoy: vi.fn(async () => libre),
     iniciar: vi.fn(async () => 7),
     fallaAnterior: vi.fn(async () => false),
@@ -54,7 +48,7 @@ describe('corrida del correo de la alerta', () => {
   });
   it('abre la corrida en la bitácora antes de leer (una segunda corrida simultánea la ve)', async () => {
     const orden: string[] = [];
-    const d = deps({ iniciar: vi.fn(async () => { orden.push('iniciar'); return 7; }), leer: vi.fn(async () => { orden.push('leer'); return alerta([fila({})]); }) });
+    const d = deps({ iniciar: vi.fn(async () => { orden.push('iniciar'); return 7; }), leer: vi.fn(async () => { orden.push('leer'); return conAlerta(); }) });
     await correrAlertaStock(d);
     expect(orden).toEqual(['iniciar', 'leer']);
   });
@@ -100,7 +94,7 @@ describe('corrida del correo de la alerta', () => {
     expect(d.bitacora).not.toHaveBeenCalled();
   });
   it('nada urgente: no se envía, pero la corrida queda ok (no se repite en el día)', async () => {
-    const d = deps({ leer: vi.fn(async () => alerta([])) });
+    const d = deps({ leer: vi.fn(async () => sinAlerta()) });
     const r = await correrAlertaStock(d);
     expect(r.correos).toEqual([]);
     expect(cierre(d)[1]).toMatchObject({ ok: true });

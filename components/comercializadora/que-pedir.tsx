@@ -7,6 +7,7 @@ import { numero, pesos } from '@/lib/comercializadora/formato';
 import { fechaCorta } from '@/lib/comercializadora/fechas';
 import {
   aLaVista,
+  DIAS_QUE_PEDIR,
   filasQuePedir,
   kpisQuePedir,
   ordenQuePedir,
@@ -41,7 +42,7 @@ export function QuePedir({
   marca?: string;
 }) {
   const [marca, setMarca] = useMarca(marcaInicial);
-  const [dias, setDias] = useState(7);
+  const [dias, setDias] = useState(DIAS_QUE_PEDIR);
   const [vista, setVista] = useState<'sku' | 'proveedor'>('sku');
   const [q, setQ] = useState('');
   const [prov, setProv] = useState('');
@@ -480,7 +481,10 @@ function OrdenesPorCerrar({ ordenes, nombres }: { ordenes: OcPorCerrar[]; nombre
 function NegativoZoho({ f }: { f: FilaQuePedir }) {
   if (f.negativo == null) return null;
   return (
-    <div className="text-xs text-bad" title="El disponible para la venta de Zoho es negativo: se toma como 0 para pedir. Revisa el artículo en Zoho.">
+    <div
+      className="text-xs text-bad"
+      title="El disponible para la venta de Zoho es negativo: se toma como 0 para pedir. Revisa el artículo en Zoho."
+    >
       Zoho {numero(f.negativo)} · revisar
     </div>
   );

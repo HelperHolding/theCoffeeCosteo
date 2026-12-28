@@ -35,8 +35,20 @@ export function fisicoZoho(c: ArticuloCatalogo | undefined): number | null {
  */
 export { estatusVigente };
 
+/** Horizonte con que abre Qué pedir y el que usa el correo diario (los dos dicen lo mismo, pedido del usuario 2026-12-28). */
+export const DIAS_QUE_PEDIR = 7;
+
+/**
+ * Kits y grupos de productos: no se compran como tales, así que no salen en Qué pedir ni en el correo (pedido del usuario
+ * 2026-12-28). Zoho no los marca en lo que se sincroniza; el usuario los reconoce por nombre: la palabra "kit" o productos
+ * unidos con "+". Un "+" pegado al modelo ("Galaxy A9+ 128GB") no cuenta.
+ */
+export const esKit = (nombre: string | null | undefined): boolean =>
+  /\bkits?\b|\s\+\s*\S|\p{L}\+\p{L}/iu.test(String(nombre ?? ''));
+
 const CERRADAS = ['closed', 'cancelled', 'void'];
-const cuenta = (l: LineaOcZoho) => l.sku !== '(sin-sku)' && !CERRADAS.includes(String(l.status ?? '').toLowerCase());
+const cuenta = (l: LineaOcZoho) =>
+  l.sku !== '(sin-sku)' && !CERRADAS.includes(String(l.status ?? '').toLowerCase());
 
 /**
  * En camino de una línea de OC abierta de Zoho (borradores incluidos): cantidad − máx(recibido, facturado), regla del plan
@@ -223,9 +235,9 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
   }
   const sinCosto = new Set(Array.isArray(d.resumen.sinCosto) ? d.resumen.sinCosto : []);
   const sinProv = new Set(Array.isArray(d.resumen.sinProveedor) ? d.resumen.sinProveedor : []);
-  // Lo inactivo en Zoho queda fuera aunque siga en el mín/máx de la última corrida (se ve sin esperar a la de mañana).
+  // Lo inactivo en Zoho queda fuera aunque siga en el mín/máx de la última corrida (se ve sin esperar a la de mañana). Los kits, también.
   return d.minmax
-    .filter((m) => !esInactivo(cat.get(m.sku)))
+    .filter((m) => !esInactivo(cat.get(m.sku)) && !esKit(cat.get(m.sku)?.nombre))
     .map((m) => {
       const c = cat.get(m.sku);
       // Un disponible negativo cuenta como 0 (plan de abasto de Victor, 08-dic) y se marca para revisar en Zoho.
