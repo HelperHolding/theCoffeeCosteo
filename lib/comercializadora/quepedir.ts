@@ -1,5 +1,6 @@
 import { esInactivo, estatusVigente } from './estatus';
 import { masDias } from './fechas';
+import { numero } from './formato';
 import type { ArticuloCatalogo, CompraProyectada, LineaOcZoho, MinMax, ResumenProyeccion } from './tipos';
 
 const n = (x: unknown) => Number(x) || 0;
@@ -35,8 +36,20 @@ export function fisicoZoho(c: ArticuloCatalogo | undefined): number | null {
  */
 export { estatusVigente };
 
+/** Horizonte con que abre Qué pedir y el que usa el correo diario (los dos dicen lo mismo, pedido del usuario 2026-12-28). */
+export const DIAS_QUE_PEDIR = 7;
+
+/**
+ * Kits y grupos de productos: no se compran como tales, así que no salen en Qué pedir ni en el correo (pedido del usuario
+ * 2026-12-28). Zoho no los marca en lo que se sincroniza; el usuario los reconoce por nombre: la palabra "kit" o productos
+ * unidos con "+". Un "+" pegado al modelo ("Galaxy A9+ 128GB") no cuenta.
+ */
+export const esKit = (nombre: string | null | undefined): boolean =>
+  /\bkits?\b|\s\+\s*\S|\p{L}\+\p{L}/iu.test(String(nombre ?? ''));
+
 const CERRADAS = ['closed', 'cancelled', 'void'];
-const cuenta = (l: LineaOcZoho) => l.sku !== '(sin-sku)' && !CERRADAS.includes(String(l.status ?? '').toLowerCase());
+const cuenta = (l: LineaOcZoho) =>
+  l.sku !== '(sin-sku)' && !CERRADAS.includes(String(l.status ?? '').toLowerCase());
 
 /**
  * En camino de una línea de OC abierta de Zoho (borradores incluidos): cantidad − máx(recibido, facturado), regla del plan
@@ -157,6 +170,8 @@ export interface FilaQuePedir {
   nombre: string;
   vendor: string;
   vendorNombre: string;
+  /** Sin proveedor ligado en Zoho: la simulación no le propone compra (urgentesSinProveedor). */
+  sinProveedor: boolean;
   /** Disponible para la venta de Zoho: contable menos comprometido en OV, negativo como 0 (más 3PL si está activado). */
   inventario: number;
   /** El disponible de Zoho cuando sale negativo (se tomó como 0 y hay que revisarlo); null si no. */
@@ -223,9 +238,9 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
   }
   const sinCosto = new Set(Array.isArray(d.resumen.sinCosto) ? d.resumen.sinCosto : []);
   const sinProv = new Set(Array.isArray(d.resumen.sinProveedor) ? d.resumen.sinProveedor : []);
-  // Lo inactivo en Zoho queda fuera aunque siga en el mín/máx de la última corrida (se ve sin esperar a la de mañana).
+  // Lo inactivo en Zoho queda fuera aunque siga en el mín/máx de la última corrida (se ve sin esperar a la de mañana). Los kits, también.
   return d.minmax
-    .filter((m) => !esInactivo(cat.get(m.sku)))
+    .filter((m) => !esInactivo(cat.get(m.sku)) && !esKit(cat.get(m.sku)?.nombre))
     .map((m) => {
       const c = cat.get(m.sku);
       // Un disponible negativo cuenta como 0 (plan de abasto de Victor, 08-dic) y se marca para revisar en Zoho.
@@ -240,6 +255,7 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
         nombre: c?.nombre ?? '',
         vendor: String(c?.zoho_vendor_id || c?.zoho_vendor_name || '(sin proveedor)'),
         vendorNombre: c?.zoho_vendor_name || '(sin proveedor)',
+        sinProveedor: !c?.zoho_vendor_id,
         inventario,
         negativo: zoho < 0 ? zoho : null,
         fisico: fisicoZoho(c),
@@ -362,6 +378,24 @@ export function ordenQuePedir(a: Ordenable, b: Ordenable): number {
   const db = b.dias ?? Infinity;
   return da - db || String(a.sku ?? a.nombre).localeCompare(String(b.sku ?? b.nombre), 'es');
 }
+
+/**
+ * Aviso de Qué pedir y del correo (pedido del usuario 2026-12-28): artículos con venta, con menos de `dias` días de
+ * inventario y sin proveedor en Zoho. La simulación no les propone compra, así que sin el aviso no saldrían en ningún
+ * lado. Lo que ya viene en camino no entra: ese sí tiene renglón. Menos días primero.
+ */
+export const urgentesSinProveedor = (filas: FilaQuePedir[], dias: number): FilaQuePedir[] =>
+  filas
+    .filter((f) => f.sinProveedor && f.estado === 'ok' && f.dias != null && f.dias < dias)
+    .sort(ordenQuePedir);
+
+/** Los textos del aviso, los mismos en la pantalla y en el correo. */
+export const textoSinProveedor = (cuantos: number, dias: number) => ({
+  titulo: `${cuantos} ${cuantos === 1 ? 'artículo urgente' : 'artículos urgentes'} sin proveedor en Zoho`,
+  detalle: `: menos de ${dias} días de inventario y sin compra calculada. Asígnales proveedor en Zoho para que entren en la siguiente simulación.`,
+});
+export const renglonSinProveedor = (f: FilaQuePedir) =>
+  `${f.nombre || f.sku} (${f.sku}): ${numero(f.inventario)} disponibles, ${numero(f.dias)} días de inventario`;
 
 export function kpisQuePedir(filas: FilaQuePedir[], diasAlerta: number) {
   const pedir = filas.filter((f) => f.pedir);

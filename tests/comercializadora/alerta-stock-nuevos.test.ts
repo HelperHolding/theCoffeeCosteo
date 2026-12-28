@@ -3,7 +3,6 @@
 // mientras no tuviera venta: un insumo recurrente recién dado de alta no salía en ningún nivel.
 import { describe, expect, it } from 'vitest';
 import { alertaStock, DIAS_NUEVO, ETIQUETA_NIVEL } from '@/lib/comercializadora/alertaStock';
-import { correoAlerta } from '@/lib/comercializadora/alertaStockCorreo';
 import type { FilaInventario } from '@/lib/comercializadora/inventario';
 
 const fila = (o: Partial<FilaInventario>): FilaInventario => ({
@@ -92,37 +91,5 @@ describe('alerta de stock: nuevos o sin venta', () => {
     expect(a.filas.map((f) => f.nivel)).toEqual(['agotado', 'sinVenta']);
     expect(a.conteo.sinVenta).toBe(1);
     expect(a.montoPedir).toBe(100 * 900);
-  });
-
-  it('el correo de compras trae la sección con "sin venta", la fecha de alta y "sin proveedor en Zoho"', () => {
-    const alerta = alertaStock([fila({})], null, HOY, op());
-    // Solo "Nuevos o sin venta" no dispara el correo (como Vigilar)...
-    expect(correoAlerta({ alerta, ultimaSync: null, maxEdadSyncHoras: 2 }, 'compras', new Date())).toBeNull();
-    // ...pero sale junto con lo urgente.
-    const conUrgente = alertaStock(
-      [
-        fila({}),
-        fila({ sku: 'INS-X', nombre: 'Vaso', proveedor: 'Prov', venta: 5, contable: 0, disponible: 0 }),
-      ],
-      null,
-      HOY,
-      op(),
-    );
-    const c = correoAlerta(
-      { alerta: conUrgente, ultimaSync: null, maxEdadSyncHoras: 2 },
-      'compras',
-      new Date(),
-    )!;
-    expect(c.html).toContain('Nuevos o sin venta (1)');
-    expect(c.html).toContain('sin venta');
-    expect(c.html).toContain('alta 3 dic');
-    expect(c.html).toContain('sin proveedor en Zoho');
-    // El de ventas no la lleva.
-    const v = correoAlerta(
-      { alerta: conUrgente, ultimaSync: null, maxEdadSyncHoras: 2 },
-      'ventas',
-      new Date(),
-    )!;
-    expect(v.html).not.toContain('Nuevos o sin venta');
   });
 });

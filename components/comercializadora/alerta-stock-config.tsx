@@ -18,8 +18,8 @@ export function AlertaStockConfig({ config, editable }: { config: ConfigAlertaSt
     <section className="placa mt-4 space-y-3 px-4 py-3 text-sm">
       <h2 className="font-semibold">Correo de la alerta de stock</h2>
       <p className="text-muted-foreground">
-        Todos los días a las 07:00, de lunes a sábado. Compras recibe los cuatro niveles con el pedido sugerido; ventas, solo Agotado y
-        Por agotarse. Quien esté en las dos listas recibe un solo correo, el de compras.
+        Todos los días a las 07:00, de lunes a sábado. Compras recibe lo mismo que Qué pedir (7 días, The Coffee); ventas, solo lo
+        agotado y lo que está por agotarse. Quien esté en las dos listas recibe un solo correo, el de compras.
       </p>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={activo} disabled={!editable} onChange={(e) => setActivo(e.target.checked)} />

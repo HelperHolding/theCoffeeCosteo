@@ -5,9 +5,8 @@ import { com } from '@/lib/comercializadora/consultas';
 import { enviarCorreoInterno, type ResultadoCorreo } from '@/lib/comercializadora/correoServidor';
 import { hoyCdmx } from '@/lib/comercializadora/fechas';
 import { esc } from '@/lib/comercializadora/exportar/html';
-import { leerAlertaStock, type DatosAlerta } from './alertaStockDatos';
-import type { NivelAlerta } from './alertaStock';
-import { configAlertaStock, correoAlerta, destinatarios, type TipoCorreo } from './alertaStockCorreo';
+import { configAlertaStock, conteoCorreo, correoAlerta, destinatarios, type DatosCorreo, type NivelCorreo, type TipoCorreo } from './alertaStockCorreo';
+import { leerCorreoStock } from './quePedirDatos';
 
 export const PROCESO_ALERTA = 'com-alerta-stock';
 /** Una corrida abierta (sin fin) más vieja que esto se da por muerta: maxDuration de la ruta (300 s) con margen. */
@@ -18,7 +17,7 @@ export type EstadoHoy = { ok: boolean; enCurso: boolean; enviadosA: string[] };
 export interface DepsAlerta {
   ahora: () => Date;
   config: () => Promise<unknown>;
-  leer: () => Promise<DatosAlerta>;
+  leer: () => Promise<DatosCorreo>;
   /** Lanza si no puede leer la bitácora: sin saber qué se envió hoy, no se envía (falla cerrada). */
   estadoHoy: (hoy: string) => Promise<EstadoHoy>;
   /** Abre la fila de la corrida (sin fin) antes de leer y enviar, para que una corrida simultánea la vea. */
@@ -29,7 +28,7 @@ export interface DepsAlerta {
   bitacora: (id: number | null, f: { inicio: string; fin: string; ok: boolean; resumen: unknown; error: string | null }) => Promise<void>;
 }
 export type CorreoEnviado = { tipo: TipoCorreo; para: number; asunto: string; resultado: ResultadoCorreo | 'simulado'; enviadosA: string[] };
-export type ResumenAlerta = { omitida?: string; correos: CorreoEnviado[]; conteo: Record<NivelAlerta, number> | null };
+export type ResumenAlerta = { omitida?: string; correos: CorreoEnviado[]; conteo: Record<NivelCorreo, number> | null };
 
 const correosAuto = (cfg: unknown): string[] => {
   const x = (cfg as { auto?: { correos?: unknown } } | null)?.auto?.correos;
@@ -88,7 +87,7 @@ export async function correrAlertaStock(deps: DepsAlerta, o: { forzar?: boolean;
       correos.push({ tipo, para: faltan.length, asunto: c.asunto, resultado, enviadosA });
     }
     const ok = correos.every((c) => c.resultado !== 'fallo' && c.resultado !== 'no-configurado');
-    const resumen: ResumenAlerta = { correos, conteo: d.alerta.conteo };
+    const resumen: ResumenAlerta = { correos, conteo: conteoCorreo(d) };
     await cerrar(ok, resumen, ok ? null : correos.some((c) => c.resultado === 'no-configurado') ? 'correo no configurado' : 'falló el envío');
     return resumen;
   } catch (e) {
@@ -109,7 +108,7 @@ export function depsReales(db: unknown): DepsAlerta {
       if (r.error) throw new Error('No se pudo leer la configuración.');
       return r.data?.config ?? {};
     },
-    leer: () => leerAlertaStock(db),
+    leer: () => leerCorreoStock(db),
     // CDMX es UTC−6 todo el año (sin horario de verano desde 2022): la medianoche local es 06:00 UTC.
     estadoHoy: async (hoy) => {
       const r = await log().select('ok,fin,inicio,resumen').eq('proceso', PROCESO_ALERTA).gte('inicio', `${hoy}T06:00:00Z`);

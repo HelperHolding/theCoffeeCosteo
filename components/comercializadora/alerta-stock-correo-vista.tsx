@@ -5,7 +5,7 @@ import type { TipoCorreo } from '@/lib/comercializadora/alertaStockCorreo';
 
 const TITULO: Record<TipoCorreo, string> = { compras: 'Correo de Compras', ventas: 'Correo de Ventas' };
 const DESCRIPCION: Record<TipoCorreo, string> = {
-  compras: 'Todos los niveles, con la cantidad sugerida y el monto por pedir.',
+  compras: 'Lo mismo que Qué pedir: lo que hay que pedir y lo que viene en camino, con cantidad y monto.',
   ventas: 'Solo lo agotado y lo que está por agotarse.',
 };
 

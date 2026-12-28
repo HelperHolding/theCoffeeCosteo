@@ -7,10 +7,14 @@ import { numero, pesos } from '@/lib/comercializadora/formato';
 import { fechaCorta } from '@/lib/comercializadora/fechas';
 import {
   aLaVista,
+  DIAS_QUE_PEDIR,
   filasQuePedir,
   kpisQuePedir,
   ordenQuePedir,
   proveedoresQuePedir,
+  renglonSinProveedor,
+  textoSinProveedor,
+  urgentesSinProveedor,
   type DatosQuePedir,
   type FilaQuePedir,
   type OcPorCerrar,
@@ -41,7 +45,7 @@ export function QuePedir({
   marca?: string;
 }) {
   const [marca, setMarca] = useMarca(marcaInicial);
-  const [dias, setDias] = useState(7);
+  const [dias, setDias] = useState(DIAS_QUE_PEDIR);
   const [vista, setVista] = useState<'sku' | 'proveedor'>('sku');
   const [q, setQ] = useState('');
   const [prov, setProv] = useState('');
@@ -88,6 +92,7 @@ export function QuePedir({
         </p>
       ) : null}
       <AvisosCierre avisos={avisos} hoy={hoy} />
+      <UrgentesSinProveedor filas={urgentesSinProveedor(filas, dias)} dias={dias} />
       <OrdenesPorCerrar
         ordenes={(datos.porCerrar ?? []).filter((o) => esDeMarca(marcaDe[o.sku], marca))}
         nombres={nombres}
@@ -320,6 +325,32 @@ export function QuePedir({
   );
 }
 
+/** Aviso (pedido del usuario 2026-12-28): lo urgente que no trae compra porque no tiene proveedor en Zoho. También va en el correo. */
+function UrgentesSinProveedor({ filas, dias }: { filas: FilaQuePedir[]; dias: number }) {
+  if (!filas.length) return null;
+  const { titulo, detalle } = textoSinProveedor(filas.length, dias);
+  return (
+    <div
+      role="status"
+      aria-label="Urgentes sin proveedor en Zoho"
+      className="placa flex items-start gap-2 border-warn/40 bg-warn-soft px-4 py-3 text-sm"
+    >
+      <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn" />
+      <div>
+        <p>
+          <span className="font-semibold">{titulo}</span>
+          {detalle}
+        </p>
+        <ul className="mt-1 list-disc pl-5">
+          {filas.map((f) => (
+            <li key={f.sku}>{renglonSinProveedor(f)}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 /** Líneas que hay que pedirle a un proveedor, dentro de su renglón de "Por proveedor". */
 function LineasProveedor({ nombre, filas }: { nombre: string; filas: FilaQuePedir[] }) {
   return (
@@ -480,7 +511,10 @@ function OrdenesPorCerrar({ ordenes, nombres }: { ordenes: OcPorCerrar[]; nombre
 function NegativoZoho({ f }: { f: FilaQuePedir }) {
   if (f.negativo == null) return null;
   return (
-    <div className="text-xs text-bad" title="El disponible para la venta de Zoho es negativo: se toma como 0 para pedir. Revisa el artículo en Zoho.">
+    <div
+      className="text-xs text-bad"
+      title="El disponible para la venta de Zoho es negativo: se toma como 0 para pedir. Revisa el artículo en Zoho."
+    >
       Zoho {numero(f.negativo)} · revisar
     </div>
   );
