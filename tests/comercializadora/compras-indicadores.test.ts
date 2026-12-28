@@ -18,8 +18,9 @@ describe('textos de los indicadores', () => {
     expect(por.venta.valor).toBe('$4,000.00');
     expect(por.venta.nota).toBe('Anterior (9 nov – 15 nov 2026): $0.00');
     expect([por.ratio.valor, por.ratio.tono]).toEqual(['50%', 'ok']);
-    expect(por.llegaron.nota).toContain('1 elaboradas en el periodo · 0 antes');
+    expect(por.llegaron.nota).toContain('1 con su primera entrega · 0 con entrega posterior');
     expect(por.entregas.valor).toBe('100%');
+    expect(por.entregas.nota).toContain('Primera entrega: 1 a tiempo · 0 tarde');
     expect(por.lead.valor).toBe('2 días');
     expect([por.mayor.valor, por.mayor.nota]).toEqual(['$2,000.00', 'Prov A']);
     expect(por.faltan.valor).toBe('$1,234.50');

@@ -129,11 +129,16 @@ export const marcaAvanza = (actual: string | null, nueva: string | null) => !!nu
  * Facturas guardadas desde `desde` que ya no están en Zoho (borradas): la lectura incremental nunca las ve.
  * Por seguridad no borra nada si Zoho no regresó facturas o si faltaría más de la quinta parte de lo guardado.
  */
-export function facturasBorradas(guardadas: { zoho_invoice_id: string; fecha: string }[], enZoho: string[], desde: string):
-  { borradas: { zoho_invoice_id: string; fecha: string }[]; sospechoso: boolean } {
-  const periodo = guardadas.filter((f) => f.fecha >= desde);
+export const facturasBorradas = (guardadas: { zoho_invoice_id: string; fecha: string }[], enZoho: string[], desde: string) =>
+  borradosEnZoho(guardadas, enZoho, (f) => f.zoho_invoice_id, (f) => f.fecha >= desde);
+/** Lo mismo para las OCs guardadas. */
+export const ocsBorradas = (guardadas: { zoho_po_id: string; emision: string }[], enZoho: string[], desde: string) =>
+  borradosEnZoho(guardadas, enZoho, (o) => o.zoho_po_id, (o) => o.emision >= desde);
+
+function borradosEnZoho<T>(guardadas: T[], enZoho: string[], id: (x: T) => string, enPeriodo: (x: T) => boolean): { borradas: T[]; sospechoso: boolean } {
+  const periodo = guardadas.filter(enPeriodo);
   const ids = new Set(enZoho.map(String));
-  const borradas = periodo.filter((f) => !ids.has(String(f.zoho_invoice_id)));
+  const borradas = periodo.filter((x) => !ids.has(String(id(x))));
   if (borradas.length === 0) return { borradas, sospechoso: false };
   if (ids.size === 0 || borradas.length > periodo.length / 5) return { borradas: [], sospechoso: true };
   return { borradas, sospechoso: false };
@@ -147,7 +152,7 @@ export function semanasConConfigVieja(semanas: { semana: string; calculado_at: s
 }
 
 /**
- * La conciliación lista todas las facturas del periodo en Zoho (unas 12 llamadas) y recalcula todas las semanas:
+ * La conciliación lista todas las OCs y las facturas del periodo en Zoho (unas 15 llamadas) y recalcula todas las semanas:
  * una vez al día (la corrida de las 3 a. m. CDMX) o al forzar la sincronización.
  */
 export function tocaConciliar(ahora: Date, forzar: boolean): boolean {

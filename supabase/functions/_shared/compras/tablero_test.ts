@@ -91,10 +91,21 @@ Deno.test("indicadores: compras sin registro, llegadas, a tiempo con sin fecha, 
   assertEquals(k.compras, 1160 + 580 + 232);
   assertEquals(k.ratio, (1160 + 580 + 232) / 4000);
   assertEquals(k.semaforo, "ok");
-  assertEquals(k.llegaron, { n: 3, mismas: 2, antes: 1 });
+  assertEquals(k.llegaron, { n: 3, primeras: 3, mismas: 2, antes: 1 });
   assertEquals(k.entregas, { aTiempo: 1, tarde: 1, sinFecha: 1, pct: 0.5 });
   assertEquals(k.lead, Math.round(((2 + 12 + 2) / 3) * 10) / 10);
   assertEquals(k.mayor, { proveedor: "Prov A", monto: 1392 });
+});
+
+Deno.test("indicadores: una OC con otra entrega en el periodo cuenta en llegaron, pero no en a tiempo ni en lead", () => {
+  const d = base();
+  // Primera entrega el 12 (semana anterior) y dos más dentro de la semana: cuenta una sola vez.
+  d.ocs.push(oc({ zoho_po_id: "P7", folio: "COM-OC-7", emision: "2026-11-02", arribo: "2026-11-10" }));
+  for (const fecha of ["2026-11-12", "2026-11-17", "2026-11-20"]) d.recepciones.push({ zoho_po_id: "P7", fecha, monto: 100, por_categoria: { CAF: 100 } });
+  const antes = indicadores(base(), f(), sem), k = indicadores(d, f(), sem);
+  assertEquals(k.llegaron, { n: 4, primeras: 3, mismas: 2, antes: 2 });
+  assertEquals([k.entregas, k.lead], [antes.entregas, antes.lead]);
+  assertEquals(k.compras, antes.compras + 200);
 });
 
 Deno.test("indicadores: categoría usa sus montos; proveedor y comprador no tocan la venta", () => {
@@ -147,9 +158,9 @@ const dFx: DatosCompras = {
   ventas: [], lineas: [],
 };
 
-Deno.test("paridad: entregas 16–22 nov (13 llegaron, 8 a tiempo, 5 tarde, lead 9.1, 3 emitidas en la semana)", () => {
+Deno.test("paridad: entregas 16–22 nov (13 primeras entregas y 1 posterior, 8 a tiempo, 5 tarde, lead 9.1, 3 emitidas en la semana)", () => {
   const k = indicadores(dFx, f(), sem);
-  assertEquals(k.llegaron, { n: 13, mismas: 3, antes: 10 });
+  assertEquals(k.llegaron, { n: 14, primeras: 13, mismas: 3, antes: 11 });
   assertEquals([k.entregas.aTiempo, k.entregas.tarde], [8, 5]);
   assertEquals(k.lead, 9.1);
   assertEquals(Math.round(k.compras), 477634);
