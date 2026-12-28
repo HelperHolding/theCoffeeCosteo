@@ -319,7 +319,7 @@ alta solo las que ya venden.
 ¹ La única alerta es «primer pedido a las 10h (atípico)»: la tienda abre a esa hora. La venta es igual a la suma por
 productos (0 ¢).
 
-- **Sin pedidos en 30 días** (se dan de alta cuando vendan): Campestre Morelia (814), Kauma Cumbres MTY (805), Mercado
+- **Sin pedidos en 30 días** (se dan de alta cuando vendan): Campestre Morelia (814; alta el 28-dic), Kauma Cumbres MTY (805), Mercado
   Romina (843), Montes Urales CDMX (847), Paseo Tabasco (823), Plaza Sania GDL (808), Sonata Puebla (802).
 - **Identidad:** coincide con el CRM: «San Juan de los Lagos - 685», «Via San Angel Puebla - 708» y «Parque las Antenas
   -711».
@@ -420,6 +420,22 @@ Abre el 22-dic (pedido de Carlos). Es la segunda de Villahermosa y otra tienda q
 - **Orden:** aplicar la 139, subir RAPPI_TIENDAS a 123 y después este PR. Con el merge, el corte de cada 10 minutos la
   empieza a leer y la da de alta en `bi_tiendas`.
 - **Después del merge, con OK:** accesos de quien ve las 91.
+
+## Campestre Morelia (2026-12-28)
+
+Abrió el 28-dic (pedido de Carlos ese día). Es la primera de Morelia y de Michoacán.
+
+- **Identidad:** company 814, lookerStoreId 727, «The Coffee Campestre Morelia» en la API. En el sitio viejo es la
+  apertura 727 «Campestre Morelia», con el mismo nombre, así que sus pedidos de la Comercializadora se enlazan solos.
+  Hora del centro. Sin tienda en el CRM.
+- **Pedidos:** 15 hasta las 11:14 del primer día ($3,362.00); en todos, el cobro es la suma de sus productos. Hay uno
+  suelto el 22-dic y otro el 23-dic, de prueba: por eso su `apertura` es el 28. No hay historial por reponer.
+- **Productos:** los 17 que ha vendido están enlazados a Costeo por su nombre del POS, así que Costeo y Consumo la
+  incluyen desde el primer día.
+- **Rappi:** la cuenta de Partners todavía no la muestra (28-dic, 11:34). Cuando aparezca: su renglón por migración, el lector y `conPortal`.
+- **Con el merge,** el corte de cada 10 minutos la empieza a leer y la da de alta en `bi_tiendas`.
+- **Después del merge, con OK:** accesos de las 15 cuentas que ven las 92.
+- **Falta:** `validar-sucursal.ts --company 814 --jestor 727 --fecha 2026-12-28` con el día cerrado.
 
 ## Aperturas y números (migración 140)
 
