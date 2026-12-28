@@ -1,5 +1,6 @@
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { mergeCfg } from "../_shared/planEngine.ts";
+import { composicionKits } from "../_shared/kits.ts";
 import { calcular, curvasDemanda, type Entradas, escribir } from "./minmax.ts";
 
 const cfg = {
@@ -128,6 +129,7 @@ function dbEscritura() {
         const filtros: string[] = [];
         const q = {
           not: (c: string, op: string, v: string) => (filtros.push(`not ${c} ${op} ${v}`), q),
+          in: (c: string, v: string[]) => (filtros.push(`in ${c} ${v.join(",")}`), q),
           is: (c: string, v: unknown) => (filtros.push(`is ${c} ${v}`), q),
           then: (ok: (v: unknown) => unknown) => {
             ops.push("delete:" + t);
@@ -146,20 +148,20 @@ const sinSerie = { u: {}, hist: 30, vida: {}, sinMapa: 0 };
 
 Deno.test("escribir: sin filas de mín/máx no borra la tabla", async () => {
   const { db, ops } = dbEscritura();
-  await escribir(db, { kits: [], minmax: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, serie: sinSerie }, "2026-10-30T12:30:00Z");
+  await escribir(db, { kits: [], minmax: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, compuestos: [], kitsSinComposicion: [], serie: sinSerie }, "2026-10-30T12:30:00Z");
   assertEquals(ops, []);
 });
 
 Deno.test("escribir: con filas hace upsert y limpia las no vigentes", async () => {
   const { db, ops } = dbEscritura();
-  await escribir(db, { kits: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, serie: sinSerie, minmax: [{ sku: "V", venta_diaria: 1, lead_time: 7,
+  await escribir(db, { kits: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, compuestos: [], kitsSinComposicion: [], serie: sinSerie, minmax: [{ sku: "V", venta_diaria: 1, lead_time: 7,
     kits_min: 0, kits_max: 0, minimo_calc: 17, maximo_calc: 32, nota: null }] }, "2026-10-30T12:30:00Z");
   assertEquals(ops, ["upsert:com_minmax", "delete:com_minmax"]);
 });
 
 Deno.test("escribir: no borra las filas con mín/máx capturados a mano (p. ej. de un artículo inactivado en Zoho)", async () => {
   const { db, borrados } = dbEscritura();
-  await escribir(db, { kits: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, serie: sinSerie, minmax: [{ sku: "V", venta_diaria: 1, lead_time: 7,
+  await escribir(db, { kits: [], sinMapa: 0, aperturasProximas: 0, kitUsado: {}, fechasKit: [], ventanas: {}, compuestos: [], kitsSinComposicion: [], serie: sinSerie, minmax: [{ sku: "V", venta_diaria: 1, lead_time: 7,
     kits_min: 0, kits_max: 0, minimo_calc: 17, maximo_calc: 32, nota: null }] }, "2026-10-30T12:30:00Z");
   // Solo salen las filas fuera del cálculo sin ningún valor manual: al reactivarse, el artículo recupera su mín/máx.
   assertEquals(borrados, [['not sku in ("V")', "is minimo_manual null", "is maximo_manual null"]]);
@@ -213,4 +215,40 @@ Deno.test("curvasDemanda: D(0)=0, no decrece y coincide con la demanda del míni
   const v = calcular(base).minmax[0];
   const hMin = Math.ceil(v.lead_time) + base.cfg.seg.dias; // 9 + 10
   assertAlmostEquals(c[hMin], v.minimo_calc - v.kits_min, 0.01); // el mínimo se guarda redondeado a 2 decimales
+});
+
+// ── Kits: su demanda cuenta en los componentes ───────────────────────────────────────────────────────────────────
+const conKit = (x: Partial<Entradas> = {}): Entradas => ({ ...base,
+  composicion: composicionKits([{ kit_sku: "K", sku: "V", cantidad: 1 }, { kit_sku: "K", sku: "M", cantidad: 2 }]),
+  catalogo: ["K", "V", "M"].map((sku) => ({ sku, nombre: sku === "K" ? "Vaso + manga" : sku, estatus: "Prueba", created_at: "2025-01-01T12:00:00Z", zoho_lead_time: 9 })),
+  pedidos: [
+    { id: "1", fecha_pedido: "2026-10-20T10:00:00Z", status: "enviado", items: [{ sku: "K", cantidad: 60 }, { sku: "V", cantidad: 30 }], items_editados: null },
+    { id: "A", fecha_pedido: "2026-10-21T10:00:00Z", status: "enviado", items: [{ sku: "K", cantidad: 4 }], items_editados: null },
+  ], ...x });
+
+Deno.test("calcular: el kit sale del mín/máx y cada componente recibe su venta y sus piezas de apertura", () => {
+  const r = calcular(conKit());
+  assertEquals(r.minmax.map((m) => [m.sku, m.venta_diaria, m.kits_min, m.minimo_calc]),
+    [["V", 3, 4, 3 * 19 + 4], ["M", 4, 8, 4 * 19 + 8]]);       // V: (60 + 30) / 30; M: 60 × 2 / 30
+  assertEquals(r.kits, [{ sku: "M", promedio_calc: 8, aperturas_muestra: 1 }, { sku: "V", promedio_calc: 4, aperturas_muestra: 1 }]);
+  assertEquals([r.compuestos, r.kitsSinComposicion], [["K"], []]);
+  assertAlmostEquals(curvasDemanda(conKit(), r.serie, 10, ["M"])["M"][10], 40, 1e-9);
+});
+
+Deno.test("calcular: las piezas por apertura capturadas en el kit no se pierden; las del componente mandan", () => {
+  assertEquals(calcular(conKit({ kitManual: { K: 10 } })).kitUsado, { V: 10, M: 20 });
+  assertEquals(calcular(conKit({ kitManual: { K: 10, M: 1 } })).kitUsado, { V: 10, M: 1 });
+});
+
+Deno.test("calcular: un kit sin composición queda como antes y se avisa si tuvo movimiento", () => {
+  const r = calcular(conKit({ composicion: undefined }));
+  assertEquals(r.minmax.map((m) => [m.sku, m.venta_diaria]), [["K", 2], ["V", 1], ["M", 0]]);
+  assertEquals([r.compuestos, r.kitsSinComposicion], [[], ["K"]]);
+  assertEquals(calcular(conKit({ composicion: undefined, pedidos: [] })).kitsSinComposicion, []);
+});
+
+Deno.test("escribir: la fila de un kit con composición se borra aunque tenga mín/máx manual", async () => {
+  const { db, borrados } = dbEscritura();
+  await escribir(db, calcular(conKit()), "2026-10-30T12:30:00Z");
+  assertEquals(borrados[1], ["in sku K"]);
 });

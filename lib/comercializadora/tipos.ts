@@ -56,6 +56,8 @@ export interface ResumenProyeccion {
   calculado_at?: string;
   sinCosto?: string[];
   sinProveedor?: string[];
+  /** Artículos que parecen kit, con venta y sin componentes capturados (com_kit_componentes). */
+  kitsSinComposicion?: string[];
   cierres?: { id: number; u: string | null; ini: string; fin: string; monto_adelanto?: number }[];
   filas?: number;
 }
