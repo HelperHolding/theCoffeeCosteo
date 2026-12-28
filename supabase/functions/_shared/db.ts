@@ -83,6 +83,12 @@ export function esColumnaFaltante(e: unknown): boolean {
   return x?.code === "42703" || x?.code === "PGRST204" || /column .* does not exist|could not find the .* column/i.test(x?.message ?? "");
 }
 
+/** Falta la tabla (migración sin aplicar): 42P01 de Postgres o PGRST205 de PostgREST. */
+export function esTablaFaltante(e: unknown): boolean {
+  const code = (e as { code?: string } | null | undefined)?.code;
+  return code === "42P01" || code === "PGRST205";
+}
+
 /**
  * Todo com_catalogo con `columnas` + zoho_estatus, para el estatus vigente (estatus.ts). Sin la migración de zoho_estatus
  * (20261203000102) lee sin esa columna y queda solo el estatus del catálogo.

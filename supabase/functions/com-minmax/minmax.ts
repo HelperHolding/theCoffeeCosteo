@@ -1,5 +1,6 @@
 import { type Apertura, fechasKit, kitApertura, type MapaSku, minMax, normalizarNombre, type Pedido } from "../_shared/calculo.ts";
-import { aPlanCfg, leerCatalogoConZoho, leerConfig, type PlanCfg, registrar, type SupabaseClient, todo } from "../_shared/db.ts";
+import { aPlanCfg, esTablaFaltante, leerCatalogoConZoho, leerConfig, type PlanCfg, registrar, type SupabaseClient, todo } from "../_shared/db.ts";
+import { type Composicion, composicionKits, esCompuesto, type FilaKit, pareceKit, piezasPorApertura, repartirPedidos } from "../_shared/kits.ts";
 import { estatusVigente } from "../_shared/estatus.ts";
 import { proyectarYGuardar, type ResumenCierre } from "./pagos.ts";
 import { avisarCierres } from "./avisosCierre.ts";
@@ -10,12 +11,13 @@ import { demandaPlan, demandaPlanCurva, medianocheCdmx, mergeCfg, serieDiaria } 
 export type Entradas = {
   // deno-lint-ignore no-explicit-any
   hoy: string; cfg: PlanCfg; plan: any; // plan: configuración completa del Plan (mergeCfg), la que usa el motor de pronóstico
-  catalogo: { sku: string; estatus: string; zoho_estatus?: string | null; created_at: string | null; zoho_lead_time: number | null; cantidad_por_apertura?: number | null; dias_seguridad?: number | null }[];
+  catalogo: { sku: string; nombre?: string | null; estatus: string; zoho_estatus?: string | null; created_at: string | null; zoho_lead_time: number | null; cantidad_por_apertura?: number | null; dias_seguridad?: number | null }[];
   leadTimes: Record<string, number>;
   pedidos: Pedido[]; idsApertura: string[]; mapa: MapaSku;
   mapaPlan: { shopify_nombre: string; sku: string }[]; // com_sku_mapping tal cual (el Plan busca por nombre exacto)
   primerPedido: string | null; // fecha del primer pedido de la base: limita la historia que ve el motor
   aperturas: Apertura[]; kitManual: Record<string, number | null>;
+  composicion?: Composicion; // componentes por kit (com_kit_componentes); sin ella los kits cuentan como un artículo más
 };
 export type Resultado = {
   kits: { sku: string; promedio_calc: number; aperturas_muestra: number }[];
@@ -25,6 +27,10 @@ export type Resultado = {
   kitUsado: Record<string, number>; fechasKit: string[]; // kit por SKU (manual o promedio) y fechas de aperturas próximas, para la proyección de pagos
   /** Días de la ventana del mínimo (LT + seguridad) y del máximo (+ cobertura) por SKU: la proyección recorre con ellas los kits. */
   ventanas: Record<string, { min: number; max: number }>;
+  /** Kits con composición: fuera del mín/máx, porque se compran sus componentes. */
+  compuestos: string[];
+  /** Artículos que por nombre parecen kit, con movimiento y sin composición capturada: su venta no llega a los componentes. */
+  kitsSinComposicion: string[];
   serie: Serie; // serie de ventas que usó el cálculo: solo interna (la reutiliza la proyección), nunca se escribe en la base
 };
 export type Serie = ReturnType<typeof serieDiaria>;
@@ -49,11 +55,16 @@ export function curvasDemanda(e: Entradas, serie: Serie, H: number, skus: string
 // nuevo activo entra, aunque el sync de catálogo esté en modo "registrar" (pedido del usuario 2026-12-03).
 export { estatusVigente };
 
-export function calcular(e: Entradas): Resultado {
+export function calcular(e0: Entradas): Resultado {
+  const comp: Composicion = e0.composicion ?? new Map();
+  // Los kits se cambian por sus componentes antes de todo: venta, piezas por apertura y curvas salen ya repartidas.
+  const e: Entradas = { ...e0, pedidos: repartirPedidos(e0.pedidos, comp, e0.mapaPlan) };
   const ids = new Set(e.idsApertura);
   const serie = serieDe(e);
   const kitUsado: Record<string, number> = {};
   const kitsCalc = kitApertura(e.pedidos.filter((p) => ids.has(p.id)), e.mapa);
+  // Piezas por apertura capturadas a mano en el kit (Kit de apertura o catálogo).
+  const deKits = piezasPorApertura(e.catalogo.map((c) => ({ sku: c.sku, piezas: Number(e.kitManual[c.sku] ?? c.cantidad_por_apertura) || 0 })), comp);
   const fechas = fechasKit(e.aperturas, e.hoy, e.cfg.aper.antelacion, e.cfg.aper.vencida_max);
 
   const kits = Object.entries(kitsCalc).map(([sku, k]) => ({ sku, promedio_calc: r2(k.promedio), aperturas_muestra: k.muestra }))
@@ -64,12 +75,13 @@ export function calcular(e: Entradas): Resultado {
   for (const c of e.catalogo) {
     // Pedido del usuario 2026-12-03: entran Compra Recurrente, Prueba, Compra Única y Hasta Agotar Existencias; solo Inactivo fuera.
     if (estatusVigente(c) === "Inactivo") continue;
+    if (esCompuesto(comp, c.sku)) continue; // no se compra como tal
     if (e.cfg.compra.excluir_cafe && c.sku.startsWith("INS-CAF-")) continue;
     let nota: string | null = null;
     let lt = c.zoho_lead_time ?? e.leadTimes[c.sku];
     if (lt == null) { lt = e.cfg.compra.lt_default; nota = "lead time por defecto"; }
     const kitCat = c.cantidad_por_apertura == null ? null : Number(c.cantidad_por_apertura);
-    const kit = e.kitManual[c.sku] ?? (kitCat != null && Number.isFinite(kitCat) && kitCat > 0 ? kitCat : undefined) ?? kitsCalc[c.sku]?.promedio ?? 0;
+    const kit = e.kitManual[c.sku] ?? (kitCat != null && Number.isFinite(kitCat) && kitCat > 0 ? kitCat : undefined) ?? Math.max(deKits[c.sku] ?? 0, kitsCalc[c.sku]?.promedio ?? 0);
     kitUsado[c.sku] = kit;
     const segSku = c.dias_seguridad == null ? null : Number(c.dias_seguridad);
     const seg = segSku != null && Number.isFinite(segSku) && segSku >= 0 ? segSku : e.cfg.seg.dias;
@@ -85,7 +97,10 @@ export function calcular(e: Entradas): Resultado {
     minmax.push({ sku: c.sku, venta_diaria: r2(v), lead_time: lt, kits_min: r2(m.kitsMin), kits_max: r2(m.kitsMax),
       minimo_calc: r2(m.minimo), maximo_calc: r2(m.maximo), nota });
   }
-  return { kits, minmax, sinMapa: serie.sinMapa, aperturasProximas: fechas.length, kitUsado, fechasKit: fechas, ventanas, serie };
+  const conMovimiento = (sku: string) => !!kitsCalc[sku] || (serie.u[sku] ?? []).some((x) => x > 0);
+  const compuestos = e.catalogo.filter((c) => esCompuesto(comp, c.sku)).map((c) => c.sku);
+  const kitsSinComposicion = e.catalogo.filter((c) => !esCompuesto(comp, c.sku) && pareceKit(c.nombre) && conMovimiento(c.sku)).map((c) => c.sku);
+  return { compuestos, kitsSinComposicion, kits, minmax, sinMapa: serie.sinMapa, aperturasProximas: fechas.length, kitUsado, fechasKit: fechas, ventanas, serie };
 }
 
 export async function cargarEntradas(db: SupabaseClient, hoy: string): Promise<Entradas> {
@@ -94,8 +109,8 @@ export async function cargarEntradas(db: SupabaseClient, hoy: string): Promise<E
   // Mismo corte que el Plan: medianoche (CDMX) de hace hist−1 días.
   const corte = new Date(medianocheCdmx(sumarDias(hoy, -(Number(plan.consumo.ventana) - 1)))).toISOString();
   type FilaCat = Entradas["catalogo"][number];
-  const columnasCat = "sku,estatus,created_at,zoho_lead_time,cantidad_por_apertura,dias_seguridad";
-  const [catalogoTodo, lts, mapa, pedApe, aperturas, kitMan, primero] = await Promise.all([
+  const columnasCat = "sku,nombre,estatus,created_at,zoho_lead_time,cantidad_por_apertura,dias_seguridad";
+  const [catalogoTodo, lts, mapa, pedApe, aperturas, kitMan, primero, componentes] = await Promise.all([
     leerCatalogoConZoho<FilaCat>(db, columnasCat),
     todo<{ sku: string; dias: number }>((a, b) => db.from("com_lead_times").select("sku,dias").order("sku").range(a, b)),
     todo<{ shopify_nombre: string; sku: string }>((a, b) => db.from("com_sku_mapping").select("shopify_nombre,sku").order("shopify_nombre").range(a, b)),
@@ -104,6 +119,9 @@ export async function cargarEntradas(db: SupabaseClient, hoy: string): Promise<E
     todo<{ sku: string; manual: number | null }>((a, b) => db.from("com_kit_apertura").select("sku,manual").order("sku").range(a, b)),
     // Primer pedido de la base (como el Plan: si la consulta falla se asume que la historia alcanza la ventana).
     db.from("com_legado_pedidos").select("fecha_pedido").order("fecha_pedido", { ascending: true }).limit(1),
+    // Sin la migración 142 los kits cuentan como antes; cualquier otro error detiene la corrida (queda la anterior).
+    todo<FilaKit>((a, b) => db.from("com_kit_componentes").select("kit_sku,sku,cantidad").order("kit_sku").order("sku").range(a, b))
+      .catch((err) => { if (esTablaFaltante(err)) return [] as FilaKit[]; throw err; }),
   ]);
   // Fuera los inactivos según el estatus vigente (Zoho primero); antes se filtraba solo por el estatus del catálogo.
   const catalogo = catalogoTodo.filter((c) => estatusVigente(c) !== "Inactivo");
@@ -130,7 +148,7 @@ export async function cargarEntradas(db: SupabaseClient, hoy: string): Promise<E
   }
 
   return {
-    hoy, cfg, plan, catalogo,
+    hoy, cfg, plan, catalogo, composicion: composicionKits(componentes),
     leadTimes: Object.fromEntries(lts.map((l) => [l.sku, Number(l.dias)])),
     pedidos, idsApertura,
     mapa: Object.fromEntries(mapa.map((m) => [normalizarNombre(m.shopify_nombre), m.sku])),
@@ -159,6 +177,11 @@ export async function escribir(db: SupabaseClient, r: Resultado, ahora: string):
   const { error } = await db.from("com_minmax").delete().not("sku", "in", `(${vigentes.map((s) => `"${s}"`).join(",")})`)
     .is("minimo_manual", null).is("maximo_manual", null);
   if (error) throw error;
+  // Un kit con composición no se compra: su fila sale aunque tenga mín/máx manual (ese valor va en los componentes).
+  if (r.compuestos.length) {
+    const { error: e2 } = await db.from("com_minmax").delete().in("sku", r.compuestos);
+    if (e2) throw e2;
+  }
 }
 
 /** `borradores: false` (zoho-generar-oc) recalcula sin el correo de OCs en borrador: ese sale solo de la corrida de las 06:30. */
@@ -187,5 +210,5 @@ export async function recalcular(db: SupabaseClient, hoy = hoyCdmx(), opts: { bo
       borradores = await avisarBorradores(e.cfg.auto.correos, hoy, lineas);
     }
   } catch (err) { borradores = { enviados: 0, borradores: 0, error: String((err as Error)?.message ?? err) }; }
-  return { skus: r.minmax.length, sinMapa: r.sinMapa, aperturasProximas: r.aperturasProximas, proyeccion, avisos, borradores };
+  return { skus: r.minmax.length, kitsSinComposicion: r.kitsSinComposicion, sinMapa: r.sinMapa, aperturasProximas: r.aperturasProximas, proyeccion, avisos, borradores };
 }

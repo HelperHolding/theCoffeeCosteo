@@ -76,6 +76,12 @@ export default async function QuePedirPagina({
   return (
     <>
       {encabezado}
+      {proy.resumen.kitsSinComposicion?.length ? (
+        <p role="status" className="mb-4 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+          Kits sin componentes capturados: {proy.resumen.kitsSinComposicion.join(', ')}. Su venta no cuenta en
+          lo que hay que comprar de cada componente.
+        </p>
+      ) : null}
       <QuePedir
         datos={{
           catalogo,

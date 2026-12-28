@@ -170,6 +170,50 @@ describe('motor del plan: carga (port de _planDatCargar) y caché', () => {
     ]);
   });
 
+  it('kits con composición: pedidos y comprometido van a los componentes y el kit sale del catálogo del plan', async () => {
+    const s = sesion({
+      com_catalogo: [
+        { sku: 'K', nombre: 'Vaso + manga', estatus: 'Prueba', cantidad_por_apertura: 3 },
+        { sku: 'V', nombre: 'Vaso', estatus: 'Prueba', cantidad_por_apertura: 0 },
+        { sku: 'M', nombre: 'Manga', estatus: 'Prueba', cantidad_por_apertura: 1 },
+      ],
+      com_kit_componentes: [
+        { kit_sku: 'K', sku: 'V', cantidad: 1 },
+        { kit_sku: 'K', sku: 'M', cantidad: 2 },
+      ],
+      com_movimientos: [
+        { id: 'm1', tipo: 'venta', estado: 'por_enviar', sku: 'K', folio: 'V-1', cantidad: 3 },
+      ],
+    });
+    m.puente = dbFalsa({
+      com_legado_pedidos: [ped({ id: 'p1', items: [{ sku: 'K', cantidad: 5 }] })],
+      com_legado_aperturas: [],
+      com_legado_pedidos_apertura: [],
+    }).db;
+    const r = await motorPlan(s.db, AHORA);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.R.cat.map((c) => [c.sku, c.cantidad_por_apertura])).toEqual([
+      ['V', 3],
+      ['M', 1],
+    ]);
+    expect(r.R.pedidos[0].items).toEqual([
+      { sku: 'V', cantidad: 5 },
+      { sku: 'M', cantidad: 10 },
+    ]);
+    expect(r.R.comp.map((x) => [x.sku, x.cantidad])).toEqual([
+      ['V', 3],
+      ['M', 6],
+    ]);
+  });
+
+  it('si no se puede leer la composición de los kits, calcula como antes y avisa', async () => {
+    const s = dbFalsa(sesion().tablas, [{ tabla: 'com_kit_componentes', op: 'select' }]);
+    const r = await motorPlan(s.db, AHORA);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.R.avisos).toEqual(['composición de kits']);
+    expect(r.R.cat.map((c) => c.sku)).toEqual(['A']);
+  });
+
   it('sin puente o sin llave de servicio: no calcula y lo dice claro', async () => {
     m.puente = dbFalsa({}, [{ tabla: 'com_legado_pedidos', op: 'select' }]).db;
     expect(await motorPlan(sesion().db, AHORA)).toEqual({ ok: false, error: SIN_PUENTE });

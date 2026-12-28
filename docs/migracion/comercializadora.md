@@ -199,3 +199,27 @@ El cron sigue inactivo: `select jobname, active from cron.job;` debe mostrar los
 - Cuando una OC pasa a emitida en Zoho, n8n manda su PDF por WhatsApp al número del campo "WhatsApp OCs" del proveedor, una sola vez por OC. Registro en `com_oc_whatsapp` (migración 78), columna "WhatsApp" en Órdenes e interruptor en Configuración (`config.whatsapp`, apagado por omisión).
 - La Edge Function `com-oc-whatsapp` solo acepta su propio secreto (`OC_WHATSAPP_SECRETO`, header `x-oc-whatsapp-secreto`); `COM_SECRETO` no la abre. Sus correos a compras@ pasan por `COM_EFECTOS_EXTERNOS` como los demás.
 - Puesta en marcha (Meta, n8n, Zoho y la prueba): `docs/migracion/whatsapp-oc.md`.
+
+## 18. Kits: su demanda cuenta en los componentes (2026-12-28)
+
+- **Regla:** antes de calcular, cada línea de kit de los pedidos se cambia por sus componentes (`com_kit_componentes`, cantidad × piezas por kit; `supabase/functions/_shared/kits.ts`). Aplica al mín/máx, la proyección, las OCs automáticas, la venta de 30 días, el Plan de abasto, Indicadores y las piezas por apertura. La OV sugerida no cambia: la tienda pide el kit.
+- **El kit no se compra:** con composición capturada sale de `com_minmax`, aunque tenga mín/máx manual. Ese valor se borra: captúralo en los componentes.
+- **Piezas por apertura:** las capturadas en el componente mandan y son el total. Si no tiene, cuentan las capturadas en el kit o el promedio de los pedidos, lo que sea mayor en el mín/máx; el Plan de abasto solo usa las capturadas.
+- **Sin composición:** el kit cuenta como un artículo más y Qué pedir avisa cuando tuvo movimiento (lo reconoce por nombre: «kit» o productos unidos con «+»).
+- **Kits nuevos o que cambian en Zoho:** se capturan con SQL desde Artículos compuestos de Zoho Inventory. No se sincronizan solos.
+- **Puesta en marcha, en este orden:** migración `20261228000142_comercializadora_kits.sql`; funciones `com-minmax` y `zoho-generar-oc`; portal; captura de componentes; recálculo (corre solo a las 06:30 o con el botón de recalcular).
+
+```sql
+-- Un renglón por componente. SKU y cantidades: los de Zoho, nunca deducidos del nombre.
+insert into public.com_kit_componentes (kit_sku, sku, cantidad) values
+  ('<SKU del kit>', '<SKU del componente>', <piezas por kit>)
+on conflict (kit_sku, sku) do update set cantidad = excluded.cantidad;
+
+-- Revisión: ningún componente debe salir Inactivo, porque su demanda se perdería.
+select k.kit_sku, a.nombre as kit, k.cantidad, k.sku, c.nombre as componente,
+       coalesce(c.zoho_estatus, c.estatus) as estatus, c.cantidad_por_apertura
+from public.com_kit_componentes k
+join public.com_catalogo a on a.sku = k.kit_sku
+join public.com_catalogo c on c.sku = k.sku
+order by 1, 4;
+```

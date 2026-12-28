@@ -97,5 +97,5 @@ export async function proyectarYGuardar(db: SupabaseClient, e: Entradas, r: Resu
   });
   const suma = (t: string) => Math.round(ajustadas.filter((f) => f.tipo === t).reduce((s, f) => s + f.monto, 0) * 100) / 100;
   return { calculado_at, filas: ajustadas.length, proyectado: suma("proyectado"), comprometido: suma("comprometido"),
-    sinCosto: p.sinCosto, sinProveedor: p.sinProveedor, cierres: resumenCierres, minimos: resumenMinimos };
+    sinCosto: p.sinCosto, sinProveedor: p.sinProveedor, kitsSinComposicion: r.kitsSinComposicion, cierres: resumenCierres, minimos: resumenMinimos };
 }

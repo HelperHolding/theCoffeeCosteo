@@ -25,6 +25,14 @@ import {
   type LineaBorrador,
   type Servidor,
 } from '../../supabase/functions/_shared/planDatos.ts';
+import {
+  composicionKits,
+  esCompuesto,
+  piezasPorApertura,
+  repartirLineas,
+  repartirPedidos,
+  type FilaKit,
+} from '../../supabase/functions/_shared/kits.ts';
 import { kpiAbCalc } from '../../supabase/functions/_shared/planKpi.ts';
 import { impCorrer, type CorridaImp } from '../../supabase/functions/_shared/planImp.ts';
 import {
@@ -167,7 +175,7 @@ export async function cargarDatosPlan(
     return { ok: false, error: SIN_DATOS_PLAN };
   }
   const [cat, lt, map, oc, comp] = base;
-  const [pedidos, primero, aperturas, pedAper, conteos, borr, srv, zprov] = await Promise.all([
+  const [pedidos, primero, aperturas, pedAper, conteos, borr, srv, zprov, componentes] = await Promise.all([
     pedidosPlanLegado((q) => q.gte('fecha_pedido', corte)),
     primerPedidoLegado(),
     aperturasPlanLegado(),
@@ -197,6 +205,11 @@ export async function cargarDatosPlan(
         dias_credito: number | null;
       }>(db, 'com_zoho_proveedor', 'vendor_id,nombre,minimo_compra,dias_credito', 'vendor_id'),
     ),
+    opcional(
+      leerTodoCom<FilaKit>(db, 'com_kit_componentes', 'kit_sku,sku,cantidad', 'kit_sku', (q) =>
+        q.order('sku'),
+      ),
+    ),
   ]);
   if (!pedidos.ok) return { ok: false, error: pedidos.error };
   const avisos: string[] = [];
@@ -205,6 +218,13 @@ export async function cargarDatosPlan(
   if (!conteos) avisos.push('conteos');
   if (!borr) avisos.push('borradores de Zoho');
   if (!zprov) avisos.push('mínimos de proveedor');
+  if (!componentes) avisos.push('composición de kits');
+  // Los kits no se compran: su venta, lo comprometido y sus piezas por apertura cuentan en los componentes.
+  const kits = composicionKits(componentes ?? []);
+  const deKits = piezasPorApertura(
+    cat.map((c) => ({ sku: c.sku, piezas: Number(c.cantidad_por_apertura) || 0 })),
+    kits,
+  );
   const aps = normalizarAperturas(aperturas.ok ? aperturas.datos : []);
   // Historia real: días desde el primer pedido de la base (si no se pudo leer, alcanza la ventana pedida).
   let histReal = hist;
@@ -231,12 +251,14 @@ export async function cargarDatosPlan(
       hoy,
       hist,
       histReal,
-      cat,
-      pedidos: pedidos.datos,
+      cat: cat
+        .filter((c) => !esCompuesto(kits, c.sku))
+        .map((c) => (deKits[c.sku] ? { ...c, cantidad_por_apertura: deKits[c.sku] } : c)),
+      pedidos: repartirPedidos(pedidos.datos, kits, map),
       lt,
       map,
       oc,
-      comp,
+      comp: repartirLineas(comp, kits),
       aperturas: aps,
       pedAper: pedAper.ok ? pedAper.datos : [],
       kit,
