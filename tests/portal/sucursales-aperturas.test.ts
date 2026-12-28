@@ -54,7 +54,7 @@ const periodo = (desde: string, hasta: string, ventas: [number, number][]) =>
 describe('aperturas y comparación', () => {
   it('cada fecha de apertura es un día válido y solo la llevan las recientes', () => {
     const con = sucursalesConfiguradas.filter((s) => s.apertura);
-    expect(con).toHaveLength(57);
+    expect(con).toHaveLength(58);
     for (const s of con) expect(s.apertura, s.nombre).toMatch(/^(2025-1[0-2]|2026-(0[1-9]|1[0-2]))-\d\d$/);
     expect(abiertaDesde(VIEJA, '2020-01-01')).toBe(true);
     expect(abiertaDesde(NUEVA, '2026-12-16')).toBe(false);
