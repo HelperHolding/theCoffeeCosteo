@@ -32,6 +32,8 @@ const catalogo = [
   art('KIT', { nombre: 'Kit de Apertura Barra' }),
   art('MAS', { nombre: 'Vaso 12 oz + Tapa' }),
   art('INA', { estatus: 'Inactivo' }),
+  art('SPV', { zoho_disponible_venta: 10, zoho_vendor_id: null, zoho_vendor_name: null }),
+  art('SPL', { zoho_vendor_id: null, zoho_vendor_name: null }),
   art('DOD', { modelo_negocio: 'Dodo' }),
 ];
 const datos = {
@@ -73,6 +75,16 @@ describe('el correo dice lo mismo que Qué pedir', () => {
       const tarjeta = screen.getByText(k).closest('.grid > *') as HTMLElement;
       expect(within(tarjeta).getByText(m![1].trim())).toBeTruthy();
     }
+  });
+  it('el mismo aviso de urgentes sin proveedor, sin cantidad a pedir', () => {
+    render(<QuePedir datos={datos} hoy={HOY} edadHoras={1} avisos={[]} marcas={opcionesMarca(catalogo)} marca="the-coffee" />);
+    const aviso = screen.getByRole('status', { name: 'Urgentes sin proveedor en Zoho' });
+    const doc = new DOMParser().parseFromString(correoAlerta(correo, 'compras', AHORA)!.html, 'text/html');
+    const enCorreo = doc.querySelector('[data-sin-proveedor]')!;
+    const renglones = (e: Element) => [...e.querySelectorAll('li')].map((li) => norma(li.textContent));
+    expect(renglones(aviso)).toEqual([norma('Artículo SPV (SPV): 10 disponibles, 1.5 días de inventario')]);
+    expect(renglones(enCorreo)).toEqual(renglones(aviso));
+    expect(norma(enCorreo.querySelector('p')!.textContent)).toBe(norma(aviso.querySelector('p')!.textContent));
   });
   it('sin kits, inactivos ni otras marcas', () => {
     const { html } = correoAlerta(correo, 'compras', AHORA)!;

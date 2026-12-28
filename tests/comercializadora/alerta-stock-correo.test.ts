@@ -55,6 +55,19 @@ describe('correo de la alerta', () => {
       expect(correoAlerta(datos(fuera), tipo, AHORA)).toBeNull();
     }
   });
+  it('urgentes sin proveedor: aviso en los dos correos y dispara el envío aunque no haya nada más', () => {
+    const urgente = { sku: 'S', nombre: 'Tapa <80>', proveedor: null, inventario: 10 };
+    for (const tipo of ['compras', 'ventas'] as const) {
+      const c = correoAlerta(datos([urgente]), tipo, AHORA)!;
+      expect(c.asunto).toMatch(/ · 1 sin proveedor$/);
+      expect(c.html).toContain('Tapa &lt;80&gt; (S): 10 disponibles, 2 días de inventario');
+    }
+  });
+  it('sin proveedor pero no urgente, sin venta, ya en camino, kit u otra marca: sin aviso', () => {
+    const p = { sku: 'S', proveedor: null, inventario: 10 };
+    const casos = [{ ...p, inventario: 35 }, { ...p, venta: 0 }, { ...p, camino: 5 }, { ...p, nombre: 'Kit X' }, { ...p, marca: 'Dodo' }, { ...p, proveedor: 'Prov A' }];
+    for (const x of casos) expect(correoAlerta(datos([agotado, x]), 'compras', AHORA)!.html).not.toContain('data-sin-proveedor');
+  });
   it('escapa el texto de Zoho y marca lo atrasado', () => {
     const c = correoAlerta(datos(todos), 'compras', AHORA)!;
     expect(c.html).toContain('Café &lt;grano&gt; &amp; &quot;molido&quot;');

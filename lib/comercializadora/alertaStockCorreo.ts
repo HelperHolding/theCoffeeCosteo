@@ -13,6 +13,9 @@ import {
   filasQuePedir,
   kpisQuePedir,
   ordenQuePedir,
+  renglonSinProveedor,
+  textoSinProveedor,
+  urgentesSinProveedor,
   type DatosQuePedir,
   type FilaQuePedir,
 } from './quepedir';
@@ -103,7 +106,12 @@ function quePedirCorreo(d: DatosCorreo) {
   const conteo = Object.fromEntries(
     NIVELES.map((x) => [x, filas.filter((f) => nivelDe(f) === x).length]),
   ) as Record<NivelCorreo, number>;
-  return { filas, conteo, kpis: kpisQuePedir(base, DIAS_QUE_PEDIR) };
+  return {
+    filas,
+    conteo,
+    kpis: kpisQuePedir(base, DIAS_QUE_PEDIR),
+    sinProveedor: urgentesSinProveedor(base, DIAS_QUE_PEDIR),
+  };
 }
 
 /** Cuántas filas lleva cada sección (para la bitácora de la corrida). */
@@ -188,18 +196,30 @@ function tabla(filas: FilaQuePedir[], conPedir: boolean): string {
   return `<table style="border-collapse:collapse;width:100%;font-size:13px;"><thead><tr>${enc.map((h) => `<th style="${TH}">${h}</th>`).join('')}</tr></thead><tbody>${cuerpo}</tbody></table>`;
 }
 
+/** El aviso de Qué pedir: lo urgente que no trae compra porque no tiene proveedor en Zoho. */
+function avisoSinProveedor(filas: FilaQuePedir[]): string {
+  if (!filas.length) return '';
+  const { titulo, detalle } = textoSinProveedor(filas.length, DIAS_QUE_PEDIR);
+  return (
+    `<div data-sin-proveedor style="background:#fbefd9;color:#96600f;padding:8px 10px;border-radius:6px;margin:0 0 10px;">` +
+    `<p style="margin:0;"><b>${esc(titulo)}</b>${esc(detalle)}</p>` +
+    `<ul style="margin:6px 0 0;padding-left:20px;">${filas.map((f) => `<li>${esc(renglonSinProveedor(f))}</li>`).join('')}</ul></div>`
+  );
+}
+
 /** Asunto y HTML del correo de un tipo; null si a ese tipo no le toca nada urgente (lo que solo viene en camino no dispara). */
 export function correoAlerta(
   d: DatosCorreo,
   tipo: TipoCorreo,
   ahora: Date,
 ): { asunto: string; html: string } | null {
-  const { filas, conteo: c, kpis } = quePedirCorreo(d);
-  if (!URGENTES[tipo].some((n) => c[n] > 0)) return null;
+  const { filas, conteo: c, kpis, sinProveedor } = quePedirCorreo(d);
+  if (!sinProveedor.length && !URGENTES[tipo].some((n) => c[n] > 0)) return null;
   const conPedir = tipo === 'compras';
   const asunto =
     `Alerta de stock · ${plural(c.agotado, 'agotado', 'agotados')} · ` +
-    (conPedir ? `${kpis.articulos} por pedir` : `${c.porAgotarse} por agotarse`);
+    (conPedir ? `${kpis.articulos} por pedir` : `${c.porAgotarse} por agotarse`) +
+    (sinProveedor.length ? ` · ${sinProveedor.length} sin proveedor` : '');
   const horas = d.ultimaSync ? (ahora.getTime() - Date.parse(d.ultimaSync)) / 36e5 : null;
   const avisos = [
     horas == null
@@ -238,6 +258,7 @@ export function correoAlerta(
     avisos
       .map((t) => `<p style="background:#fbefd9;color:#96600f;padding:8px 10px;border-radius:6px;">${t}</p>`)
       .join('') +
+    avisoSinProveedor(sinProveedor) +
     secciones +
     `<p style="margin:24px 0 0;"><a href="${url}" target="_blank" rel="noopener" style="display:inline-block;padding:10px 18px;background:#1b1b1b;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;">Abrir Qué pedir</a></p>` +
     `<p style="margin-top:14px;font-size:10px;color:#999;">Lo mismo que Qué pedir a ${DIAS_QUE_PEDIR} días para The Coffee, al momento del envío. Solo artículos activos, sin kits.</p></div>`;

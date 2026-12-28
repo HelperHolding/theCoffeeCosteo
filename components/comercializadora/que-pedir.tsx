@@ -12,6 +12,9 @@ import {
   kpisQuePedir,
   ordenQuePedir,
   proveedoresQuePedir,
+  renglonSinProveedor,
+  textoSinProveedor,
+  urgentesSinProveedor,
   type DatosQuePedir,
   type FilaQuePedir,
   type OcPorCerrar,
@@ -89,6 +92,7 @@ export function QuePedir({
         </p>
       ) : null}
       <AvisosCierre avisos={avisos} hoy={hoy} />
+      <UrgentesSinProveedor filas={urgentesSinProveedor(filas, dias)} dias={dias} />
       <OrdenesPorCerrar
         ordenes={(datos.porCerrar ?? []).filter((o) => esDeMarca(marcaDe[o.sku], marca))}
         nombres={nombres}
@@ -317,6 +321,32 @@ export function QuePedir({
           Ver más
         </button>
       ) : null}
+    </div>
+  );
+}
+
+/** Aviso (pedido del usuario 2026-12-28): lo urgente que no trae compra porque no tiene proveedor en Zoho. También va en el correo. */
+function UrgentesSinProveedor({ filas, dias }: { filas: FilaQuePedir[]; dias: number }) {
+  if (!filas.length) return null;
+  const { titulo, detalle } = textoSinProveedor(filas.length, dias);
+  return (
+    <div
+      role="status"
+      aria-label="Urgentes sin proveedor en Zoho"
+      className="placa flex items-start gap-2 border-warn/40 bg-warn-soft px-4 py-3 text-sm"
+    >
+      <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-warn" />
+      <div>
+        <p>
+          <span className="font-semibold">{titulo}</span>
+          {detalle}
+        </p>
+        <ul className="mt-1 list-disc pl-5">
+          {filas.map((f) => (
+            <li key={f.sku}>{renglonSinProveedor(f)}</li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

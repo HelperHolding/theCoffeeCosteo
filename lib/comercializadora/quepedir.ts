@@ -1,5 +1,6 @@
 import { esInactivo, estatusVigente } from './estatus';
 import { masDias } from './fechas';
+import { numero } from './formato';
 import type { ArticuloCatalogo, CompraProyectada, LineaOcZoho, MinMax, ResumenProyeccion } from './tipos';
 
 const n = (x: unknown) => Number(x) || 0;
@@ -169,6 +170,8 @@ export interface FilaQuePedir {
   nombre: string;
   vendor: string;
   vendorNombre: string;
+  /** Sin proveedor ligado en Zoho: la simulación no le propone compra (urgentesSinProveedor). */
+  sinProveedor: boolean;
   /** Disponible para la venta de Zoho: contable menos comprometido en OV, negativo como 0 (más 3PL si está activado). */
   inventario: number;
   /** El disponible de Zoho cuando sale negativo (se tomó como 0 y hay que revisarlo); null si no. */
@@ -252,6 +255,7 @@ export function filasQuePedir(d: DatosQuePedir, dias: number, hoy: string): Fila
         nombre: c?.nombre ?? '',
         vendor: String(c?.zoho_vendor_id || c?.zoho_vendor_name || '(sin proveedor)'),
         vendorNombre: c?.zoho_vendor_name || '(sin proveedor)',
+        sinProveedor: !c?.zoho_vendor_id,
         inventario,
         negativo: zoho < 0 ? zoho : null,
         fisico: fisicoZoho(c),
@@ -374,6 +378,24 @@ export function ordenQuePedir(a: Ordenable, b: Ordenable): number {
   const db = b.dias ?? Infinity;
   return da - db || String(a.sku ?? a.nombre).localeCompare(String(b.sku ?? b.nombre), 'es');
 }
+
+/**
+ * Aviso de Qué pedir y del correo (pedido del usuario 2026-12-28): artículos con venta, con menos de `dias` días de
+ * inventario y sin proveedor en Zoho. La simulación no les propone compra, así que sin el aviso no saldrían en ningún
+ * lado. Lo que ya viene en camino no entra: ese sí tiene renglón. Menos días primero.
+ */
+export const urgentesSinProveedor = (filas: FilaQuePedir[], dias: number): FilaQuePedir[] =>
+  filas
+    .filter((f) => f.sinProveedor && f.estado === 'ok' && f.dias != null && f.dias < dias)
+    .sort(ordenQuePedir);
+
+/** Los textos del aviso, los mismos en la pantalla y en el correo. */
+export const textoSinProveedor = (cuantos: number, dias: number) => ({
+  titulo: `${cuantos} ${cuantos === 1 ? 'artículo urgente' : 'artículos urgentes'} sin proveedor en Zoho`,
+  detalle: `: menos de ${dias} días de inventario y sin compra calculada. Asígnales proveedor en Zoho para que entren en la siguiente simulación.`,
+});
+export const renglonSinProveedor = (f: FilaQuePedir) =>
+  `${f.nombre || f.sku} (${f.sku}): ${numero(f.inventario)} disponibles, ${numero(f.dias)} días de inventario`;
 
 export function kpisQuePedir(filas: FilaQuePedir[], diasAlerta: number) {
   const pedir = filas.filter((f) => f.pedir);

@@ -13,7 +13,7 @@ export function datosCorreo(arts: ArticuloPrueba[], o: Partial<Omit<DatosCorreo,
     catalogo: arts.map((a) => ({
       sku: a.sku, nombre: a.nombre ?? `Artículo ${a.sku}`, estatus: 'Compra Recurrente', zoho_stock: a.inventario ?? 100,
       zoho_disponible_venta: a.inventario ?? 100, zoho_stock_fisico: a.fisico === undefined ? 100 : a.fisico, zoho_sync_at: '2026-11-30T12:00:00Z',
-      saldo_cedis: 0, saldo_yulius: 0, costo_unitario: 10, zoho_vendor_id: 'v', zoho_vendor_name: a.proveedor === undefined ? 'Prov A' : a.proveedor,
+      saldo_cedis: 0, saldo_yulius: 0, costo_unitario: 10, zoho_vendor_id: a.proveedor === null ? null : 'v', zoho_vendor_name: a.proveedor === undefined ? 'Prov A' : a.proveedor,
       modelo_negocio: a.marca === undefined ? 'The Coffee' : a.marca,
     })),
     minmax: arts.map((a) => ({ sku: a.sku, venta_diaria: a.venta ?? 5, lead_time: 3, kits_min: 0 })),
