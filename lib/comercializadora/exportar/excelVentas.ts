@@ -73,6 +73,11 @@ export function hojasReporteVentas(r: Reporte, opc: { excluidasSucursales: strin
     },
   ]);
 
+  const ENTREGAS = 'Entregas a tiempo Tres Guerras (guías)';
+  const filaEntregas: Celda[][] = !r.entregas ? [] : r.entregas.ok
+    ? [[ENTREGAS, r.entregas.datos.valor, null, null, r.entregas.datos.aTiempo, r.entregas.datos.universo]]
+    : [[ENTREGAS, `No se pudo leer: ${r.entregas.error}`]];
+
   const surtido = o('Surtido', r.surtido, (s) => {
     const pedidos = basePedidos(s);
     return [
@@ -85,6 +90,7 @@ export function hojasReporteVentas(r: Reporte, opc: { excluidasSucursales: strin
           ['Precisión de pickeo', s.pickeo.valor, meta(s.pickeo), cumple(s.pickeo), s.casos.pickeo, pedidos],
           ['Calidad física', s.fisica.valor, meta(s.fisica), cumple(s.fisica), s.casos.paqueteria, pedidos],
           ['Envío en tiempo (foráneos)', s.envio.valor, meta(s.envio), cumple(s.envio), s.envio.enMeta, s.envio.universo],
+          ...filaEntregas,
           [],
           ['Pedidos facturados en la semana', s.pedidos ?? null],
           ['Pedidos enviados en la semana', s.enviados],
@@ -94,8 +100,8 @@ export function hojasReporteVentas(r: Reporte, opc: { excluidasSucursales: strin
           ['Envíos a 2 días hábiles', s.envio.buckets[2]],
           ['Envíos a más de 2 días hábiles', s.envio.buckets[3]],
         ],
-        // Filas 1 a 5: valor y meta en porcentaje; casos y base quedan como enteros.
-        formatosPorFila: [null, ...Array.from({ length: 5 }, () => ({ 1: 'porcentaje', 2: 'porcentaje' }) as const)],
+        // Indicadores: valor y meta en porcentaje; casos y base quedan como enteros.
+        formatosPorFila: [null, ...Array.from({ length: 5 + filaEntregas.length }, () => ({ 1: 'porcentaje', 2: 'porcentaje' }) as const)],
       },
       {
         nombre: 'Incidencias',

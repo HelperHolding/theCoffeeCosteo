@@ -3,10 +3,11 @@
 import type { ZohoClient } from "../zoho.ts";
 import { casosAtencion } from "./atencion.ts";
 import type { ConfigReporte } from "./config.ts";
-import { finSemana, sumar } from "./fechas.ts";
+import { esTresGuerras } from "./entregas.ts";
+import { enRango, finSemana, sumar } from "./fechas.ts";
 import type { Lectura } from "./reporte.ts";
 import { origenIncidencia, universoSurtido } from "./surtido.ts";
-import type { Factura, LineaOv, NotaCredito, Ov, Paquete, Seccion } from "./tipos.ts";
+import type { Factura, Guia, LineaOv, NotaCredito, Ov, Paquete, Seccion } from "./tipos.ts";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -36,6 +37,11 @@ export const aLineas = (so: J, enviados?: Map<string, number>): LineaOv[] =>
       sku: s(l?.sku), nombre: s(l?.name), pedido: n(l?.quantity),
       enviado: enviados ? enviados.get(s(l?.sku)) ?? 0 : Math.max(n(l?.quantity_packed), n(l?.quantity_shipped)), precio: n(l?.rate),
     }));
+/** De la lista de envíos; la fecha real de entrega solo viene en el detalle ("2026-12-18 12:00": se usa el día). */
+export const aGuia = (x: J, detalle?: J): Guia => ({
+  guia: s(x.tracking_number) || s(x.shipment_id), paqueteria: s(x.carrier), estimada: s(x.cf_entrega_estimada_unformatted),
+  entregado: s(detalle?.shipment_delivered_date).slice(0, 10), cancelada: /void|cancel/i.test(s(x.status)),
+});
 export const aNota = (x: J): NotaCredito => ({
   numero: s(x.creditnote_number), fecha: s(x.date), cliente: s(x.customer_name), sucursal: s(x.cf_sucursal) || cf(x, "cf_sucursal"),
   total: n(x.total), estado: s(x.status), descripcion: s((x.line_items ?? []).find((l: J) => s(l?.description))?.description),
@@ -114,5 +120,12 @@ export async function leerZoho(z: ZohoClient, cfg: ConfigReporte, lunes: string,
   });
   const pendientes = await intentar(async () =>
     (await z.listAll<J>("/invoices", "invoices", { filter_by: "Status.Unpaid" })).map(aFactura));
-  return { facturas, paquetes, ovs, descripciones, lineas, notas, pendientes };
+  // Al final, para que sus detalles (uno por envío, ~75 por semana) no le quiten cuota a las demás secciones. Un detalle que
+  // falla tumba la sección: sin esa fecha la guía contaría como no entregada y el porcentaje saldría mal.
+  const guias = await intentar(async () => {
+    const lista = await z.listAll<J>("/shipmentorders", "shipmentorders", { cf_entrega_estimada_start: lunes, cf_entrega_estimada_end: fin });
+    const cuentan = lista.filter((x) => { const g = aGuia(x); return !g.cancelada && esTresGuerras(g.paqueteria) && enRango(g.estimada, lunes, fin); });
+    return enLotes(cuentan, 4, async (x) => aGuia(x, (await z.get<J>(`/shipmentorders/${x.shipment_id}`)).shipmentorder), pausa);
+  });
+  return { facturas, paquetes, ovs, descripciones, lineas, notas, pendientes, guias };
 }

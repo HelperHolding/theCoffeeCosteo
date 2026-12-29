@@ -22,3 +22,12 @@ export type FaltanteOv = {
   leido: boolean;
   lineas: LineaOv[];
 };
+/** Un envío con su guía de paquetería. Fechas por día; '' si Zoho no la trae. */
+export type Guia = {
+  /** Número de guía o, si Zoho no lo trae, el id del envío. */
+  guia: string; paqueteria: string;
+  /** «Entrega estimada»: la fecha que promete la paquetería. */
+  estimada: string;
+  /** «Entregado el»: la fecha real. */
+  entregado: string; cancelada: boolean;
+};
