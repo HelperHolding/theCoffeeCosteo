@@ -62,6 +62,7 @@ const EN_CIUDAD = {
   sucursales_tablero_hoy: 'sucursales_ciudad_tablero_hoy',
   sucursales_tablero_periodo: 'sucursales_ciudad_tablero_periodo',
   sucursales_servicio_nacional: 'sucursales_ciudad_servicio',
+  sucursales_rappi_cierres: 'sucursales_ciudad_rappi_cierres',
   sucursales_consumo_nacional: 'sucursales_ciudad_consumo',
   sucursales_consumo_desglose: 'sucursales_ciudad_consumo_desglose',
   sucursales_menu_nacional: 'sucursales_ciudad_menu',

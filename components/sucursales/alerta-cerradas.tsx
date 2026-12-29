@@ -12,14 +12,14 @@ const canales = (s: SucursalCerrada) =>
   `${s.parcial ? 'solo ' : ''}${s.tiendas.map((t) => CANAL[t.canal]).join(' y ')}`;
 
 /**
- * Hasta arriba de Nivel de servicio: qué sucursales están cerradas en Rappi ahora, dentro de su horario. Sin cierres
- * queda en un renglón; si la última foto es vieja no afirma que todo esté abierto.
+ * Hasta arriba de Nivel de servicio: qué sucursales se cerraron en Rappi dentro de su horario y no han vuelto a encender;
+ * cada una se queda aunque llegue su hora normal de cierre. Sin cierres queda en un renglón; si la última foto es vieja no afirma que todo esté abierto.
  */
 export function AlertaCerradas({
   d,
   ahora = Date.now(),
 }: {
-  d: Pick<RespuestaServicioNacional, 'desactivadas' | 'sucursales' | 'fotoEn'>;
+  d: Pick<RespuestaServicioNacional, 'desactivadas' | 'sucursales' | 'fotoEn' | 'cierres'>;
   ahora?: number;
 }) {
   if (!d.fotoEn) return null;
@@ -74,6 +74,7 @@ export function AlertaCerradas({
             {todas ? (n === 1 ? 'cerrada' : 'cerradas') : 'con tienda cerrada'} en Rappi
           </h2>
           {nota}
+          <p className="text-xs text-ink-2">Cada una se queda aquí hasta que vuelve a encender.</p>
         </div>
       </div>
       <ul className="mt-4 grid max-h-80 gap-2 overflow-auto sm:grid-cols-2 xl:grid-cols-3">
@@ -91,8 +92,13 @@ export function AlertaCerradas({
             </p>
             <p className="mt-0.5 text-xs text-ink-2">
               {[...new Set(s.tiendas.map((t) => motivoEstado(t.estado, t.motivo)))].join('; ')}
-              <span className="tabular"> · detectada {hace(segundos(s.tiendas[0].desde, ahora))}</span>
+              <span className="tabular"> · apagada {hace(segundos(s.tiendas[0].desde, ahora))}</span>
             </p>
+            {s.fueraAhora && (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Ya pasó su hora de cierre y no volvió a encender.
+              </p>
+            )}
           </li>
         ))}
       </ul>

@@ -8,6 +8,7 @@ import type { RespuestaServicioNacional } from '@/lib/sucursales/servicio-nacion
 import { hojasServicioNacional } from '@/lib/sucursales/servicio-excel';
 import { Tarjeta, Vacio } from '@/components/portal/piezas';
 import { AlertaCerradas } from './alerta-cerradas';
+import { HistorialCierres } from './historial-cierres';
 import { ErrorCarga, Esqueleto } from './estados';
 import { hace, horaDe, numero, porcentaje } from './formato';
 import {
@@ -67,10 +68,21 @@ export function ServicioNacionalVista() {
       { nombre: 'Servicio por día', filas: h.dias },
       { nombre: 'Reclamos', filas: h.reclamos },
       { nombre: 'Desactivadas ahora', filas: h.desactivadas },
+      { nombre: 'Apagados 7 días', filas: h.cierres },
     ];
   }, [datos, apartado]);
   const filtrosExcel = useMemo(
-    () => (datos ? ([['Periodo', ultimo ? `Último día publicado (${datos.desde === datos.hasta ? datos.hasta : `${datos.desde} al ${datos.hasta}`})` : `${datos.desde} al ${datos.hasta}`]] as [string, string][]) : undefined),
+    () =>
+      datos
+        ? ([
+            [
+              'Periodo',
+              ultimo
+                ? `Último día publicado (${datos.desde === datos.hasta ? datos.hasta : `${datos.desde} al ${datos.hasta}`})`
+                : `${datos.desde} al ${datos.hasta}`,
+            ],
+          ] as [string, string][])
+        : undefined,
     [datos, ultimo],
   );
   useHojasReporte('servicio', hojas, { filtros: filtrosExcel, orden: 10 });
@@ -84,6 +96,7 @@ export function ServicioNacionalVista() {
       ) : (
         <>
           {datos && <AlertaCerradas d={datos} />}
+          {datos?.fotoEn && <HistorialCierres cierres={datos.cierres} />}
           <div className="placa flex flex-wrap items-end justify-between gap-3 p-3">
             <SelectorPeriodo
               periodo={periodo}
@@ -330,7 +343,9 @@ function Ranking({ d }: { d: RespuestaServicioNacional }) {
                         <span
                           key={c}
                           className="flex items-center gap-1"
-                          title={s.ahora[c]!.activa ? undefined : (s.ahora[c]!.motivo ?? 'Rappi no da el motivo')}
+                          title={
+                            s.ahora[c]!.activa ? undefined : (s.ahora[c]!.motivo ?? 'Rappi no da el motivo')
+                          }
                         >
                           <span
                             aria-hidden="true"

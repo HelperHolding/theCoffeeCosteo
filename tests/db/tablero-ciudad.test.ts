@@ -133,6 +133,7 @@ describe('sucursales de la ciudad', () => {
       `select sucursales_tablero_hoy_base('{513}', '{2026-11-26}')`,
       `select sucursales_tablero_periodo_base('{513}', '2026-11-20', '2026-11-26')`,
       `select sucursales_servicio_nacional_base('{513}', '2026-11-20', '2026-11-26')`,
+      `select sucursales_rappi_cierres_base('{513}', current_date)`,
       `select sucursales_consumo_nacional_base('2026-10-01', '{513}')`,
       `select sucursales_menu_nacional_base('{513}')`,
       `select sucursales_datos_costeo_datos()`,

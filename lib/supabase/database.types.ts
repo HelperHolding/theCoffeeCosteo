@@ -451,6 +451,11 @@ export interface Database {
         Args: { p_companias: number[]; p_desde: string; p_hasta: string };
         Returns: Json;
       };
+      /** Migración 143: cierres en Rappi con su apertura, de las sucursales del usuario. */
+      sucursales_rappi_cierres: {
+        Args: { p_companias: number[]; p_desde: string };
+        Returns: Json;
+      };
       /** Migración 87: Nivel de servicio y Conectividad de Rappi de una sucursal. */
       sucursales_nivel_servicio: {
         Args: { p_company: number; p_desde: string; p_hasta: string };

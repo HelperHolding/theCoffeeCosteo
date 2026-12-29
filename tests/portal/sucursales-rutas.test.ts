@@ -7,6 +7,7 @@ const sesion = vi.hoisted(() => ({
   companias: [612] as number[],
   errorCompanias: false,
   rol: 'admin',
+  errorCierres: false,
   errorCosteo: false,
   /** Migración 24 aplicada: las RPC existen. Sin ella responden PGRST202 y se usa la lectura anterior bajo RLS. */
   migrada: false,
@@ -80,6 +81,26 @@ vi.mock('../../lib/supabase/servidor', () => ({
           },
           error: null,
         };
+      // Migración 143: cierres en Rappi con su apertura.
+      if (fn === 'sucursales_rappi_cierres')
+        return sesion.errorCierres
+          ? { data: null, error: { message: 'no existe la función' } }
+          : {
+              data: [
+                {
+                  tienda: 'MX1930415960',
+                  company_id: 612,
+                  canal: 'normal',
+                  estado: 'ON_HOLD',
+                  motivo: 'Cerrado por problemas de conectividad',
+                  desde: '2026-10-22T15:07:00+00:00',
+                  hasta: '2026-10-22T16:37:00+00:00',
+                  minutos: 90,
+                  fuera_ahora: false,
+                },
+              ],
+              error: null,
+            };
       // Migración 87: Nivel de servicio (la base exige la sucursal asignada).
       if (fn === 'sucursales_nivel_servicio')
         return {
@@ -891,6 +912,15 @@ describe('Nivel de servicio del Tablero de México', () => {
     const d = await r.json();
     expect(d.sucursales.map((s: { companyId: number }) => s.companyId)).toEqual([612]);
     expect(d.sinPortal.map((s: { companyId: number }) => s.companyId)).toEqual([469]);
+  });
+  it('trae los cierres con su apertura; si no se pueden leer, la pantalla sigue sin historial', async () => {
+    const con = await (await pedir()).json();
+    expect(con.cierres).toMatchObject([{ companyId: 612, minutos: 90, hasta: '2026-10-22T16:37:00+00:00' }]);
+    sesion.errorCierres = true;
+    const r = await pedir();
+    expect(r.status).toBe(200);
+    expect((await r.json()).cierres).toBeNull();
+    sesion.errorCierres = false;
   });
   it('periodo inválido o futuro: 400; sin sesión: 401', async () => {
     expect((await pedir('?desde=2026-08-01&hasta=2026-10-22')).status).toBe(400);
