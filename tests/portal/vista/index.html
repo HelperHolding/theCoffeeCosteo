@@ -7,6 +7,10 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- @vercel/functions (lib/sucursales/lectura.ts) lee process al cargarse. -->
+    <script>
+      window.process ??= { env: {} };
+    </script>
     <script type="module" src="/main.tsx"></script>
   </body>
 </html>

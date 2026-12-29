@@ -1,5 +1,5 @@
 import { TIPOS_RECHAZO, TIPOS_RECLAMO, nombreTop, type RespuestaServicio, type Totales } from './servicio';
-import { nombreEstado } from './cerradas';
+import { motivoEstado, nombreEstado } from './cerradas';
 import type { RespuestaServicioNacional } from './servicio-nacional';
 
 /**
@@ -142,6 +142,14 @@ export function hojasServicioNacional(d: RespuestaServicioNacional) {
       Estado: nombreEstado(x.estado, x.motivo),
       Motivo: x.motivo ?? '',
       'Desde (hora del centro)': hora(x.desde),
+    })),
+    cierres: (d.cierres ?? []).map((c) => ({
+      Sucursal: c.sucursal,
+      Tienda: CANAL[c.canal],
+      Motivo: motivoEstado(c.estado, c.motivo),
+      'Se apagó (hora del centro)': hora(c.desde),
+      'Encendió (hora del centro)': c.hasta ? hora(c.hasta) : 'Sigue apagada',
+      'Minutos apagada en su horario': c.minutos,
     })),
   };
 }

@@ -253,7 +253,50 @@ export function servicioNacionalSintetico(
           top.push({ tienda: id, fecha: hoy, categoria: CATEGORIAS[i % CATEGORIAS.length], proxima: null });
       }
     });
+  const hace = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const cierre = (
+    t: (typeof tiendas)[number],
+    motivo: string | null,
+    desde: number,
+    hasta: number | null,
+  ) => ({
+    tienda: t.id,
+    company_id: t.company_id,
+    canal: t.canal,
+    estado: 'ON_HOLD',
+    motivo,
+    desde: hace(desde),
+    hasta: hasta === null ? null : hace(hasta),
+    minutos: desde - (hasta ?? 0),
+    fuera_ahora: false,
+  });
+  // La de «fuera de horario» se cerró antes por conexión y no volvió a encender: la alarma la conserva.
+  const cierres: NonNullable<RpcServicioNacional['cierres']> = [
+    ...vigente
+      .filter((v) => v.estado !== 'ACTIVE')
+      .map((v) => {
+        const t = tiendas.find((x) => x.id === v.tienda)!;
+        const min = Math.round((Date.now() - new Date(v.desde).getTime()) / 60_000);
+        return /fuera de horario/.test(v.motivo ?? '')
+          ? {
+              ...cierre(t, 'Cerrado por problemas de conectividad', min + 130, null),
+              minutos: 130,
+              fuera_ahora: true,
+            }
+          : { ...cierre(t, v.motivo, min, null), estado: v.estado };
+      }),
+    ...[
+      [1, 'Cerrado por problemas de conectividad', 210, 120],
+      [2, 'Cerrado por no tomar orden a tiempo', 160, 150],
+      [3, 'Cerrado por problemas de conectividad', 1500, 1410],
+      [2, null, 4400, 4300],
+    ].flatMap(([i, motivo, desde, hasta]) => {
+      const t = tiendas[i as number];
+      return t ? [cierre(t, motivo as string | null, desde as number, hasta as number)] : [];
+    }),
+  ];
   return {
+    cierres,
     tiendas,
     por_tienda: porTienda,
     por_dia: [...porDia.entries()]

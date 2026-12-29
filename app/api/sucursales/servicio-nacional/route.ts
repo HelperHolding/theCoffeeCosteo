@@ -3,9 +3,12 @@ import { alcanceDe, rpcDelAlcance, vacioDe } from '@/lib/sucursales/alcance';
 import { DIAS_PERIODO_LARGO, json } from '@/lib/sucursales/rutas';
 import { construirServicioNacional, type RpcServicioNacional } from '@/lib/sucursales/servicio-nacional';
 import { leerPublicadoHasta } from '@/lib/sucursales/servicio-publicado';
-import { enZona, diasEntre, fechaValida } from '@/lib/sucursales/tiempo';
+import { enZona, diasEntre, fechaValida, sumarDias } from '@/lib/sucursales/tiempo';
 
 export const runtime = 'nodejs';
+
+/** Días del historial de cierres, contando hoy. */
+const DIAS_HISTORIAL = 7;
 
 /**
  * Tablero de México · Nivel de servicio (docs/rappi-portal/08, fase 3): Rappi del portal de todas las sucursales del
@@ -40,16 +43,28 @@ export async function GET(req: Request) {
   // de ahora es en vivo) pero sin sumas: los ceros de esos días no son datos.
   const corte = publicadoHasta && publicadoHasta < hasta ? publicadoHasta : hasta;
   const sinPublicar = corte < desde;
-  const r = await rpcDelAlcance(a.db, alcance, 'sucursales_servicio_nacional', {
-    p_companias: companias,
-    p_desde: desde,
-    p_hasta: sinPublicar ? hasta : corte,
-  });
+  // Los cierres son en vivo: siempre los últimos 7 días, sin importar el periodo de los indicadores. Si fallan, la
+  // alarma sigue con la foto de ahora y la pantalla avisa que no hay historial.
+  const [r, cierres] = await Promise.all([
+    rpcDelAlcance(a.db, alcance, 'sucursales_servicio_nacional', {
+      p_companias: companias,
+      p_desde: desde,
+      p_hasta: sinPublicar ? hasta : corte,
+    }),
+    rpcDelAlcance(a.db, alcance, 'sucursales_rappi_cierres', {
+      p_companias: companias,
+      p_desde: sumarDias(hoy, 1 - DIAS_HISTORIAL),
+    }),
+  ]);
+  if (cierres.error) console.error('[sucursales] cierres en Rappi', cierres.error);
   if (r.error || !r.data) {
     console.error('[sucursales] servicio nacional', r.error);
     return json({ error: 'No se pudo leer el nivel de servicio de Rappi.' }, 503);
   }
-  const rpc = r.data as unknown as RpcServicioNacional;
+  const rpc = {
+    ...(r.data as unknown as RpcServicioNacional),
+    cierres: cierres.error ? null : (cierres.data as unknown as RpcServicioNacional['cierres']),
+  };
   return json({
     ...construirServicioNacional(
       sinPublicar ? { ...rpc, por_tienda: [], por_dia: [], reclamos: [] } : rpc,

@@ -42,6 +42,14 @@ export function hace(seg: number) {
   return `hace ${h} h${m ? ` ${m} min` : ''}`;
 }
 
+/** «45 min», «1 h 30 min». */
+export function duracion(min: number) {
+  if (min < 1) return 'menos de 1 min';
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+}
+
 export const fechaLarga = (fecha: string) =>
   new Intl.DateTimeFormat('es-MX', {
     weekday: 'long',

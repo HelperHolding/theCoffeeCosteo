@@ -15,8 +15,11 @@ import {
   type Totales,
   type TramoRpc,
 } from './servicio';
+import { cierresDe, type Cierre, type CierreRpc } from './cerradas';
 
 export interface RpcServicioNacional {
+  /** Migración 143; no viene de la misma RPC. null o ausente: no se pudieron leer. */
+  cierres?: CierreRpc[] | null;
   tiendas: { id: string; company_id: number; nombre: string; canal: CanalServicio }[];
   por_tienda: (SumaServicio & { tienda: string })[];
   por_dia: (SumaServicio & { fecha: string })[];
@@ -63,6 +66,8 @@ export interface RespuestaServicioNacional {
     motivo: string | null;
     desde: string;
   }[];
+  /** Cierres sin abrir y los que abrieron en los últimos 7 días, el más reciente primero; null si no se pudieron leer. */
+  cierres?: Cierre[] | null;
   /** Última foto de conectividad de cualquiera de las tiendas; null si no hay ninguna. */
   fotoEn: string | null;
   sucursales: FilaSucursalServicio[];
@@ -224,6 +229,9 @@ export function construirServicioNacional(
     dias: rpc.por_dia.map((x) => ({ fecha: x.fecha, total: totalesDeSuma(sumarSumas([x])) })),
     ahora,
     desactivadas,
+    cierres: rpc.cierres
+      ? cierresDe(rpc.cierres, new Map(sucursales.map((s) => [s.companyId, s.nombre])))
+      : null,
     fotoEn: rpc.vigente.reduce<string | null>(
       (m, v) => (m === null || new Date(v.visto) > new Date(m) ? v.visto : m),
       null,

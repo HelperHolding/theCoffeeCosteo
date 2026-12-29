@@ -275,3 +275,21 @@ migración nueva. Reglas en `lib/sucursales/cerradas.ts`:
 - «Detectada hace…» cuenta desde la primera foto con ese estado y motivo, así que puede ir hasta 10 min atrás de Rappi.
 - Si la última foto tiene más de 30 min, lo avisa y no afirma que todo esté abierto.
 - Una tienda sin alta en `rappi_tiendas` no se lee, así que tampoco puede salir en la alerta.
+
+## 12. La alarma dura hasta que enciende, e historial (2026-12-29, pedido de Carlos)
+
+La alerta de §11 miraba solo la foto de ahora: si una tienda se cerraba en su horario y llegaba su hora normal de cierre
+sin haber encendido, desaparecía; al abrir otra vez con el mismo problema salía como nueva. Ahora trabaja con cierres:
+
+- Un cierre empieza en la primera foto cerrada dentro de su horario y termina en la siguiente foto `ACTIVE`. Un cambio
+  de motivo o la hora normal de cierre no lo terminan. «Fuera de horario» por sí solo no abre un cierre.
+- La alerta muestra cada cierre sin terminar, con su inicio y motivo reales. Si ya pasó su hora de cierre va al final y
+  lo dice.
+- «Historial de apagados y encendidos» (`HistorialCierres`), abajo de la alerta: sucursal, canal, cuándo se apagó,
+  cuándo encendió, cuánto duró y el motivo; hoy, ayer o 7 días, con filtro de sucursal. La duración suma solo lo cerrado
+  dentro de su horario. También sale en el Excel («Apagados 7 días»).
+- Un Turbo `INACTIVE` de más de 7 días sigue en la nota y no entra al historial.
+
+Datos: migración 143, `sucursales_rappi_cierres(p_companias, p_desde)` y `sucursales_ciudad_rappi_cierres` (solo lectura
+sobre `rappi_conectividad`, máximo 31 días, mismo permiso que el resto de la sección). Si la RPC falla o no existe, la
+alerta sigue como en §11 y el historial avisa que no se pudo leer.
