@@ -3,14 +3,15 @@ import { finSemana } from "./fechas.ts";
 import { type Apertura, type Atencion, calcularAperturas, calcularAtencion, calcularNotas, type Notas } from "./atencion.ts";
 import { calcularSaldosExternos, calcularSaldosSucursales, type Foto, type SaldosExternos, type SaldosSucursales } from "./saldos.ts";
 import { calcularSurtido, origenIncidencia, type Surtido } from "./surtido.ts";
+import { calcularEntregas, type Entregas } from "./entregas.ts";
 import { calcularFaltantes } from "./faltantes.ts";
-import type { FaltanteOv, Factura, LineaOv, NotaCredito, Ov, Paquete, Seccion } from "./tipos.ts";
+import type { FaltanteOv, Factura, Guia, LineaOv, NotaCredito, Ov, Paquete, Seccion } from "./tipos.ts";
 import { calcularVentas, type Ventas } from "./ventas.ts";
 
 export type Lectura = {
   facturas: Seccion<Factura[]>; paquetes: Seccion<Paquete[]>; ovs: Seccion<Ov[]>;
   descripciones: Seccion<Record<string, string>>; lineas: Seccion<Record<string, LineaOv[]>>;
-  notas: Seccion<NotaCredito[]>; pendientes: Seccion<Factura[]>;
+  notas: Seccion<NotaCredito[]>; pendientes: Seccion<Factura[]>; guias: Seccion<Guia[]>;
 };
 export type Reporte = {
   lunes: string; fin: string; corte: string; leidoEn: string;
@@ -19,6 +20,8 @@ export type Reporte = {
   aperturas: Seccion<Apertura[]>; sinClasificar: string[];
   /** Faltante por artículo (Abasto vs Venta). Opcional: un reporte en caché de antes de 2026-12-21 no lo trae. */
   faltantes?: Seccion<FaltanteOv[]>;
+  /** Entregas a tiempo de Tres Guerras (HD-4). Opcional: un reporte en caché de antes de 2026-12-29 no lo trae. */
+  entregas?: Seccion<Entregas>;
 };
 
 // deno-lint-ignore no-explicit-any
@@ -45,6 +48,7 @@ export function calcularReporte(l: Lectura, cfg: ConfigReporte, lunes: string, c
     aperturas: con([l.ovs, l.paquetes], () => calcularAperturas(d(l.ovs), d(l.paquetes), cfg, lunes)),
     faltantes: con([l.ovs, l.paquetes, l.lineas], () =>
       calcularFaltantes(d(l.ovs), d(l.paquetes), l.lineas.ok ? l.lineas.datos : {}, l.descripciones.ok ? l.descripciones.datos : {}, cfg, lunes)),
+    entregas: con([l.guias], () => calcularEntregas(d(l.guias), lunes, corte)),
     sinClasificar: [...sin].sort(),
   };
 }

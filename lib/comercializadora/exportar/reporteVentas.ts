@@ -6,6 +6,7 @@ import type { Reporte } from '../../../supabase/functions/_shared/reporte/report
 import type { Seccion } from '../../../supabase/functions/_shared/reporte/tipos.ts';
 import type { Ventas } from '../../../supabase/functions/_shared/reporte/ventas.ts';
 import { basePedidos, resumenPedidos, type Indicador, type Origen, type Surtido } from '../../../supabase/functions/_shared/reporte/surtido.ts';
+import type { Entregas } from '../../../supabase/functions/_shared/reporte/entregas.ts';
 import type { Apertura, Atencion, GrupoAtencion, Notas } from '../../../supabase/functions/_shared/reporte/atencion.ts';
 import type { SaldoCliente, SaldosExternos, SaldosSucursales } from '../../../supabase/functions/_shared/reporte/saldos.ts';
 import { finSemana } from '../../../supabase/functions/_shared/reporte/fechas.ts';
@@ -55,6 +56,9 @@ function surtido(s: Surtido): string {
     + tabla(['OV', 'Sucursal', 'Origen', 'Estatus'], s.incidencias.map((f) => [f.ov, f.sucursal, ORIGEN[f.origen], f.resolucion || 'Abierta']));
 }
 
+const entregas = (e: Entregas) => `<div class="tarjetas">${tarjeta('Entregas a tiempo · Tres Guerras', pct(e.valor),
+  e.universo ? `${e.aTiempo} de ${e.universo} guías con entrega estimada ya vencida en la semana` : 'Sin guías con entrega estimada ya vencida en la semana')}</div>`;
+
 function grupo(titulo: string, g: GrupoAtencion, conCliente: boolean): string {
   const filas = g.semanas.flatMap((s) => s.casos.map((c) => [
     rango(s.lunes), c.ov, conCliente && c.sucursal ? `${c.sucursal} (${c.cliente})` : c.sucursal || c.cliente,
@@ -98,7 +102,7 @@ export function htmlReporteVentas(r: Reporte, opc: { excluidasSucursales: string
     + (r.sinClasificar.length ? `<p class="aviso">Valores de Zoho sin clasificar (se cuentan aparte): ${esc(r.sinClasificar.join('; '))}.</p>` : '');
   const cuerpo = avisos
     + seccion('01', 'Ventas de la semana', o(r.ventas, ventas))
-    + seccion('02', 'Calidad de surtido', o(r.surtido, surtido))
+    + seccion('02', 'Calidad de surtido', o(r.surtido, surtido) + (r.entregas ? o(r.entregas, entregas) : ''))
     + `<div class="salto"></div>` + seccion('03', 'Atención al cliente · incidencias abiertas', o(r.atencion, atencion))
     + seccion('04', 'Notas de crédito', o(r.notas, notas))
     + seccion('05', 'Saldos de sucursales propias', o(r.sucursales, (s) => sucursales(s, opc.excluidasSucursales)))

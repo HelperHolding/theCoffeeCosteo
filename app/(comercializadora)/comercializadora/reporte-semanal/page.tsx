@@ -15,6 +15,7 @@ import { DescargarReporte } from '@/components/comercializadora/reporte-semanal/
 import { ErrorSeccion, SeccionTitulo } from '@/components/comercializadora/reporte-semanal/piezas';
 import { VentasVista } from '@/components/comercializadora/reporte-semanal/ventas';
 import { SurtidoVista } from '@/components/comercializadora/reporte-semanal/surtido';
+import { EntregasVista } from '@/components/comercializadora/reporte-semanal/entregas';
 import { AperturasVista, AtencionVista, NotasVista } from '@/components/comercializadora/reporte-semanal/atencion';
 import { ExternosVista, SucursalesVista } from '@/components/comercializadora/reporte-semanal/saldos';
 
@@ -64,6 +65,7 @@ export default async function ReporteSemanalPagina({ searchParams }: { searchPar
       {x.ventas.ok ? <VentasVista v={x.ventas.datos} /> : <ErrorSeccion error={x.ventas.error} />}
       <SeccionTitulo num="02">Calidad de surtido</SeccionTitulo>
       {x.surtido.ok ? <SurtidoVista s={x.surtido.datos} /> : <ErrorSeccion error={x.surtido.error} />}
+      <div className="mt-3 empty:hidden"><EntregasVista e={x.entregas} /></div>
       <SeccionTitulo num="03">Atención al cliente · incidencias abiertas</SeccionTitulo>
       {x.atencion.ok ? <AtencionVista a={x.atencion.datos} /> : <ErrorSeccion error={x.atencion.error} />}
       <SeccionTitulo num="04">Notas de crédito · saldos sucursales propias</SeccionTitulo>

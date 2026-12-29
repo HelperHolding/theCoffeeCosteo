@@ -39,9 +39,13 @@ export type Decision =
   | { usar: "nuevo"; guardar: boolean; aviso: string | null }
   | { usar: "error"; error: string };
 
-/** Qué hacer con una lectura de Zoho: la caché solo se sobrescribe cuando todas las fuentes respondieron. */
+/**
+ * Qué hacer con una lectura de Zoho: la caché solo se sobrescribe cuando todas las fuentes respondieron. Las guías (un solo
+ * KPI) no cuentan: si el token no tuviera permiso de envíos, el reporte no se guardaría nunca y cada visita releería Zoho.
+ */
 export function decidirLectura(l: Lectura, cache: CacheFila | null, ahora: Date): Decision {
-  const fuentes = Object.values(l);
+  const { guias: _, ...principales } = l;
+  const fuentes = Object.values(principales);
   const falla = fuentes.find((f) => !f.ok);
   if (!falla || falla.ok) return { usar: "nuevo", guardar: true, aviso: null };
   if (cache) return { usar: "cache", aviso: `Datos de ${hace(cache.leido_en, ahora)}; ${falla.error}` };

@@ -132,3 +132,54 @@ Deno.test("leerZoho: el enviado de las OVs de stock sale de los paquetes enviado
   assertEquals(pedidos.sort(), ["p1", "p3"]);
   assertEquals(l.lineas, { ok: true, datos: { "1": [{ sku: "INS-DES-026", nombre: "Vaso 12 oz", pedido: 2, enviado: 1, precio: 2800 }] } });
 });
+
+/** Zoho de mentira para las guías: lista de envíos y su detalle; lo demás vacío. */
+function zohoGuias(envios: Record<string, unknown>[], entregado: (id: string) => string | null, falla = false) {
+  const llamadas: string[] = [];
+  const j = (b: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify({ code: status === 200 ? 0 : 57, ...b as object, page_context: { has_more_page: false } }), { status }));
+  const fetchFn = (url: string | URL | Request) => {
+    const u = new URL(String(url));
+    if (u.pathname.endsWith("/token")) return j({ access_token: "t", expires_in: 3600 });
+    const ruta = u.pathname.replace("/books/v3", "");
+    if (ruta === "/shipmentorders") {
+      llamadas.push(`lista ${u.searchParams.get("cf_entrega_estimada_start")} ${u.searchParams.get("cf_entrega_estimada_end")}`);
+      return falla ? j({ message: "sin permiso" }, 401) : j({ shipmentorders: envios });
+    }
+    if (ruta.startsWith("/shipmentorders/")) {
+      const id = ruta.split("/").pop()!;
+      llamadas.push(id);
+      const e = entregado(id);
+      return e === null ? j({ message: "falla" }, 400) : j({ shipmentorder: { shipment_delivered_date: e } });
+    }
+    return j({ invoices: [], packages: [], salesorders: [], creditnotes: [] });
+  };
+  const z = new ZohoClient({ clientId: "c", clientSecret: "s", refreshToken: "r", orgId: "o", fetchFn: fetchFn as typeof fetch, sleep: () => Promise.resolve(), soloLectura: true });
+  return { z, llamadas };
+}
+const envio = (id: string, o: Record<string, unknown> = {}) =>
+  ({ shipment_id: id, tracking_number: `GPE${id}`, carrier: "TRES GUERRAS", status: "delivered", cf_entrega_estimada: "18 nov 2026", cf_entrega_estimada_unformatted: "2026-11-18", ...o });
+
+Deno.test("leerZoho: guías de Tres Guerras de la semana con su fecha de entrega, por día", async () => {
+  const { z, llamadas } = zohoGuias([envio("1"), envio("2", { tracking_number: "", status: "shipped" })], (id) => (id === "1" ? "2026-11-19 12:00" : ""));
+  const l = await leerZoho(z, configReporteDef(), "2026-11-16", () => Promise.resolve());
+  assertEquals(l.guias, { ok: true, datos: [
+    { guia: "GPE1", paqueteria: "TRES GUERRAS", estimada: "2026-11-18", entregado: "2026-11-19", cancelada: false },
+    { guia: "2", paqueteria: "TRES GUERRAS", estimada: "2026-11-18", entregado: "", cancelada: false },
+  ] });
+  assertEquals(llamadas, ["lista 2026-11-16 2026-11-22", "1", "2"]);
+});
+
+Deno.test("leerZoho: no pide el detalle de otras paqueterías, canceladas ni envíos de otra semana", async () => {
+  const { z, llamadas } = zohoGuias([
+    envio("1", { carrier: "PICK UP" }), envio("2", { status: "void" }), envio("3", { cf_entrega_estimada_unformatted: "2026-11-25" }), envio("4"),
+  ], () => "2026-11-18 12:00");
+  await leerZoho(z, configReporteDef(), "2026-11-16", () => Promise.resolve());
+  assertEquals(llamadas.slice(1), ["4"]);
+});
+
+Deno.test("leerZoho: si falla la lista o el detalle de una guía, la sección falla en vez de dar un porcentaje incompleto", async () => {
+  const detalle = await leerZoho(zohoGuias([envio("1"), envio("2")], (id) => (id === "1" ? "2026-11-18 12:00" : null)).z, configReporteDef(), "2026-11-16", () => Promise.resolve());
+  assertEquals([detalle.guias.ok, detalle.facturas.ok], [false, true]);
+  const lista = await leerZoho(zohoGuias([], () => "", true).z, configReporteDef(), "2026-11-16", () => Promise.resolve());
+  assertEquals([lista.guias.ok, lista.facturas.ok], [false, true]);
+});
