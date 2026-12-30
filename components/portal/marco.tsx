@@ -40,6 +40,8 @@ export type ItemBusqueda = {
   nombre: string;
   href: string;
   detalle: string;
+  /** Otras palabras con las que se encuentra (p. ej. el ID de Expansión). */
+  claves?: string[];
   icono: keyof typeof iconos;
 };
 const textos: Record<Seccion, { marca: [string, string]; buscar: string; registros: string }> = {
@@ -284,7 +286,12 @@ export function Marco({
               {busqueda.map((r) => {
                 const Icono = iconos[r.icono];
                 return (
-                  <CommandItem key={r.id} value={`${r.nombre} ${r.id}`} onSelect={() => ir(r.href)}>
+                  <CommandItem
+                    key={r.id}
+                    value={`${r.nombre} ${r.id}`}
+                    keywords={r.claves}
+                    onSelect={() => ir(r.href)}
+                  >
                     <Icono aria-hidden="true" />
                     {r.nombre}
                     <span className="ml-auto text-xs text-muted-foreground">{r.detalle}</span>

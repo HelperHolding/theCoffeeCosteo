@@ -2,6 +2,7 @@
 import { sesionCrm } from '@/lib/supabase/sesion';
 import { puedeEditarCrm } from '@/lib/portal/modulos';
 import {
+  camposCompra,
   camposFiscales,
   camposFranquiciatario,
   camposSucursal,
@@ -183,35 +184,45 @@ export async function guardarCard(
     if (!tipoValido(tipo)) return { error: 'Tipo de card no válido.' };
     const { db } = await editor();
     const campos = tipo === 'franquiciatario' ? camposFranquiciatario : camposSucursal;
-    const fiscalesEnviados =
-      tipo === 'franquiciatario' && Object.keys(camposFiscales).some((k) => k in datos);
+    // Datos sensibles en su tabla: la RLS solo deja escribir a Ventas, Legal, Finanzas y Dirección.
+    const aparte = tipo === 'franquiciatario' ? camposFiscales : camposCompra;
     const v = validar(campos as typeof camposFranquiciatario, datos);
-    const vf = fiscalesEnviados ? validar(camposFiscales, datos) : {};
-    if (!Object.keys(v).length && !Object.keys(vf).length) return { error: 'No hay cambios.' };
-    // Datos fiscales en su tabla: la RLS solo deja escribir a Ventas, Legal, Finanzas y Dirección.
-    if (Object.keys(vf).length) {
-      const f = await db
-        .from('crm_franquiciatario_fiscal')
-        .upsert({ franquiciatario_id: id, ...vf } as never, { onConflict: 'franquiciatario_id' });
-      if (f.error)
-        return {
-          error:
-            f.error.code === '42501'
-              ? 'Los datos fiscales solo los editan Ventas, Legal, Finanzas y Dirección.'
-              : mensaje(f.error),
-        };
+    const vs = validar(aparte as typeof camposFiscales, datos);
+    const conSensibles = Object.keys(vs).length > 0;
+    if (!Object.keys(v).length && !conSensibles) return { error: 'No hay cambios.' };
+    // Primero la card, que revisa la versión: si alguien la cambió mientras tanto, no se guarda nada.
+    let nueva = version;
+    if (Object.keys(v).length) {
+      const r = await db
+        .from(tipo === 'franquiciatario' ? 'crm_franquiciatarios' : 'crm_tiendas')
+        .update(v as never)
+        .eq('id', id)
+        .eq('version', version)
+        .select('version');
+      if (r.error) return { error: mensaje(r.error) };
+      if (!r.data.length)
+        return { error: 'La card cambió mientras la editabas. Recarga para ver la versión actual.' };
+      nueva = (r.data[0] as { version: number }).version;
     }
-    if (!Object.keys(v).length) return { version };
-    const r = await db
-      .from(tipo === 'franquiciatario' ? 'crm_franquiciatarios' : 'crm_tiendas')
-      .update(v as never)
-      .eq('id', id)
-      .eq('version', version)
-      .select('version');
-    if (r.error) return { error: mensaje(r.error) };
-    if (!r.data.length)
-      return { error: 'La card cambió mientras la editabas. Recarga para ver la versión actual.' };
-    return { version: (r.data[0] as { version: number }).version };
+    if (conSensibles) {
+      const f =
+        tipo === 'franquiciatario'
+          ? await db
+              .from('crm_franquiciatario_fiscal')
+              .upsert({ franquiciatario_id: id, ...vs } as never, { onConflict: 'franquiciatario_id' })
+          : await db
+              .from('crm_tienda_compra')
+              .upsert({ tienda_id: id, ...vs } as never, { onConflict: 'tienda_id' });
+      if (f.error) {
+        const cuales = tipo === 'franquiciatario' ? 'Los datos fiscales' : 'Los datos de la compra';
+        const causa =
+          f.error.code === '42501'
+            ? `${cuales} solo los editan Ventas, Legal, Finanzas y Dirección.`
+            : `${cuales} no se guardaron. ${mensaje(f.error)}`;
+        return { error: nueva === version ? causa : `${causa} Lo demás sí se guardó; recarga la página.` };
+      }
+    }
+    return { version: nueva };
   } catch (e) {
     return fallo(e);
   }
@@ -245,6 +256,27 @@ export async function crearSucursal(
       p_franquiciatario: franquiciatario,
       p_nombre: nombre.trim().slice(0, 200),
       p_ciudad: ciudad.trim().slice(0, 120) || null,
+    });
+    if (r.error) return { error: mensaje(r.error) };
+    return { id: r.data as string };
+  } catch (e) {
+    return fallo(e);
+  }
+}
+
+/** Otra compra de un cliente ya formalizado: card nueva en la etapa 1, ligada a él (migración 148). */
+export async function crearCompra(
+  cliente: string,
+  nombre: string,
+  ciudad: string,
+): Promise<Resultado<{ id: string }>> {
+  try {
+    const { db } = await editor();
+    if (!ciudad.trim()) return { error: 'Escribe la ciudad de la nueva compra.' };
+    const r = await db.rpc('crm_crear_compra', {
+      p_cliente: cliente,
+      p_nombre: nombre.trim().slice(0, 200),
+      p_ciudad: ciudad.trim().slice(0, 120),
     });
     if (r.error) return { error: mensaje(r.error) };
     return { id: r.data as string };

@@ -75,6 +75,7 @@ export function DialogoMovimiento({
   destino,
   nombre,
   ciudad,
+  cliente,
   alCerrar,
   alConfirmar,
   pendiente,
@@ -83,6 +84,8 @@ export function DialogoMovimiento({
   destino: Destino | null;
   nombre: string;
   ciudad?: string | null;
+  /** En compras adicionales: a nombre de quién queda la sucursal. */
+  cliente?: string | null;
   alCerrar: () => void;
   alConfirmar: (motivo: string | null, sucursal: string | null) => void;
   pendiente?: boolean;
@@ -112,13 +115,15 @@ export function DialogoMovimiento({
               </DialogTitle>
               <DialogDescription>
                 {destino.pideSucursal
-                  ? `Al formalizar a ${nombre} se crea su primera sucursal en la etapa 6. Después puedes agregar más.`
+                  ? cliente
+                    ? `Al formalizar ${nombre} se crea su sucursal en la etapa 6, a nombre de ${cliente}. Después puedes agregar más.`
+                    : `Al formalizar a ${nombre} se crea su primera sucursal en la etapa 6. Después puedes agregar más.`
                   : `El movimiento de ${nombre} queda en la bitácora con tu nombre, la fecha y el motivo.`}
               </DialogDescription>
             </DialogHeader>
             {destino.pideSucursal && (
               <label>
-                Nombre de la primera sucursal
+                {cliente ? 'Nombre de la nueva sucursal' : 'Nombre de la primera sucursal'}
                 <input
                   value={sucursal}
                   onChange={(e) => setSucursal(e.target.value)}

@@ -169,7 +169,8 @@ async function trabajoSobreMuestra(db: Ejecutor) {
           + (select count(*) from crm_archivos where franquiciatario_id in (select id from crm_franquiciatarios where muestra))
           + (select count(*) from crm_actividades where franquiciatario_id in (select id from crm_franquiciatarios where muestra))
           + (select count(*) from crm_tiendas where franquiciatario_id in (select id from crm_franquiciatarios where muestra)
-               and not muestra) as n`,
+               and not muestra)
+          + (select count(*) from crm_franquiciatarios where muestra and cliente_id is not null) as n`,
   );
   return Number(r.rows[0].n);
 }

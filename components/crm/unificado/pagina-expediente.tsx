@@ -4,6 +4,7 @@ import { expedienteCard } from '@/lib/crm/unificado/consultas';
 import { usuarioCrm } from '@/lib/crm/unificado/usuario';
 import { Encabezado } from '@/components/portal/piezas';
 import { ExpedienteCard } from './expediente';
+import { textoTipoCard } from '@/lib/crm/unificado/modelo';
 import type { Actividad, TipoCard } from '@/lib/crm/tipos';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,7 +27,7 @@ export async function PaginaExpediente({ tipo, id, tab }: { tipo: TipoCard; id: 
   if (!e || !e.card) notFound();
   const subtitulo =
     tipo === 'franquiciatario'
-      ? ['Franquiciatario', e.franquiciatario?.ciudad_interes].filter(Boolean).join(' · ')
+      ? [textoTipoCard(e.card), e.franquiciatario?.ciudad_interes].filter(Boolean).join(' · ')
       : [e.franquiciatario ? `Sucursal de ${e.franquiciatario.nombre}` : 'Sucursal', e.sucursal?.ciudad]
           .filter(Boolean)
           .join(' · ');
@@ -40,6 +41,9 @@ export async function PaginaExpediente({ tipo, id, tab }: { tipo: TipoCard; id: 
           { href: '/crm/pipeline', nombre: 'Pipeline' },
           ...(tipo === 'sucursal' && e.franquiciatario
             ? [{ href: `/crm/franquiciatarios/${e.franquiciatario.id}`, nombre: e.franquiciatario.nombre }]
+            : []),
+          ...(e.card.cliente
+            ? [{ href: `/crm/franquiciatarios/${e.card.cliente.id}`, nombre: e.card.cliente.nombre }]
             : []),
         ]}
       />

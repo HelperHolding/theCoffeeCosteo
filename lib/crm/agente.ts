@@ -214,7 +214,7 @@ export function crearConsultasCrm(db: Db): Consulta[] {
       let q = db
         .from('crm_tiendas')
         .select(
-          'id,nombre,ciudad,franquiciatario,etapa_id,responsable_id,fecha_programada_arranque,fecha_apertura,actualizado_en,actualizado_por,zoho_modified_at',
+          'id,id_expansion,nombre,ciudad,franquiciatario,etapa_id,responsable_id,fecha_programada_arranque,fecha_apertura,actualizado_en,actualizado_por,zoho_modified_at',
           { count: 'exact' },
         )
         .is('archivado_en', null)
@@ -222,7 +222,7 @@ export function crearConsultasCrm(db: Db): Consulta[] {
         .order('id');
       if (e.texto) {
         const l = patron(e.texto);
-        q = q.or(`nombre.ilike.${l},franquiciatario.ilike.${l},ciudad.ilike.${l}`);
+        q = q.or(`nombre.ilike.${l},franquiciatario.ilike.${l},ciudad.ilike.${l},id_expansion.ilike.${l}`);
       }
       if (etapa) q = q.eq('etapa_id', etapa.id);
       const r = await q.range((e.pagina - 1) * e.limite, e.pagina * e.limite);
@@ -230,6 +230,7 @@ export function crearConsultasCrm(db: Db): Consulta[] {
       const datos = await Promise.all(
         filas.map(async (t) => ({
           id: t.id,
+          id_expansion: t.id_expansion,
           nombre: t.nombre,
           ciudad: t.ciudad,
           franquiciatario: t.franquiciatario,
@@ -269,10 +270,13 @@ export function crearConsultasCrm(db: Db): Consulta[] {
       return {
         tienda: {
           id: t.id,
+          id_expansion: t.id_expansion,
           nombre: t.nombre,
           franquiciatario: t.franquiciatario,
           tipo_franquicia: t.tipo_franquicia ? TIPOS_FRANQUICIA[t.tipo_franquicia] : null,
           ciudad: t.ciudad,
+          estado: t.estado,
+          zona: t.zona,
           direccion: t.direccion,
           numero_tienda_jestor: t.numero_tienda_jestor,
           responsable: await quien(t.responsable_id),
@@ -695,22 +699,26 @@ export function crearConsultasCrm(db: Db): Consulta[] {
     const s = ids.filter((x) => x.tipo === 'sucursal').map((x) => x.id);
     const [fs, ss] = await Promise.all([
       f.length
-        ? db.from('crm_franquiciatarios').select('id,nombre,ciudad_interes').in('id', f)
+        ? db.from('crm_franquiciatarios').select('id,nombre,ciudad_interes,cliente_id').in('id', f)
         : { data: [], error: null },
       s.length
-        ? db.from('crm_tiendas').select('id,nombre,ciudad,franquiciatario').in('id', s)
+        ? db.from('crm_tiendas').select('id,id_expansion,nombre,ciudad,franquiciatario').in('id', s)
         : { data: [], error: null },
     ]);
     return new Map<string, CardAgente>([
       ...exigir(fs).map((x): [string, CardAgente] => [
         x.id,
-        { nombre: x.nombre, detalle: x.ciudad_interes, enlace: `/crm/franquiciatarios/${x.id}` },
+        {
+          nombre: x.nombre,
+          detalle: [x.cliente_id && 'Compra adicional', x.ciudad_interes].filter(Boolean).join(' · ') || null,
+          enlace: `/crm/franquiciatarios/${x.id}`,
+        },
       ]),
       ...exigir(ss).map((x): [string, CardAgente] => [
         x.id,
         {
           nombre: x.nombre,
-          detalle: [x.franquiciatario, x.ciudad].filter(Boolean).join(' · ') || null,
+          detalle: [x.id_expansion, x.franquiciatario, x.ciudad].filter(Boolean).join(' · ') || null,
           enlace: `/crm/sucursales/${x.id}`,
         },
       ]),
@@ -773,7 +781,12 @@ export function crearConsultasCrm(db: Db): Consulta[] {
     else if (nombre) {
       const [f, s] = await Promise.all([
         db.from('crm_franquiciatarios').select('id').ilike('nombre', literal(nombre)).limit(5),
-        db.from('crm_tiendas').select('id').eq('embudo', 'general').ilike('nombre', literal(nombre)).limit(5),
+        db
+          .from('crm_tiendas')
+          .select('id')
+          .eq('embudo', 'general')
+          .or(`nombre.ilike.${patron(nombre)},id_expansion.ilike.${patron(nombre)}`)
+          .limit(5),
       ]);
       ids = [
         ...exigir(f).map((x) => ({ id: x.id, tipo: 'franquiciatario' as const })),

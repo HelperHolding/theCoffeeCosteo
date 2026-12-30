@@ -161,6 +161,7 @@ export async function guardarCard(...a: unknown[]) {
   return sinBase();
 }
 export const reasignarVendedor = sinBase;
+export const crearCompra = sinBase;
 export const crearSucursal = sinBase;
 export async function prepararDocumento(...a: unknown[]) {
   if (flujo.FLUJO)

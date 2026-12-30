@@ -14,6 +14,7 @@ import type {
   Nota,
   RequisitoCard,
   Tienda,
+  TiendaCompra,
 } from '../../../lib/crm/tipos';
 import { VistaPanel } from '../../../components/crm/unificado/vistas/panel';
 import { VistaFranquiciatarios } from '../../../components/crm/unificado/vistas/franquiciatarios';
@@ -235,6 +236,12 @@ export const CARDS: CardPipeline[] = [
     vencimiento: { tipo: 'pld_original', etiqueta: 'PLD original', fecha: '2026-11-07', dias: 4 },
   }),
   card('bienvenida', { requisitos: { total: 4, listos: 4, faltante: null } }),
+  card('bienvenida', {
+    nombre: 'Jorge Salinas · Tlaxcala',
+    cliente: { id: 'fr-jorge', nombre: 'Jorge Salinas' },
+    ciudad: 'Tlaxcala',
+    muestra: false,
+  }),
   card('locales'),
   card('locales'),
   card('locales', { liberado: true }),
@@ -548,6 +555,7 @@ type Caso = {
   carril?: number;
   limite?: string;
   vencimiento?: CardPipeline['vencimiento'];
+  cliente?: CardPipeline['cliente'];
 };
 const CASOS: Record<string, Caso> = {
   mariana: {
@@ -585,6 +593,17 @@ const CASOS: Record<string, Caso> = {
     ciudad: 'Puebla',
     etapa: 'formalizado',
     listos: [],
+  },
+  // Segunda compra de un cliente que ya tiene sucursales (migración 148).
+  'jorge-compra': {
+    tipo: 'franquiciatario',
+    id: 'fr-jorge-compra',
+    nombre: 'Jorge Salinas · Tlaxcala',
+    franquiciatario: 'Jorge Salinas · Tlaxcala',
+    ciudad: 'Tlaxcala',
+    etapa: 'bienvenida',
+    listos: [0, 1, 2, 3],
+    cliente: { id: 'fr-jorge', nombre: 'Jorge Salinas' },
   },
   morelia: {
     tipo: 'sucursal',
@@ -688,6 +707,7 @@ function datosCaso(caso: Caso, p: URLSearchParams, yo: string): DatosExpediente 
     tipo: caso.tipo,
     nombre: caso.nombre,
     franquiciatario: caso.tipo === 'sucursal' ? caso.franquiciatario : null,
+    cliente: caso.cliente ?? null,
     ciudad: caso.ciudad,
     etapaId: et.id,
     requisitos: {
@@ -764,8 +784,33 @@ function datosCaso(caso: Caso, p: URLSearchParams, yo: string): DatosExpediente 
             fecha_confirmada_apertura: carril >= 3 ? '2026-11-20' : null,
             numero_tienda_jestor: limite ? 1184 : null,
             arquitecto_asignado: limite ? 'Arquitecta Prueba' : null,
+            id_expansion: limite ? 'TC-900' : null,
+            estado: limite ? 'Coahuila' : null,
+            zona: limite ? 'Plaza Prueba' : null,
+            url_maps: limite ? 'https://maps.google.com/?q=Saltillo' : null,
+            estatus_contrato_franquicia: limite ? 'Firmado Digital' : null,
+            fecha_vencimiento_franquicia: limite ? '2031-10-27' : null,
           } as unknown as Tienda)
         : null,
+    compra:
+      caso.id === 'suc-saltillo' && ROL_VIDEO !== 'proyectos'
+        ? ({
+            tienda_id: caso.id,
+            fee_sin_iva: 400000,
+            paquete: 'Paquete 2',
+            anio_venta: 2026,
+            mes_venta: 5,
+            razon_social: 'Comercial Inventada SA de CV',
+            rfc: 'XAXX010101000',
+            vendedor_original: 'Luis',
+            nota_pago: 'Liquidado en dos pagos',
+          } as TiendaCompra)
+        : null,
+    compraOrigen: caso.id === 'suc-saltillo' ? { id: 'fr-lucia-2', nombre: 'Lucía Ferrer · Saltillo' } : null,
+    compras:
+      caso.id === 'fr-jorge'
+        ? [{ id: 'fr-jorge-compra', nombre: 'Jorge Salinas · Tlaxcala', etapa: etapa('bienvenida') }]
+        : [],
     etapa: et,
     etapas: ETAPAS,
     requisitos,
@@ -1476,6 +1521,7 @@ export function VistaFranquiciatariosCrm() {
           ciudad: i === 3 ? null : ciudades[i % ciudades.length],
           etapa: ETAPAS.find((x) => x.clave === c) ?? etapaDe('recepcion'),
           sucursales: c === 'formalizado' ? (i % 3) + 1 : 0,
+          compras: i === 4 ? 1 : 0,
           vendedor: i % 4 === 2 ? null : actores[i % actores.length],
           muestra: i % 2 === 0,
           formalizado: c === 'formalizado',

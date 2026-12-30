@@ -34,6 +34,7 @@ import {
   AREAS,
   cuando,
   estadoCandado,
+  textoTipoCard,
   textoVencimiento,
   tramos as calcularTramos,
   type CardPipeline,
@@ -327,7 +328,7 @@ export function TablaCards({
                   </Link>
                   <span className="block text-xs text-muted-foreground">
                     {c.tipo === 'franquiciatario'
-                      ? 'Franquiciatario'
+                      ? textoTipoCard(c)
                       : `Sucursal · ${c.franquiciatario ?? '—'}`}
                     {c.ciudad ? ` · ${c.ciudad}` : ''}
                     {c.muestra ? ' · muestra' : ''}
@@ -485,7 +486,9 @@ export function PipelineGeneral({
         if (sinMuestra && c.muestra) return false;
         if (candado !== 'todas' && estadoCandado(c, e) !== candado) return false;
         return (
-          !q || [c.nombre, c.franquiciatario, c.ciudad].some((s) => s?.toLocaleLowerCase('es').includes(q))
+          !q || [c.nombre, c.franquiciatario, c.cliente?.nombre, c.ciudad].some((s) =>
+            s?.toLocaleLowerCase('es').includes(q),
+          )
         );
       }),
     [locales, etapaDe, sinMuestra, candado, q],
@@ -664,6 +667,7 @@ export function PipelineGeneral({
         destino={pendiente?.destino ?? null}
         nombre={pendiente?.card.nombre ?? ''}
         ciudad={pendiente?.card.ciudad}
+        cliente={pendiente?.card.cliente?.nombre}
         pendiente={guardando}
         error={errorDialogo}
         alCerrar={() => {

@@ -16,6 +16,18 @@ function dbFalsa(tablas: Record<string, Fila[]>, rpc: Record<string, unknown>) {
         r = r.filter((f) => String(f[c]).toLowerCase().includes(t));
         return q;
       },
+      // .or('a.ilike."%x%",b.ilike."%x%"'): basta con una condición.
+      or: (s: string) => {
+        const conds = [...s.matchAll(/(\w+)\.ilike\."%(.*?)%"/g)];
+        r = r.filter((f) =>
+          conds.some(([, c, t]) =>
+            String(f[c] ?? '')
+              .toLowerCase()
+              .includes(t.toLowerCase()),
+          ),
+        );
+        return q;
+      },
       order: () => q,
       limit: (n: number) => ((r = r.slice(0, n)), q),
       single: () => Promise.resolve({ data: r[0] ?? null, error: r[0] ? null : 'sin fila' }),
@@ -140,6 +152,29 @@ describe('consultar_card', () => {
     expect(r.requisitos_etapa).toMatchObject({ listos: '1/1', candado_liberado: false });
     expect(r).not.toHaveProperty('carril_legal');
     expect(r).not.toHaveProperty('apertura');
+  });
+
+  it('encuentra la sucursal por su ID de Expansión', async () => {
+    const db = dbFalsa(
+      {
+        crm_franquiciatarios: [],
+        crm_tiendas: [
+          {
+            id: 's3',
+            nombre: 'Sucursal Prueba',
+            id_expansion: 'TC-900',
+            embudo: 'general',
+            etapa_id: 'e266',
+          },
+          { id: 's4', nombre: 'Otra Prueba', id_expansion: 'TC-901', embudo: 'general', etapa_id: 'e266' },
+        ],
+        crm_etapas: etapas,
+        crm_v_candados: [],
+      },
+      { crm_requisitos_de: [] },
+    );
+    const r = (await consultaCard(db).ejecutar({ nombre: 'tc-900' })) as Record<string, any>;
+    expect(r.card).toMatchObject({ id: 's3', detalle: 'TC-900' });
   });
 
   it('pide el nombre o avisa cuando hay varias coincidencias', async () => {

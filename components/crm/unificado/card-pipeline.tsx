@@ -6,6 +6,7 @@ import {
   AREAS,
   cuando,
   estadoCandado,
+  textoTipoCard,
   textoVencimiento,
   type CardPipeline,
   type EtapaGeneral,
@@ -118,7 +119,7 @@ export function CardPipelineVista({
         flotante && 'tablero-flotante',
       )}
       data-origen={origen || undefined}
-      aria-label={`${card.tipo === 'franquiciatario' ? 'Franquiciatario' : 'Sucursal'} ${card.nombre}`}
+      aria-label={`${textoTipoCard(card)}: ${card.nombre}`}
     >
       <div className="flex items-start gap-1.5">
         {asa ?? (
@@ -133,7 +134,10 @@ export function CardPipelineVista({
             </Link>
           </h3>
           <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
-            {[card.tipo === 'sucursal' ? card.franquiciatario : null, card.ciudad]
+            {[
+              card.tipo === 'sucursal' ? card.franquiciatario : card.cliente ? textoTipoCard(card) : null,
+              card.ciudad,
+            ]
               .filter(Boolean)
               .join(' · ') || 'Sin ciudad'}
           </p>
