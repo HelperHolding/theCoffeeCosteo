@@ -235,8 +235,8 @@ describe('rappi_importar', () => {
   });
 });
 
-describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101, 103, 127, 132, 139 y 145)', () => {
-  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (4), Costera Acapulco, San Felipe, Calle 47 Turbo, Vía San Ángel, Parque las Antenas y aperturas de diciembre (Sonata, Kauma, Sania, Mercado Romina, Paseo Tabasco, Campestre Morelia): normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
+describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101, 103, 127, 132, 139, 145 y 146)', () => {
+  it('Guadalajara (11), lote 1 (9, sin Roma Sur) lote 2 (10), lote 3 (10), lote 4 (9, sin Tepatitlán) lote 5 (7, sin Fluvial ni Aeropuerto Chiapas) lote 6 (5, sin Mayab ni Tulum) lote 7 (10), Juárez y Bonampak, lote 8 (4), Costera Acapulco, San Felipe, Calle 47 Turbo, Vía San Ángel, Parque las Antenas y aperturas de diciembre (Sonata, Kauma, Sania, Mercado Romina, Paseo Tabasco, Campestre Morelia) y Turbo de Arthouse Mérida, Andenes y Centro Histórico Puebla: normal y Turbo, salvo las que no tienen Turbo en el portal', async () => {
     const r = await db.query<{ company_id: number; canales: string }>(
       `select company_id, string_agg(canal, ',' order by canal) canales from public.rappi_tiendas group by 1 order by 1`,
     );
@@ -267,8 +267,6 @@ describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101, 
       { company_id: 643, canales: 'normal' },
       { company_id: 645, canales: 'normal' },
       { company_id: 646, canales: 'normal' },
-      { company_id: 655, canales: 'normal' },
-      { company_id: 664, canales: 'normal' },
       { company_id: 674, canales: 'normal' },
       { company_id: 679, canales: 'normal' },
       { company_id: 681, canales: 'normal' },
@@ -283,7 +281,6 @@ describe('tiendas de Rappi (migraciones 29, 36, 51 a 54, 56 a 58, 86, 100, 101, 
       { company_id: 734, canales: 'normal' },
       { company_id: 735, canales: 'normal' },
       { company_id: 743, canales: 'normal' },
-      { company_id: 761, canales: 'normal' },
       { company_id: 763, canales: 'normal' },
       { company_id: 771, canales: 'normal' },
       { company_id: 777, canales: 'normal' },
