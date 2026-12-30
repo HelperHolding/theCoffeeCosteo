@@ -378,8 +378,9 @@ const configuradas: ConfigSucursal[] = [
   conPortal(delPos('Villahermosa')(823, 733, 'Paseo Tabasco', 'Paseo Tabasco')),
   // Campestre Morelia, primera de Michoacán, abrió el 28-dic-2026 (pedido de Carlos ese día): «The Coffee Campestre
   // Morelia» en la API (lookerStoreId 727) y apertura 727 «Campestre Morelia» del sitio viejo, que enlaza sus pedidos de
-  // la Comercializadora. Sin tienda en el CRM ni en Rappi: entra solo con el POS.
-  delPos('Morelia')(814, 727, 'Campestre Morelia', 'Campestre'),
+  // la Comercializadora. Sin tienda en el CRM. Rappi del portal desde la migración 145 (2026-12-30): «The Coffee -
+  // Campestre Morelia» (MX1930511712, sin Turbo).
+  conPortal(delPos('Morelia')(814, 727, 'Campestre Morelia', 'Campestre')),
 ];
 
 /**

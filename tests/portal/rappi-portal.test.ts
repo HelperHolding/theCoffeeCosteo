@@ -201,14 +201,14 @@ describe('pestaña Rappi', () => {
       expect(sucursalInfo(configDe(id)!)).toMatchObject({ rappi: true, rappiPortal: true });
   });
 
-  it('Campestre Morelia (814) entra solo con el POS: sin tienda en Rappi, y abrió el 28-dic', () => {
+  it('Campestre Morelia (814) con el portal desde la migración 145; abrió el 28-dic', () => {
     expect(configDe(814)).toMatchObject({
       lookerStoreId: 727,
       nombre: 'Campestre Morelia',
       ciudad: 'Morelia',
       apertura: '2026-12-28',
     });
-    expect(sucursalInfo(configDe(814)!)).toMatchObject({ rappi: false, rappiPortal: false });
+    expect(sucursalInfo(configDe(814)!)).toMatchObject({ rappi: true, rappiPortal: true });
   });
 
   it('Paseo Tabasco (Villahermosa) con el portal desde la migración 139, aparte de Mercado Romina', () => {
