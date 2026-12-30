@@ -451,6 +451,11 @@ export interface Database {
         Args: { p_companias: number[]; p_desde: string; p_hasta: string };
         Returns: Json;
       };
+      /** Migración 147: días cerrados de una sucursal en un periodo de hasta un año. */
+      sucursales_periodo: {
+        Args: { p_company: number; p_desde: string; p_hasta: string; p_detalle?: boolean };
+        Returns: Json;
+      };
       /** Migración 144: venta por mes de un año, de las sucursales del usuario. */
       sucursales_tablero_meses: {
         Args: { p_companias: number[]; p_anio: number; p_hoy: string; p_corte: string };

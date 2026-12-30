@@ -14,10 +14,13 @@ export function NetoRappi({
   kpis,
   moneda,
   periodo = 'hoy',
+  sinDetalle = false,
 }: {
   kpis: Resumen;
   moneda: string;
   periodo?: string;
+  /** Totales guardados por día: sin número de pedidos con descuento ni promociones que paga Rappi. */
+  sinDetalle?: boolean;
 }) {
   const completa = kpis.brutoCent;
   const neta = kpis.ventaCent;
@@ -59,9 +62,11 @@ export function NetoRappi({
                 <dt className="text-xs font-medium text-ink-2">Descuento que paga la tienda</dt>
                 <dd className="mt-1 font-display text-2xl font-black tabular">
                   {dinero(tienda, moneda)}{' '}
-                  <span className="text-sm font-semibold text-ink-2">
-                    {numero(kpis.pedidosConDescuento)} pedidos
-                  </span>
+                  {!sinDetalle && (
+                    <span className="text-sm font-semibold text-ink-2">
+                      {numero(kpis.pedidosConDescuento)} pedidos
+                    </span>
+                  )}
                 </dd>
               </div>
               <div className="rounded-xl bg-crema-soft/60 p-4">
@@ -75,12 +80,14 @@ export function NetoRappi({
                 </dt>
                 <dd className="mt-1 font-display text-2xl font-black tabular">{dinero(neta, moneda)}</dd>
               </div>
-              <div className="rounded-xl bg-crema-soft/60 p-4">
-                <dt className="text-xs font-medium text-ink-2">Promociones que paga Rappi</dt>
-                <dd className="mt-1 font-display text-2xl font-black tabular">
-                  {dinero(kpis.descuentoRappiCent, moneda)}
-                </dd>
-              </div>
+              {!sinDetalle && (
+                <div className="rounded-xl bg-crema-soft/60 p-4">
+                  <dt className="text-xs font-medium text-ink-2">Promociones que paga Rappi</dt>
+                  <dd className="mt-1 font-display text-2xl font-black tabular">
+                    {dinero(kpis.descuentoRappiCent, moneda)}
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
         )}

@@ -223,6 +223,27 @@ Es el cuarto botón junto a Hoy, Un día y Rango, también en el Tablero Guadala
     siguiente o al correr `select public.sucursales_mes_refrescar();`.
 - **Rappi Turbo de julio a septiembre de 2026:** faltaba en el BI. Se cargó el 2026-12-29 (docs/bi/06-RAPPI-ZOHO.md).
 
+## Vista de sucursal: Esta semana, Este mes, Mes anterior y Este año
+
+En la página de cada sucursal (Ventas · En vivo), junto a Hoy, Ayer, Otro día y Rango. El enlace guarda `?tramo=semana|mes|mes-anterior|anio`
+y siempre abre el periodo al día. Franquiciatarios no los tiene: usa otra API, limitada a 7 días.
+
+| Botón        | Periodo                       | Se compara con                                                                                 |
+| ------------ | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| Esta semana  | del lunes a hoy               | los mismos días de la semana anterior, hasta la misma hora                                     |
+| Este mes     | del 1 a hoy                   | los mismos días del mes anterior, hasta la misma hora; si ese mes fue más corto, solo sus días |
+| Mes anterior | el mes completo               | el mes completo previo                                                                         |
+| Este año     | del 1 de enero a hoy, por mes | los mismos días cerrados del año anterior; hoy no entra en el cambio                           |
+
+- **De dónde sale** (migración 147, `sucursales_periodo`): los días cerrados, de `sucursales_resumen_dia`; las formas de pago, de
+  `bi_lineas`. A la API del POS solo se le pide hoy y, en semana y mes, su día par. Un día reciente sin cierre (ayer antes de las
+  5:35) también se lee de la API; uno más viejo se avisa, sale como «Sin lectura» y deja su mes y el periodo sin comparación.
+- **Rappi de enero a septiembre de 2026:** el de Zoho Analytics, con la misma regla de la migración 144. No trae descuentos, así que
+  con Todos o Rappi esos periodos no muestran descuentos ni venta completa; con Mostrador o App, sí. Sus productos se unen por nombre a los del POS.
+- **Lo que no se guarda por día y no se muestra:** pedidos con descuento, promociones que paga Rappi, tamaños y personalizaciones.
+- **Sin comparación:** si la sucursal no abría al empezar el periodo base o no hay ventas guardadas (el historial empieza el 1 de
+  octubre de 2025), la pantalla lo dice en vez de dar un porcentaje. Por eso «Este año» no compara en 2026.
+
 ## Órdenes: rango de fechas
 
 - **Un día por petición.** La API no entrega una semana de todas las sucursales en una sola lectura (50 de 92 se quedaban

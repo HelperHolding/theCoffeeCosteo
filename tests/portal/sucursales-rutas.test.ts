@@ -9,6 +9,7 @@ const sesion = vi.hoisted(() => ({
   rol: 'admin',
   errorCierres: false,
   errorCosteo: false,
+  errorPeriodo: false,
   /** Migración 24 aplicada: las RPC existen. Sin ella responden PGRST202 y se usa la lectura anterior bajo RLS. */
   migrada: false,
   /** Con la migración: rol de Costeo o módulo sucursales_costeo (lo decide la base). */
@@ -140,6 +141,22 @@ vi.mock('../../lib/supabase/servidor', () => ({
             : null,
           error: null,
         };
+      // Migración 147: días cerrados de un periodo.
+      if (fn === 'sucursales_periodo')
+        return sesion.errorPeriodo
+          ? { data: null, error: { code: 'PGRST202', message: 'no existe' } }
+          : {
+              data: {
+                primera: '2025-10-01',
+                abiertos: [],
+                rappi_zoho: null,
+                dias: [['2026-10-19', 'mostrador', 2, 20000, 0, 2]],
+                horas: [['mostrador', 9, 2, 20000]],
+                productos: [['codigo:BRO13', 'BRO13', 'Brownie', 'mostrador', 2, 20000]],
+                pagos: [['mostrador', 'CARTAO', 2, 20000]],
+              },
+              error: null,
+            };
       if (!sesion.migrada) return { data: null, error: { code: 'PGRST202', message: 'no existe' } };
       // La base exige perfil activo, módulo Sucursales y la sucursal asignada (migración 24).
       const ve = sesion.activo && sesion.companias.includes(args.p_company);
@@ -245,6 +262,7 @@ vi.mock('../../lib/supabase/servidor', () => ({
 }));
 
 import { GET as vivo } from '../../app/api/sucursales/[companyId]/vivo/route';
+import { GET as periodoGet } from '../../app/api/sucursales/[companyId]/periodo/route';
 import { GET as rangoGet } from '../../app/api/sucursales/[companyId]/rango/route';
 import { GET as productosGet } from '../../app/api/sucursales/[companyId]/productos/route';
 import { GET as pedidosGet } from '../../app/api/sucursales/[companyId]/pedidos/route';
@@ -275,6 +293,7 @@ beforeEach(() => {
     errorCompanias: false,
     rol: 'admin',
     errorCosteo: false,
+    errorPeriodo: false,
     migrada: false,
     puedeCostear: true,
   });
@@ -619,6 +638,29 @@ describe('En vivo', () => {
     const d = await (await llamar(vivo, '612')).json();
     expect(d.lecturas.hoy.estado).toBe('error');
     expect(fetchSpy.mock.calls.every(([u]) => String(u).includes('/company/list/all'))).toBe(true);
+  });
+});
+
+describe('En vivo · periodos de calendario', () => {
+  it('suma los días guardados y hoy; periodo u origen inválidos → 400; sin la sucursal → 404', async () => {
+    const r = await llamar(periodoGet, '612', '?p=semana&origen=todos');
+    expect(r.headers.get('cache-control')).toBe('private, no-store');
+    const d = await r.json();
+    expect(d.periodo).toEqual({ desde: '2026-10-19', hasta: '2026-10-22', dias: 4, incluyeHoy: true });
+    expect(d.kpis).toMatchObject({ pedidos: 4, ventaCent: 53000 });
+    expect(JSON.stringify(d)).not.toMatch(/tk-secreto|refundId|uuid-sintetico/);
+    for (const q of ['?p=siglo', '', '?p=mes&origen=otro'])
+      expect((await llamar(periodoGet, '612', q)).status).toBe(400);
+    sesion.companias = [];
+    expect((await llamar(periodoGet, '612', '?p=mes')).status).toBe(404);
+  });
+  it('sin la función en la base responde 503, no ceros', async () => {
+    const consola = vi.spyOn(console, 'error').mockImplementation(() => {});
+    sesion.errorPeriodo = true;
+    const r = await llamar(periodoGet, '612', '?p=mes');
+    expect(r.status).toBe(503);
+    expect((await r.json()).error).toMatch(/No se pudieron leer/);
+    consola.mockRestore();
   });
 });
 

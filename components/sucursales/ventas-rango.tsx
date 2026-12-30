@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Banknote, CalendarDays, ReceiptText, RefreshCw, ShoppingBag } from 'lucide-react';
 import type { RespuestaRango } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
+import { textoSinBase, type IdRapido } from '@/lib/sucursales/periodo-rapido';
 import { Kpi, Tarjeta, Vacio } from '@/components/portal/piezas';
 import { Button } from '@/components/ui/button';
 import { ConInfo, type InfoTablero } from '@/components/portal/con-info';
@@ -16,46 +17,57 @@ import { NOTA_LINEAS } from './en-vivo';
 import { useHojasReporte } from '@/components/portal/reporte-excel';
 import { filtrosRango, hojasRango } from './ventas-sucursal-excel';
 
-/** «1–7 dic» o «28 nov – 4 dic»; un solo día, «mié 9 dic». */
-export function textoPeriodo(desde: string, hasta: string) {
-  if (desde === hasta) return fechaCorta(desde);
+/** «1–7 dic» o «28 nov – 4 dic»; un solo día, «mié 9 dic». `conAnio`: «1 ene – 29 dic 2025». */
+export function textoPeriodo(desde: string, hasta: string, conAnio = false) {
+  const anio = conAnio ? ` ${hasta.slice(0, 4)}` : '';
+  if (desde === hasta) return `${fechaCorta(desde)}${anio}`;
   return desde.slice(0, 7) === hasta.slice(0, 7)
-    ? `${Number(desde.slice(8))}–${diaMes(hasta)}`
-    : `${diaMes(desde)} – ${diaMes(hasta)}`;
+    ? `${Number(desde.slice(8))}–${diaMes(hasta)}${anio}`
+    : `${diaMes(desde)} – ${diaMes(hasta)}${anio}`;
 }
 
+const nombreMes = (mes: string, largo = false) =>
+  new Intl.DateTimeFormat('es-MX', {
+    month: largo ? 'long' : 'short',
+    ...(largo ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  }).format(new Date(`${mes}-15T12:00:00Z`));
+
 /**
- * Ventas · En vivo en modo Rango: el periodo elegido (hasta 62 días) contra el periodo anterior del mismo largo.
- * El selector de fechas lo pone En vivo; aquí solo se leen y muestran los datos.
+ * Ventas · En vivo de varios días: un rango elegido (hasta 62 días) contra el periodo anterior del mismo largo, o un
+ * periodo de calendario (Esta semana, Este mes, Mes anterior, Este año) contra los mismos días del anterior. El selector
+ * lo pone En vivo; aquí solo se leen y muestran los datos.
  */
 export function VentasRango({
   companyId,
   origen,
-  desde,
-  hasta,
+  consulta,
   selector,
 }: {
   companyId: number;
   origen: FiltroOrigen;
-  desde: string;
-  hasta: string;
+  consulta: { desde: string; hasta: string } | { rapido: IdRapido };
   selector: React.ReactNode;
 }) {
   const { datos, error, cargando, recargar } = useLectura<RespuestaRango>(
-    `/api/sucursales/${companyId}/rango?origen=${origen}&desde=${desde}&hasta=${hasta}`,
+    'rapido' in consulta
+      ? `/api/sucursales/${companyId}/periodo?origen=${origen}&p=${consulta.rapido}`
+      : `/api/sucursales/${companyId}/rango?origen=${origen}&desde=${consulta.desde}&hasta=${consulta.hasta}`,
   );
   const hojas = useMemo(() => (datos ? hojasRango(datos) : null), [datos]);
   const filtros = useMemo(() => (datos ? filtrosRango(datos) : undefined), [datos]);
   useHojasReporte('ventas-rango', hojas, { filtros, orden: 10 });
   const barra = (
     <div className="placa flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
         {selector}
         {datos && (
           <span className="text-muted-foreground" aria-live="polite">
+            {datos.rapido && `${textoPeriodo(datos.periodo.desde, datos.periodo.hasta)} · `}
             {numero(datos.periodo.dias)} {datos.periodo.dias === 1 ? 'día' : 'días'}
-            {datos.periodo.incluyeHoy ? ', hoy hasta ahora' : ''} · contra{' '}
-            {textoPeriodo(datos.base.desde, datos.base.hasta)}
+            {datos.periodo.incluyeHoy ? ', hoy hasta ahora' : ''}
+            {!datos.rapido?.sinBase &&
+              ` · contra ${textoPeriodo(datos.base.desde, datos.base.hasta, datos.rapido?.id === 'anio')}`}
           </span>
         )}
       </div>
@@ -81,16 +93,22 @@ export function VentasRango({
 
   const d = datos;
   const m = d.sucursal.moneda;
-  const anterior = textoPeriodo(d.base.desde, d.base.hasta);
+  const rapido = d.rapido;
+  const anterior = textoPeriodo(d.base.desde, d.base.hasta, rapido?.id === 'anio');
   const elPeriodo = textoPeriodo(d.periodo.desde, d.periodo.hasta);
   const errorPeriodo = d.lecturas.periodo.estado === 'error';
   const nota = (v: number | null) =>
-    d.comparativo ? (
+    rapido?.sinBase ? (
+      textoSinBase(rapido.sinBase)
+    ) : d.comparativo ? (
       <Delta valor={v} sufijo={`vs ${anterior}`} />
     ) : (
       'Comparativo no disponible: lectura incompleta'
     );
   const diasConVenta = d.porDia.filter((x) => x.pedidos > 0).length;
+  const sinLeer = d.porDia.filter((x) => x.incompleto === 'sin-lectura').length;
+  const porMes = rapido?.porMes ?? null;
+  const mesConBase = porMes?.some((x) => x.base) ?? false;
   const promedioDia = diasConVenta ? Math.round(d.kpis.ventaCent / diasConVenta) : null;
   const info = infoRango(d, elPeriodo, anterior);
 
@@ -140,7 +158,7 @@ export function VentasRango({
                 etiqueta="Venta promedio por día"
                 valor={promedioDia === null ? '—' : dinero(promedioDia, m, false)}
                 icono={CalendarDays}
-                nota={`${numero(diasConVenta)} de ${numero(d.periodo.dias)} días con venta`}
+                nota={`${numero(diasConVenta)} de ${numero(d.periodo.dias - sinLeer)} días${sinLeer ? ' leídos' : ''} con venta`}
               />
             </ConInfo>
           </div>
@@ -148,20 +166,53 @@ export function VentasRango({
           <div className="grid gap-6 xl:grid-cols-2">
             <ConInfo info={info.porDia}>
               <Tarjeta
-                titulo="Venta por día"
-                descripcion={`${elPeriodo} frente a ${anterior}, día con día. Pasa el cursor para ver cada día.`}
+                titulo={porMes ? 'Venta por mes' : 'Venta por día'}
+                descripcion={
+                  porMes
+                    ? `${elPeriodo}, mes por mes${mesConBase ? ', frente a los mismos días cerrados del año anterior' : ''}. Pasa el cursor para ver cada mes.`
+                    : `${elPeriodo}${rapido?.sinBase ? '' : ` frente a ${anterior}`}, día con día. Pasa el cursor para ver cada día.`
+                }
               >
                 {d.kpis.pedidos === 0 && !d.porDia.some((x) => x.base?.pedidos) ? (
                   <Vacio titulo="Sin pedidos en el periodo" />
                 ) : (
-                  <VentaPorDia dias={d.porDia} moneda={m} etiquetaBase={anterior} />
+                  <VentaPorTramo
+                    filas={
+                      porMes
+                        ? porMes.map((x) => ({
+                            clave: x.mes,
+                            eje: nombreMes(x.mes).replace('.', ''),
+                            titulo: `${nombreMes(x.mes, true)}${x.sinLeer ? ` (${x.sinLeer} ${x.sinLeer === 1 ? 'día' : 'días'} sin lectura)` : ''}`,
+                            pedidos: x.pedidos,
+                            ventaCent: x.ventaCent,
+                            sinLectura: x.sinLectura,
+                            base: x.base && {
+                              titulo: textoPeriodo(x.base.desde, x.base.hasta, true),
+                              pedidos: x.base.pedidos,
+                              ventaCent: x.base.ventaCent,
+                            },
+                          }))
+                        : d.porDia.map((x) => ({
+                            clave: x.fecha,
+                            eje: diaMes(x.fecha).replace('.', ''),
+                            titulo: fechaCorta(x.fecha),
+                            pedidos: x.pedidos,
+                            ventaCent: x.ventaCent,
+                            sinLectura: x.incompleto === 'sin-lectura',
+                            base: x.base && { ...x.base, titulo: fechaCorta(x.base.fecha) },
+                          }))
+                    }
+                    unidad={porMes ? 'mes' : 'día'}
+                    moneda={m}
+                    etiquetaBase={porMes ? 'Año anterior' : anterior}
+                  />
                 )}
               </Tarjeta>
             </ConInfo>
             <ConInfo info={info.porHora}>
               <Tarjeta
                 titulo="Pedidos por hora"
-                descripcion={`Pedidos de todo el periodo sumados por hora, frente a ${anterior}.`}
+                descripcion={`Pedidos de todo el periodo sumados por hora${rapido?.sinBase ? '' : `, frente a ${anterior}`}.`}
               >
                 {d.kpis.pedidos === 0 && !d.porHora.base ? (
                   <Vacio titulo="Sin pedidos en el periodo" />
@@ -205,7 +256,10 @@ export function VentasRango({
               </Tarjeta>
             </ConInfo>
             {origen === 'rappi' ? (
-              <NetoRappi kpis={d.kpis} moneda={m} periodo={elPeriodo} />
+              // El Rappi de Zoho no trae descuentos: con él no hay venta completa que mostrar.
+              !rapido?.rappiZohoHasta && (
+                <NetoRappi kpis={d.kpis} moneda={m} periodo={elPeriodo} sinDetalle={!!rapido} />
+              )
             ) : (
               <ConInfo info={info.pagos}>
                 <Tarjeta
@@ -245,24 +299,38 @@ export function VentasRango({
                         )}
                       </div>
                       <dl className="grid content-start gap-3 sm:grid-cols-3 lg:grid-cols-1">
-                        <div className="rounded-xl bg-crema-soft/60 p-4">
-                          <dt className="text-xs font-medium text-ink-2">Descuento otorgado</dt>
-                          <dd className="mt-1 font-display text-2xl font-black tabular">
-                            {dinero(d.kpis.descuentoCent, m)}
-                          </dd>
-                        </div>
-                        <div className="rounded-xl bg-crema-soft/60 p-4">
-                          <dt className="text-xs font-medium text-ink-2">% del precio de lista</dt>
-                          <dd className="mt-1 font-display text-2xl font-black tabular">
-                            {porcentaje(d.kpis.tasaDescuento)}
-                          </dd>
-                        </div>
-                        <div className="rounded-xl bg-crema-soft/60 p-4">
-                          <dt className="text-xs font-medium text-ink-2">Pedidos con descuento</dt>
-                          <dd className="mt-1 font-display text-2xl font-black tabular">
-                            {numero(d.kpis.pedidosConDescuento)}
-                          </dd>
-                        </div>
+                        {rapido?.rappiZohoHasta ? (
+                          <div className="rounded-xl bg-crema-soft/60 p-4">
+                            <dt className="text-xs font-medium text-ink-2">Descuento otorgado</dt>
+                            <dd className="mt-1 text-sm text-ink-2">
+                              Sin dato: el Rappi de Zoho no trae descuentos. Con el filtro Mostrador o App sí
+                              se ven.
+                            </dd>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="rounded-xl bg-crema-soft/60 p-4">
+                              <dt className="text-xs font-medium text-ink-2">Descuento otorgado</dt>
+                              <dd className="mt-1 font-display text-2xl font-black tabular">
+                                {dinero(d.kpis.descuentoCent, m)}
+                              </dd>
+                            </div>
+                            <div className="rounded-xl bg-crema-soft/60 p-4">
+                              <dt className="text-xs font-medium text-ink-2">% del precio de lista</dt>
+                              <dd className="mt-1 font-display text-2xl font-black tabular">
+                                {porcentaje(d.kpis.tasaDescuento)}
+                              </dd>
+                            </div>
+                          </>
+                        )}
+                        {!rapido && (
+                          <div className="rounded-xl bg-crema-soft/60 p-4">
+                            <dt className="text-xs font-medium text-ink-2">Pedidos con descuento</dt>
+                            <dd className="mt-1 font-display text-2xl font-black tabular">
+                              {numero(d.kpis.pedidosConDescuento)}
+                            </dd>
+                          </div>
+                        )}
                       </dl>
                     </div>
                   )}
@@ -275,7 +343,16 @@ export function VentasRango({
             Periodo {fechaCorta(d.periodo.desde)} a {fechaCorta(d.periodo.hasta)}, hora local (
             {d.sucursal.zona}). Conciliación: venta {dinero(d.conciliacion.ventaCent, m)} · suma de productos{' '}
             {dinero(d.conciliacion.productosCent, m)}
-            {textoConciliacion(d.conciliacion, m)}.
+            {rapido
+              ? d.conciliacion.soloRedondeo
+                ? ' ✓'
+                : ` · diferencia ${dinero(d.conciliacion.diferenciaCent, m)}`
+              : textoConciliacion(d.conciliacion, m)}
+            .
+            {rapido &&
+              ` Días cerrados: guardados por el portal${d.periodo.incluyeHoy ? '; hoy: API The Coffee' : ''}.`}
+            {rapido?.rappiZohoHasta &&
+              ` Rappi hasta el ${diaMes(rapido.rappiZohoHasta)} ${rapido.rappiZohoHasta.slice(0, 4)}: Zoho Analytics, sin desglose de descuentos.`}
           </p>
         </>
       )}
@@ -283,13 +360,27 @@ export function VentasRango({
   );
 }
 
-/** Columnas por día: el periodo (azul) junto al día en la misma posición del periodo anterior (gris). */
-function VentaPorDia({
-  dias,
+interface FilaTramo {
+  clave: string;
+  /** Rótulo del eje y del recuadro. */
+  eje: string;
+  titulo: string;
+  pedidos: number;
+  ventaCent: number;
+  /** No se pudo leer: va sin columna y dice «Sin lectura», no $0. */
+  sinLectura?: boolean;
+  base: { titulo: string; pedidos: number; ventaCent: number } | null;
+}
+
+/** Columnas por día o por mes: el periodo (azul) junto a su par del periodo anterior (gris). */
+function VentaPorTramo({
+  filas: dias,
+  unidad,
   moneda,
   etiquetaBase,
 }: {
-  dias: RespuestaRango['porDia'];
+  filas: FilaTramo[];
+  unidad: 'día' | 'mes';
   moneda: string;
   etiquetaBase: string;
 }) {
@@ -304,8 +395,8 @@ function VentaPorDia({
   const ancho = Math.max(2, Math.min(16, (slot - 4) / (hayBase ? 2 : 1)));
   const y = (v: number) => H - M.aba - (v / max) * (H - M.arr - M.aba);
   const centro = (i: number) => M.izq + (i + 0.5) * slot;
-  // Rótulos del eje: unos 10 como máximo.
-  const cada = Math.ceil(dias.length / 10);
+  // Rótulos del eje: unos 10 como máximo (los 12 meses caben).
+  const cada = Math.ceil(dias.length / (unidad === 'mes' ? 12 : 10));
   const columna = (cx: number, v: number) => {
     const top = y(v);
     const bottom = y(0);
@@ -323,7 +414,7 @@ function VentaPorDia({
           viewBox={`0 0 ${W} ${H}`}
           role="img"
           tabIndex={0}
-          aria-label={`Venta por día frente a ${etiquetaBase}. Usa las flechas para recorrer los días; la tabla tiene las cifras.`}
+          aria-label={`Venta por ${unidad}${hayBase ? ` frente a ${etiquetaBase}` : ''}. Usa las flechas para recorrer ${unidad === 'mes' ? 'los meses' : 'los días'}; la tabla tiene las cifras.`}
           className="h-auto w-full touch-pan-y rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           onPointerMove={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
@@ -355,7 +446,7 @@ function VentaPorDia({
             </g>
           ))}
           {dias.map((x, i) => (
-            <g key={x.fecha}>
+            <g key={x.clave}>
               {activo === i && (
                 <rect
                   x={centro(i) - slot / 2}
@@ -380,7 +471,7 @@ function VentaPorDia({
                   textAnchor="middle"
                   className="fill-muted-foreground text-[11px]"
                 >
-                  {diaMes(x.fecha).replace('.', '')}
+                  {x.eje}
                 </text>
               )}
             </g>
@@ -390,18 +481,18 @@ function VentaPorDia({
           <Tooltip
             x={centro(activo)}
             ancho={W}
-            titulo={fechaCorta(dias[activo].fecha)}
+            titulo={dias[activo].titulo}
             filas={[
               {
                 color: SERIE_HOY,
-                etiqueta: `${numero(dias[activo].pedidos)} ped.`,
-                valor: dinero(dias[activo].ventaCent, moneda, false),
+                etiqueta: dias[activo].sinLectura ? 'Sin lectura' : `${numero(dias[activo].pedidos)} ped.`,
+                valor: dias[activo].sinLectura ? '—' : dinero(dias[activo].ventaCent, moneda, false),
               },
               ...(dias[activo].base
                 ? [
                     {
                       color: SERIE_BASE,
-                      etiqueta: `${fechaCorta(dias[activo].base!.fecha)} · ${numero(dias[activo].base!.pedidos)} ped.`,
+                      etiqueta: `${dias[activo].base!.titulo} · ${numero(dias[activo].base!.pedidos)} ped.`,
                       valor: dinero(dias[activo].base!.ventaCent, moneda, false),
                     },
                   ]
@@ -430,10 +521,10 @@ function VentaPorDia({
         <summary className="cursor-pointer font-semibold text-ink-2">Ver como tabla</summary>
         <div className="mt-2 overflow-x-auto">
           <table className="tabla w-full">
-            <caption className="sr-only">Venta y pedidos por día</caption>
+            <caption className="sr-only">Venta y pedidos por {unidad}</caption>
             <thead>
               <tr>
-                <th scope="col">Día</th>
+                <th scope="col">{unidad === 'mes' ? 'Mes' : 'Día'}</th>
                 <th scope="col" className="numero">
                   Pedidos
                 </th>
@@ -442,7 +533,7 @@ function VentaPorDia({
                 </th>
                 {hayBase && (
                   <>
-                    <th scope="col">Día anterior</th>
+                    <th scope="col">{unidad === 'mes' ? 'Año anterior' : 'Día anterior'}</th>
                     <th scope="col" className="numero">
                       Venta anterior
                     </th>
@@ -452,13 +543,13 @@ function VentaPorDia({
             </thead>
             <tbody>
               {dias.map((x) => (
-                <tr key={x.fecha}>
-                  <td>{fechaCorta(x.fecha)}</td>
-                  <td className="numero">{numero(x.pedidos)}</td>
-                  <td className="numero">{dinero(x.ventaCent, moneda)}</td>
+                <tr key={x.clave}>
+                  <td>{x.titulo}</td>
+                  <td className="numero">{x.sinLectura ? '—' : numero(x.pedidos)}</td>
+                  <td className="numero">{x.sinLectura ? 'Sin lectura' : dinero(x.ventaCent, moneda)}</td>
                   {hayBase && (
                     <>
-                      <td>{x.base ? fechaCorta(x.base.fecha) : '—'}</td>
+                      <td>{x.base ? x.base.titulo : '—'}</td>
                       <td className="numero">{x.base ? dinero(x.base.ventaCent, moneda) : '—'}</td>
                     </>
                   )}
@@ -476,7 +567,32 @@ function VentaPorDia({
 function infoRango(d: RespuestaRango, elPeriodo: string, anterior: string): Record<string, InfoTablero> {
   const m = d.sucursal.moneda;
   const b = d.kpisBase;
-  const fuente = `API The Coffee, hora local ${d.sucursal.zona}. Días completos${d.periodo.incluyeHoy ? '; hoy hasta ahora' : ''}; el filtro de origen aplica.`;
+  const r = d.rapido;
+  const sinBase = r?.sinBase ? textoSinBase(r.sinBase) : null;
+  const fuente = r
+    ? `Días cerrados: lo que el portal guardó de la API The Coffee y de Rappi${d.periodo.incluyeHoy ? '; hoy, leído de la API hasta ahora' : ''}. Hora local ${d.sucursal.zona}; el filtro de origen aplica.`
+    : `API The Coffee, hora local ${d.sucursal.zona}. Días completos${d.periodo.incluyeHoy ? '; hoy hasta ahora' : ''}; el filtro de origen aplica.`;
+  const contra = !r
+    ? `comparada con los mismos días justo antes (${anterior})`
+    : sinBase
+      ? 'sin comparación en este periodo'
+      : r.id === 'anio'
+        ? `comparada con los mismos días cerrados del año anterior (${anterior}); hoy no entra en el cambio`
+        : r.id === 'mes-anterior'
+          ? `comparada con el mes completo previo (${anterior})`
+          : r.comparable && r.comparable.hasta < d.periodo.hasta
+            ? `el cambio compara ${textoPeriodo(r.comparable.desde, r.comparable.hasta)} con ${anterior}, porque el mes anterior fue más corto`
+            : `comparada con los mismos días ${r.id === 'semana' ? 'de la semana' : 'del mes'} anterior (${anterior}), hasta la misma hora`;
+  // Sin periodo anterior no falta ninguna lectura: la ficha da el motivo, como la tarjeta.
+  const comparacion = (valor: string | null, cambio?: number | null) =>
+    sinBase
+      ? [{ etiqueta: 'Comparación', valor: sinBase.replace('Sin comparación: ', '') }]
+      : [
+          { etiqueta: anterior, valor: valor ?? 'Sin lectura' },
+          ...(cambio === undefined
+            ? []
+            : [{ etiqueta: 'Diferencia', valor: d.comparativo ? variacionTexto(cambio) : '—' }]),
+        ];
   const mejor = [...d.porDia].sort((x, y) => y.ventaCent - x.ventaCent)[0];
   const top = d.productosTop[0];
   const pagoTop = [...d.pagos].sort((x, y) => y.ventaCent - x.ventaCent)[0];
@@ -486,30 +602,30 @@ function infoRango(d: RespuestaRango, elPeriodo: string, anterior: string): Reco
       mide: `Lo que la sucursal cobró del ${elPeriodo}, ya con descuentos aplicados.`,
       cifras: [
         { etiqueta: elPeriodo, valor: dinero(d.kpis.ventaCent, m) },
-        { etiqueta: anterior, valor: b ? dinero(b.ventaCent, m) : 'Sin lectura' },
-        { etiqueta: 'Diferencia', valor: d.comparativo ? variacionTexto(d.comparativo.venta) : '—' },
-        { etiqueta: 'Descuento otorgado', valor: dinero(d.kpis.descuentoCent, m) },
+        ...comparacion(b && dinero(b.ventaCent, m), d.comparativo?.venta ?? null),
+        ...(r?.rappiZohoHasta
+          ? []
+          : [{ etiqueta: 'Descuento otorgado', valor: dinero(d.kpis.descuentoCent, m) }]),
       ],
-      calculo: `Suma del importe cobrado de cada pedido del periodo, comparada con los mismos días justo antes (${anterior}). ${fuente}`,
+      calculo: `Suma del importe cobrado de cada pedido del periodo, ${contra}. ${fuente}`,
     },
     pedidos: {
       titulo: 'Pedidos',
       mide: 'Cuántos pedidos se cobraron en el periodo. Cada pedido cuenta una vez.',
       cifras: [
         { etiqueta: elPeriodo, valor: numero(d.kpis.pedidos) },
-        { etiqueta: anterior, valor: b ? numero(b.pedidos) : 'Sin lectura' },
-        { etiqueta: 'Diferencia', valor: d.comparativo ? variacionTexto(d.comparativo.pedidos) : '—' },
+        ...comparacion(b && numero(b.pedidos), d.comparativo?.pedidos ?? null),
       ],
-      calculo: fuente,
+      calculo: r ? `Cuenta de pedidos del periodo, ${contra}. ${fuente}` : fuente,
     },
     ticket: {
       titulo: 'Ticket promedio',
       mide: 'Lo que deja en promedio cada pedido del periodo.',
       cifras: [
         { etiqueta: elPeriodo, valor: d.kpis.ticketCent === null ? '—' : dinero(d.kpis.ticketCent, m) },
-        { etiqueta: anterior, valor: b?.ticketCent ? dinero(b.ticketCent, m) : 'Sin lectura' },
+        ...comparacion(b?.ticketCent ? dinero(b.ticketCent, m) : null),
       ],
-      calculo: `Venta cobrada ÷ pedidos. ${fuente}`,
+      calculo: `Venta cobrada ÷ pedidos${r ? `, ${contra}` : ''}. ${fuente}`,
     },
     promedio: {
       titulo: 'Venta promedio por día',
@@ -522,12 +638,19 @@ function infoRango(d: RespuestaRango, elPeriodo: string, anterior: string): Reco
       ],
       calculo: `Venta cobrada ÷ días con al menos un pedido. ${fuente}`,
     },
-    porDia: {
-      titulo: 'Venta por día',
-      mide: `Cómo se repartió la venta del ${elPeriodo}, día por día, junto al día en la misma posición del ${anterior}.`,
-      cifras: [],
-      calculo: `Cada columna es la venta cobrada del día. ${fuente}`,
-    },
+    porDia: r?.porMes
+      ? {
+          titulo: 'Venta por mes',
+          mide: 'Cómo va la venta del año, mes por mes, junto al mismo mes del año anterior cuando está guardado.',
+          cifras: [],
+          calculo: `Cada columna es la venta cobrada del mes; la del mes en curso llega hasta ahora y su par del año anterior, hasta ayer. ${fuente}`,
+        }
+      : {
+          titulo: 'Venta por día',
+          mide: `Cómo se repartió la venta del ${elPeriodo}, día por día${sinBase ? '' : `, junto al día en la misma posición del ${anterior}`}.`,
+          cifras: [],
+          calculo: `Cada columna es la venta cobrada del día. ${fuente}`,
+        },
     porHora: {
       titulo: 'Pedidos por hora',
       mide: 'En qué horas entran más pedidos, sumando todos los días del periodo.',
@@ -553,7 +676,7 @@ function infoRango(d: RespuestaRango, elPeriodo: string, anterior: string): Reco
           etiqueta: 'Forma de pago principal',
           valor: pagoTop ? `${pagoTop.etiqueta} · ${porcentaje(pagoTop.participacion)}` : '—',
         },
-        { etiqueta: 'Pedidos con descuento', valor: numero(d.kpis.pedidosConDescuento) },
+        ...(r ? [] : [{ etiqueta: 'Pedidos con descuento', valor: numero(d.kpis.pedidosConDescuento) }]),
       ],
       calculo: 'Es la distribución de lo cobrado en el punto de venta; no es conciliación bancaria.',
     },

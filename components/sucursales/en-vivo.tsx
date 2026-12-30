@@ -16,6 +16,7 @@ import type { PedidoVista, RespuestaVivo } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
 import { diasEntre, enZona, fechaValida, frescura, sumarDias, type Frescura } from '@/lib/sucursales/tiempo';
 import { DIAS_MAXIMOS } from '@/lib/sucursales/periodo';
+import { PERIODOS_RAPIDOS, esRapido, type IdRapido } from '@/lib/sucursales/periodo-rapido';
 import { claseCampo } from '@/lib/crm/formato';
 import { Segmentos } from '@/components/ui/segmentos';
 import { Kpi, Tarjeta, Vacio } from '@/components/portal/piezas';
@@ -109,6 +110,20 @@ function guardarRangoEnUrl(r: { desde: string; hasta: string } | null) {
   window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}`);
 }
 
+/** Esta semana, Este mes, Mes anterior o Este año en la URL (?tramo=mes): el enlace abre siempre el periodo al día. */
+function rapidoDeUrl(): IdRapido | null {
+  if (typeof window === 'undefined') return null;
+  const t = new URLSearchParams(window.location.search).get('tramo');
+  return esRapido(t) ? t : null;
+}
+function guardarRapidoEnUrl(id: IdRapido | null) {
+  const params = new URLSearchParams(window.location.search);
+  if (id) params.set('tramo', id);
+  else params.delete('tramo');
+  const s = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}`);
+}
+
 /**
  * Campo de fecha que no aplica fechas a medio escribir: al teclear el año, el navegador reporta 0002-…, 0020-… y
  * 0202-… antes de 2025-…; solo una fecha completa de 19xx o 20xx llega a `alElegir`. Lo tecleado se queda en el campo
@@ -174,7 +189,14 @@ export function EnVivo({
   const [otroDia, setOtroDia] = useState(false);
   // Rango de fechas: solo Sucursales (Franquiciatarios limita a 7 días y usa su propia API, sin ruta de rango).
   const conRango = api === '/api/sucursales' && diasAtras === undefined;
-  const [rango, setRango] = useState(() => (conRango ? rangoDeUrl(hoyFecha) : null));
+  const [rapido, setRapido] = useState(() => (conRango ? rapidoDeUrl() : null));
+  const [rango, setRango] = useState(() => (conRango && !rapido ? rangoDeUrl(hoyFecha) : null));
+  const elegirRapido = (id: IdRapido | null) => {
+    setRapido(id);
+    guardarRapidoEnUrl(id);
+  };
+  /** Rango o periodo de calendario: los pinta VentasRango, no la vista de un día. */
+  const deVariosDias = !!rango || !!rapido;
   const elegirRango = (r: { desde: string; hasta: string } | null) => {
     if (r) {
       if (!fechaValida(r.desde) || !fechaValida(r.hasta)) return;
@@ -193,13 +215,16 @@ export function EnVivo({
     guardarDiaEnUrl(d, hoyFecha);
   };
   const { datos, error, cargando, recibidoEn, recargar } = useLectura<RespuestaVivo>(
-    rango ? null : `${api}/${companyId}/vivo?origen=${origen}${esHoy ? '' : `&fecha=${dia}`}`,
+    deVariosDias ? null : `${api}/${companyId}/vivo?origen=${origen}${esHoy ? '' : `&fecha=${dia}`}`,
     // Un día cerrado no cambia: sin refresco periódico.
     { intervaloMs: esHoy ? REFRESCO_POS_MS : undefined },
   );
   // Excel de la vista: el día con todas sus horas, productos, pagos y los últimos pedidos con su detalle.
-  const hojas = useMemo(() => (!rango && datos ? hojasVivo(datos) : null), [rango, datos]);
-  const filtros = useMemo(() => (!rango && datos ? filtrosVivo(datos) : undefined), [rango, datos]);
+  const hojas = useMemo(() => (!deVariosDias && datos ? hojasVivo(datos) : null), [deVariosDias, datos]);
+  const filtros = useMemo(
+    () => (!deVariosDias && datos ? filtrosVivo(datos) : undefined),
+    [deVariosDias, datos],
+  );
   useHojasReporte('ventas-vivo', hojas, { filtros, orden: 10 });
   const ahora = useReloj();
   const [pedido, setPedido] = useState<PedidoVista | null>(null);
@@ -211,31 +236,50 @@ export function EnVivo({
     completa ? datos!.kpis.pedidos : null,
   );
 
-  const segmento = rango
-    ? 'rango'
-    : otroDia || (dia !== hoyFecha && dia !== ayer)
-      ? 'fecha'
-      : dia === hoyFecha
-        ? 'hoy'
-        : 'ayer';
+  const segmento =
+    rapido ??
+    (rango
+      ? 'rango'
+      : otroDia || (dia !== hoyFecha && dia !== ayer)
+        ? 'fecha'
+        : dia === hoyFecha
+          ? 'hoy'
+          : 'ayer');
+  // En celular los botones no caben y se deslizan: el elegido se centra para que siempre se vea.
+  const hayDatos = !!datos;
+  useEffect(() => {
+    const boton = document.querySelector<HTMLElement>(`[data-selector-dia] [data-id="${segmento}"]`);
+    const lista = boton?.parentElement;
+    if (boton && lista) lista.scrollLeft = boton.offsetLeft - (lista.clientWidth - boton.offsetWidth) / 2;
+  }, [segmento, hayDatos]);
   const selectorDia = (
-    <div data-selector-dia="" className="flex flex-wrap items-center gap-2">
+    <div data-selector-dia="" className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <Segmentos
-        etiqueta="Día"
+        etiqueta={conRango ? 'Periodo' : 'Día'}
         opciones={[
           { id: 'hoy', texto: 'Hoy' },
           { id: 'ayer', texto: 'Ayer' },
+          ...(conRango ? PERIODOS_RAPIDOS : []),
           { id: 'fecha', texto: 'Otro día' },
           ...(conRango ? [{ id: 'rango', texto: 'Rango' }] : []),
         ]}
         activa={segmento}
         alCambiar={(id) => {
-          // Entrar o salir de «Rango» cambia el árbol (VentasRango tiene su propia barra) y el selector se vuelve a
+          // Entrar o salir de un periodo de varios días cambia el árbol (VentasRango tiene su propia barra) y el selector se vuelve a
           // montar: si el foco estaba en él, se devuelve a la opción elegida para no perder el lugar con el teclado.
-          if ((id === 'rango') !== !!rango && document.activeElement?.closest('[data-selector-dia]'))
+          if (
+            (id === 'rango' || esRapido(id)) !== deVariosDias &&
+            document.activeElement?.closest('[data-selector-dia]')
+          )
             requestAnimationFrame(() =>
               document.querySelector<HTMLButtonElement>(`[data-selector-dia] [data-id="${id}"]`)?.focus(),
             );
+          if (esRapido(id)) {
+            if (rango) elegirRango(null);
+            elegirRapido(id);
+            return;
+          }
+          if (rapido) elegirRapido(null);
           if (id === 'rango') {
             // Por omisión, los últimos 7 días (hoy incluido).
             if (!rango) elegirRango({ desde: sumarDias(hoyFecha, -6), hasta: hoyFecha });
@@ -273,13 +317,12 @@ export function EnVivo({
     </div>
   );
 
-  if (rango)
+  if (rango || rapido)
     return (
       <VentasRango
         companyId={companyId}
         origen={origen}
-        desde={rango.desde}
-        hasta={rango.hasta}
+        consulta={rapido ? { rapido } : rango!}
         selector={selectorDia}
       />
     );
@@ -324,7 +367,7 @@ export function EnVivo({
   return (
     <div className="space-y-6" aria-busy={cargando}>
       <div className="placa flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           {selectorDia}
           {cerrado ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-crema-soft px-2.5 py-1 text-xs font-semibold text-crema-strong">
