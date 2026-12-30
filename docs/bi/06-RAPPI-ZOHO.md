@@ -131,8 +131,8 @@ Primero se completó el POS del 2025-11 al 2026-09 con `corte.ts` (87 sucursales
 **Rappi Turbo de julio a septiembre de 2026 (2026-12-29).** La primera carga solo trajo `Payment Method = RAPPI`. Se volvió a
 extraer con `Place or Sale` en RAPPI y RAPPI TURBO, y se guardó con el mismo cargador (93 tiendas, 8,004 días, ninguna
 rechazada): 52,292 pedidos y $9,508,859.60, contra 37,431 y $6,673,061.80 de antes. Turbo: $716,641 en julio, $1,085,669 en
-agosto y $1,033,488 en septiembre. Octubre ($5,318) y diciembre de 2025 ($129,684) también tienen Turbo en Zoho y siguen sin
-cargarse.
+agosto y $1,033,488 en septiembre. El mismo día se cargó el de octubre ($5,318) y diciembre de 2025
+($129,684), en 5 sucursales. Con eso, de octubre de 2025 a septiembre de 2026 el Rappi del BI es igual al de Zoho.
 
 **Lo que falta:**
 - ~~Octubre de 2025~~: hecho el 2026-12-14. POS de las 87 sucursales sin fallas y Rappi de Zoho de 2,697 días de
