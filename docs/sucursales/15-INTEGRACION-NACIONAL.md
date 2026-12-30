@@ -432,7 +432,9 @@ Abrió el 28-dic (pedido de Carlos ese día). Es la primera de Morelia y de Mich
   suelto el 22-dic y otro el 23-dic, de prueba: por eso su `apertura` es el 28. No hay historial por reponer.
 - **Productos:** los 17 que ha vendido están enlazados a Costeo por su nombre del POS, así que Costeo y Consumo la
   incluyen desde el primer día.
-- **Rappi:** la cuenta de Partners todavía no la muestra (28-dic, 11:34). Cuando aparezca: su renglón por migración, el lector y `conPortal`.
+- **Rappi del portal (30-dic):** Rappi la ligó a la cuenta: MX1930511712 «The Coffee - Campestre Morelia», canal normal
+  y sin Turbo, activa y con 9 pedidos. Su renglón de `rappi_tiendas` es la migración 145. Orden: la 145, el lector
+  (`RAPPI_TIENDAS`), reponer desde el 28-dic, el merge con `conPortal` y el recorte del Tablero desde el 28-dic.
 - **Con el merge,** el corte de cada 10 minutos la empieza a leer y la da de alta en `bi_tiendas`.
 - **Después del merge, con OK:** accesos de las 15 cuentas que ven las 92.
 - **Falta:** `validar-sucursal.ts --company 814 --jestor 727 --fecha 2026-12-28` con el día cerrado.
