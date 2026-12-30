@@ -186,20 +186,17 @@ function valor(nombre: string, c: Campo, v: unknown): unknown {
   }
 }
 
-/** Los mismos límites como atributos del <input>, para que el navegador avise antes de guardar. */
+/**
+ * Límites numéricos como atributos del <input>. Los de texto no van con maxLength: el navegador recorta en silencio lo
+ * que se pega (un RFC con un espacio perdía su último carácter); esos los avisa `validar` al guardar.
+ */
 export const limitesDe = (
   campos: Record<string, Campo>,
-): Record<string, { maxLength?: number; min?: number; max?: number; step?: string }> =>
+): Record<string, { min?: number; max?: number; step?: string }> =>
   Object.fromEntries(
     Object.entries(campos).map(([k, c]) => [
       k,
-      c.tipo === 'texto'
-        ? { maxLength: c.max }
-        : c.tipo === 'entero'
-          ? { min: c.min, max: c.max }
-          : c.tipo === 'monto'
-            ? { min: 0, step: '0.01' }
-            : {},
+      c.tipo === 'entero' ? { min: c.min, max: c.max } : c.tipo === 'monto' ? { min: 0, step: '0.01' } : {},
     ]),
   );
 

@@ -223,13 +223,19 @@ it('si la pestaña abierta desaparece al refrescar, se muestra la primera y no u
   expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
 });
 
-it('los campos avisan sus límites antes de guardar', async () => {
+it('los números llevan sus límites; un texto pegado se manda completo, sin recortarlo', async () => {
   const u = userEvent.setup();
   pintar(datos('sucursal', { compra }), usuario('ventas'));
   await u.click(screen.getByRole('button', { name: 'Editar datos' }));
-  expect(screen.getByLabelText<HTMLInputElement>('RFC').maxLength).toBe(13);
   expect(screen.getByLabelText<HTMLInputElement>('Año de la venta').min).toBe('2000');
   expect(screen.getByLabelText<HTMLInputElement>(/Fee de esta sucursal/).step).toBe('0.01');
+  const rfc = screen.getByLabelText<HTMLInputElement>('RFC');
+  await u.clear(rfc);
+  await u.click(rfc);
+  await u.paste(' XEXX010101000');
+  await u.click(screen.getByRole('button', { name: 'Guardar datos' }));
+  // El espacio lo quita la validación del servidor antes de medir.
+  expect(acciones.guardarCard.mock.calls[0][3]).toMatchObject({ rfc: ' XEXX010101000' });
 });
 
 it('la cascada lista compras y sucursales, y se esconde si hay una operando', async () => {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import { crearDbLocal } from '../../scripts/db/pglite';
-import { camposCompra, camposSucursal } from '../../lib/crm/validacion';
+import { camposCompra, camposFiscales, camposSucursal } from '../../lib/crm/validacion';
 import { comoUsuario, crearUsuario } from './utilidades';
 
 // Migración 148: datos de la compra por sucursal, compra adicional, cascada y contrato de franquicia.
@@ -223,6 +223,17 @@ describe('datos de la compra: quién los ve y quién los captura', () => {
           `insert into crm_tienda_compra (tienda_id, ${campo}) values ($1, $2)
            on conflict (tienda_id) do update set ${campo} = excluded.${campo}`,
           [t, 'x'.repeat(n)],
+        );
+      await poner(c.max);
+      await expect(poner(c.max + 1), campo).rejects.toThrow('check');
+    }
+    const f = await cliente();
+    for (const [campo, c] of Object.entries(camposFiscales)) {
+      const poner = (n: number) =>
+        db.query(
+          `insert into crm_franquiciatario_fiscal (franquiciatario_id, ${campo}) values ($1, $2)
+           on conflict (franquiciatario_id) do update set ${campo} = excluded.${campo}`,
+          [f, 'x'.repeat(n)],
         );
       await poner(c.max);
       await expect(poner(c.max + 1), campo).rejects.toThrow('check');

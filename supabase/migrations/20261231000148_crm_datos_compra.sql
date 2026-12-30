@@ -37,6 +37,12 @@ create table public.crm_tienda_compra (
   actualizado_por uuid,
   version integer not null default 1
 );
+-- Los mismos límites en los datos fiscales, de donde se copian la razón social y el RFC al crear la sucursal.
+alter table public.crm_franquiciatario_fiscal
+  add constraint crm_franquiciatario_fiscal_largos check (
+    coalesce(char_length(firmante), 0) <= 200 and coalesce(char_length(obligado_solidario), 0) <= 200
+    and coalesce(char_length(razon_social), 0) <= 200 and coalesce(char_length(rfc), 0) <= 13
+    and coalesce(char_length(regimen_fiscal), 0) <= 120 and coalesce(char_length(codigo_postal_fiscal), 0) <= 5);
 comment on column public.crm_tienda_compra.fee_sin_iva is 'Fee de esta sucursal, sin IVA. En un paquete, la parte de cada una, no el total.';
 comment on column public.crm_tienda_compra.vendedor_original is 'Quien cerró la venta, aunque ya no tenga cuenta. El responsable actual es crm_tiendas.responsable_id.';
 
