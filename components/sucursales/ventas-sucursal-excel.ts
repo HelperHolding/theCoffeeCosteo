@@ -15,6 +15,7 @@ import {
   type Resumen,
 } from '@/lib/sucursales/metricas';
 import { abiertaDesde, configDe } from '@/lib/sucursales/config';
+import { PERIODOS_RAPIDOS } from '@/lib/sucursales/periodo-rapido';
 import type { CanalRappi, RappiPortalVista, TotalesRappi } from '@/lib/sucursales/rappi-portal';
 import { pct, pesos, type Filtro, type Fila, type Hoja } from '@/lib/reportes/excel';
 
@@ -33,16 +34,34 @@ const $ = (nombre: string, moneda: string) => `${nombre} (${moneda})`;
 export const nombreFiltroOrigen = (o: FiltroOrigen) => etiquetaOrigen[o];
 
 /** Filas «Dato / Valor / Unidad» de los totales de un periodo (venta, ticket, descuentos, Rappi completa y neta). */
-function filasTotales(k: Resumen, moneda: string, prefijo = ''): Fila[] {
+/**
+ * `sinDetalle`: periodos de calendario, que no traen lo que la base no guarda por día. `sinDescuentos`: además hay Rappi de
+ * Zoho, que no los trae.
+ */
+function filasTotales(
+  k: Resumen,
+  moneda: string,
+  prefijo = '',
+  sinDetalle = false,
+  sinDescuentos = false,
+): Fila[] {
   const p = prefijo ? `${prefijo}: ` : '';
-  return [
+  const filas: Fila[] = [
     { Dato: `${p}Venta cobrada`, Valor: pesos(k.ventaCent), Unidad: moneda },
     { Dato: `${p}Pedidos`, Valor: k.pedidos, Unidad: 'pedidos' },
     { Dato: `${p}Ticket promedio`, Valor: pesos(k.ticketCent), Unidad: moneda },
-    { Dato: `${p}Descuento otorgado`, Valor: pesos(k.descuentoCent), Unidad: moneda },
-    { Dato: `${p}Descuento sobre precio de lista`, Valor: pct(k.tasaDescuento), Unidad: '%' },
-    { Dato: `${p}Pedidos con descuento`, Valor: k.pedidosConDescuento, Unidad: 'pedidos' },
+    ...(sinDescuentos
+      ? []
+      : [
+          { Dato: `${p}Descuento otorgado`, Valor: pesos(k.descuentoCent), Unidad: moneda },
+          { Dato: `${p}Descuento sobre precio de lista`, Valor: pct(k.tasaDescuento), Unidad: '%' },
+        ]),
     { Dato: `${p}Líneas de producto`, Valor: k.lineas, Unidad: 'líneas' },
+  ];
+  if (sinDetalle) return filas;
+  return [
+    ...filas,
+    { Dato: `${p}Pedidos con descuento`, Valor: k.pedidosConDescuento, Unidad: 'pedidos' },
     { Dato: `${p}Venta completa (antes de descuentos)`, Valor: pesos(k.brutoCent), Unidad: moneda },
     { Dato: `${p}Promociones que paga Rappi`, Valor: pesos(k.descuentoRappiCent), Unidad: moneda },
     { Dato: `${p}Pagado con saldo de la app (no es venta)`, Valor: pesos(k.saldoAppCent), Unidad: moneda },
@@ -88,7 +107,12 @@ function filaConciliacion(c: Conciliacion, moneda: string): Fila[] {
 }
 
 /** Todos los productos (no solo los primeros de la pantalla). */
-function hojaProductos(nombre: string, productos: ProductoResumen[], moneda: string): Hoja {
+function hojaProductos(
+  nombre: string,
+  productos: ProductoResumen[],
+  moneda: string,
+  sinDetalle = false,
+): Hoja {
   return {
     nombre,
     filas: productos.map((x, i) => ({
@@ -98,10 +122,14 @@ function hojaProductos(nombre: string, productos: ProductoResumen[], moneda: str
       'Sin código': x.sinCodigo ? 'Sí' : null,
       [$('Importe', moneda)]: pesos(x.importeCent),
       'Parte de la venta (%)': pct(x.participacion),
-      Pedidos: x.pedidos,
+      ...(sinDetalle ? {} : { Pedidos: x.pedidos }),
       Líneas: x.lineas,
-      [$('Extra por personalización', moneda)]: pesos(x.extraCustomsCent),
-      'Nombre en el POS': x.nombreProveedor ?? null,
+      ...(sinDetalle
+        ? {}
+        : {
+            [$('Extra por personalización', moneda)]: pesos(x.extraCustomsCent),
+            'Nombre en el POS': x.nombreProveedor ?? null,
+          }),
     })),
   };
 }
@@ -265,48 +293,92 @@ export function hojasVivo(d: RespuestaVivo): Hoja[] {
 export function filtrosRango(d: RespuestaRango): Filtro[] {
   return [
     [
-      'Rango',
+      d.rapido ? nombreRapido(d.rapido.id) : 'Rango',
       `${d.periodo.desde} al ${d.periodo.hasta} (${d.periodo.dias} días${d.periodo.incluyeHoy ? ', hoy hasta ahora' : ''})`,
     ],
     ['Origen', nombreFiltroOrigen(d.origen)],
-    ['Comparado con', `${d.base.desde} al ${d.base.hasta}`],
+    ['Comparado con', d.rapido?.sinBase ? 'Sin comparación' : `${d.base.desde} al ${d.base.hasta}`],
   ];
 }
 
+const nombreRapido = (id: string) => PERIODOS_RAPIDOS.find((p) => p.id === id)!.texto;
+
 export function hojasRango(d: RespuestaRango): Hoja[] {
   const m = d.sucursal.moneda;
+  const r = d.rapido;
   const cfg = configDe(d.sucursal.companyId);
   const contra = `${d.base.desde} al ${d.base.hasta}`;
   const diasConVenta = d.porDia.filter((x) => x.pedidos > 0).length;
   const resumen: Fila[] = [
     { Dato: 'Rango', Valor: `${d.periodo.desde} al ${d.periodo.hasta}`, Unidad: `${d.periodo.dias} días` },
-    ...filasTotales(d.kpis, m),
+    ...filasTotales(d.kpis, m, '', !!r, !!r?.rappiZohoHasta),
     {
       Dato: 'Venta promedio por día con venta',
       Valor: diasConVenta ? pesos(d.kpis.ventaCent / diasConVenta) : null,
       Unidad: m,
     },
     { Dato: 'Días con venta', Valor: diasConVenta, Unidad: `de ${d.periodo.dias}` },
-    ...(d.kpisBase ? filasTotales(d.kpisBase, m, `Periodo anterior (${contra})`) : []),
-    ...filasComparativo(d.comparativo, contra),
-    ...filaConciliacion(d.conciliacion, m),
+    ...(d.kpisBase
+      ? filasTotales(d.kpisBase, m, `Periodo anterior (${contra})`, !!r, r?.baseSinDescuentos)
+      : []),
+    ...(r?.comparable && r.comparable.hasta < d.periodo.hasta && !r.sinBase
+      ? [
+          {
+            Dato: 'Días que entran en el cambio',
+            Valor: `${r.comparable.desde} al ${r.comparable.hasta}`,
+            Unidad: null,
+          },
+        ]
+      : []),
+    ...(r?.sinBase
+      ? [{ Dato: 'Comparativo', Valor: 'Sin periodo anterior con qué comparar', Unidad: null }]
+      : filasComparativo(d.comparativo, contra)),
+    ...filaConciliacion(d.conciliacion, m).slice(0, r ? 2 : undefined),
+    ...(r?.rappiZohoHasta
+      ? [
+          {
+            Dato: `Rappi hasta el ${r.rappiZohoHasta}`,
+            Valor: 'Zoho Analytics, sin desglose de descuentos',
+            Unidad: null,
+          },
+        ]
+      : []),
     ...filasLectura('del rango', d.lecturas.periodo),
     ...filasLectura('del periodo anterior', d.lecturas.base),
   ];
   return [
     { nombre: 'Resumen', filas: resumen },
+    ...(r?.porMes
+      ? [
+          {
+            nombre: 'Por mes',
+            filas: r.porMes.map((x) => ({
+              Mes: x.mes,
+              'Días sin lectura': x.sinLeer,
+              Pedidos: x.pedidos,
+              [$('Venta', m)]: pesos(x.ventaCent),
+              'Ticket promedio': x.pedidos ? pesos(x.ventaCent / x.pedidos) : null,
+              'Días comparados': x.base ? `${x.base.desde} al ${x.base.hasta}` : null,
+              'Pedidos año anterior': x.base?.pedidos ?? null,
+              [$('Venta año anterior', m)]: pesos(x.base?.ventaCent ?? null),
+            })),
+          },
+        ]
+      : []),
     {
       nombre: 'Por día',
       filas: d.porDia.map((x) => ({
         Fecha: x.fecha,
-        Pedidos: x.pedidos,
-        [$('Venta', m)]: pesos(x.ventaCent),
+        Pedidos: x.incompleto === 'sin-lectura' ? null : x.pedidos,
+        [$('Venta', m)]: x.incompleto === 'sin-lectura' ? 'Sin lectura' : pesos(x.ventaCent),
         'Ticket promedio': x.pedidos ? pesos(x.ventaCent / x.pedidos) : null,
         'Fecha comparada': x.base?.fecha ?? null,
         'Pedidos comparación': x.base?.pedidos ?? null,
         [$('Venta comparación', m)]: pesos(x.base?.ventaCent ?? null),
         'Cambio de venta (%)':
-          x.base?.ventaCent && abiertaDesde(cfg, x.base.fecha) ? pct(x.ventaCent / x.base.ventaCent - 1) : null,
+          !x.incompleto && x.base?.ventaCent && abiertaDesde(cfg, x.base.fecha)
+            ? pct(x.ventaCent / x.base.ventaCent - 1)
+            : null,
       })),
     },
     {
@@ -319,8 +391,8 @@ export function hojasRango(d: RespuestaRango): Hoja[] {
         [$('Venta periodo anterior', m)]: pesos(d.porHora.base?.[i]?.ventaCent ?? null),
       })),
     },
-    hojaProductos('Lo más vendido', d.productosTop, m),
-    hojaDetalleProductos(d.productosTop, m),
+    hojaProductos('Lo más vendido', d.productosTop, m, !!r),
+    ...(r ? [] : [hojaDetalleProductos(d.productosTop, m)]),
     hojaPagos(d.pagos, m),
     hojaOrigenes(d.origenes, m),
   ];

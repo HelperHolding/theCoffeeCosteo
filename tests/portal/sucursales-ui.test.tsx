@@ -175,17 +175,78 @@ describe('En vivo', () => {
   it('con el teclado, entrar y salir de «Rango» deja el foco en la opción elegida', async () => {
     render(<EnVivo companyId={612} origen="todos" zona="America/Ciudad_Juarez" />);
     screen.getByRole('radio', { name: 'Hoy' }).focus();
-    // Hoy → Ayer → Otro día → Rango con la flecha derecha (patrón radiogroup).
-    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Rango' })));
+    // Hoy → Ayer → los cuatro periodos → Otro día → Rango con la flecha derecha (patrón radiogroup).
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    for (const nombre of ['Esta semana', 'Este mes', 'Mes anterior', 'Este año', 'Otro día', 'Rango']) {
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('radio', { name: nombre })));
+    }
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Hoy' })));
     window.history.replaceState(null, '', window.location.pathname);
   });
 
-  it('Franquiciatarios (otra API, 7 días) no ofrece «Rango»', () => {
+  it('Esta semana, Este mes, Mes anterior y Este año piden su periodo y quedan en el enlace', async () => {
+    render(<EnVivo companyId={612} origen="todos" zona="America/Ciudad_Juarez" />);
+    for (const [nombre, id] of [
+      ['Esta semana', 'semana'],
+      ['Este mes', 'mes'],
+      ['Mes anterior', 'mes-anterior'],
+      ['Este año', 'anio'],
+    ]) {
+      fireEvent.click(screen.getByRole('radio', { name: nombre }));
+      expect(pendientes.at(-1)!.url).toMatch(
+        new RegExp(`/api/sucursales/612/periodo\\?origen=todos&p=${id}$`),
+      );
+      expect(new URLSearchParams(window.location.search).get('tramo')).toBe(id);
+      expect(screen.getByRole('radio', { name: nombre })).toHaveAttribute('aria-checked', 'true');
+    }
+    await responder(pendientes.length - 1, {
+      ...rangoSemana,
+      kpisBase: null,
+      comparativo: { venta: null, pedidos: null, ticket: null },
+      rapido: {
+        id: 'anio',
+        sinBase: { motivo: 'historial', fecha: '2025-10-01' },
+        comparable: { desde: '2026-01-01', hasta: '2026-10-21' },
+        rappiZohoHasta: '2026-09-30',
+        baseSinDescuentos: false,
+        porMes: [
+          { mes: '2026-09', pedidos: 10, ventaCent: 100000, sinLeer: 2, base: null },
+          { mes: '2026-10', pedidos: 2, ventaCent: 33000, sinLeer: 0, base: null },
+        ],
+      },
+    });
+    expect(screen.getAllByText('Sin comparación: hay ventas guardadas desde el 1 oct 2025')).toHaveLength(3);
+    expect(screen.getByRole('img', { name: /^Venta por mes\./ })).toBeInTheDocument();
+    expect(screen.queryByText('Pedidos con descuento')).toBeNull();
+    expect(screen.getByText('septiembre de 2026 (2 días sin lectura)')).toBeInTheDocument();
+    expect(screen.queryByText('% del precio de lista')).toBeNull();
+    expect(screen.getByText(/Rappi hasta el 30 sep 2026: Zoho Analytics/)).toBeInTheDocument();
+    // «Rango» y «Hoy» quitan el periodo del enlace.
+    fireEvent.click(screen.getByRole('radio', { name: 'Rango' }));
+    expect(pendientes.at(-1)!.url).toContain('/rango?');
+    expect(new URLSearchParams(window.location.search).get('tramo')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Este mes' }));
+    expect(new URLSearchParams(window.location.search).get('rdesde')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Hoy' }));
+    expect(pendientes.at(-1)!.url).toMatch(/\/api\/sucursales\/612\/vivo\?origen=todos$/);
+    expect(window.location.search).toBe('');
+  });
+
+  it('un enlace con ?tramo=mes abre «Este mes» sin pedir antes el día', () => {
+    window.history.replaceState(null, '', `${window.location.pathname}?tramo=mes`);
+    render(<EnVivo companyId={612} origen="rappi" zona="America/Ciudad_Juarez" />);
+    expect(pendientes.map((p) => p.url.replace('/thecoffee', ''))).toEqual([
+      '/api/sucursales/612/periodo?origen=rappi&p=mes',
+    ]);
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
+  it('Franquiciatarios (otra API, 7 días) no ofrece «Rango» ni los periodos', () => {
     render(<EnVivo companyId={612} origen="todos" base="/api/franquiciatarios" diasAtras={7} />);
     expect(screen.queryByRole('radio', { name: 'Rango' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Este mes' })).toBeNull();
   });
 
   it('cambiar el origen descarta los datos anteriores y una respuesta tardía no los repone', async () => {

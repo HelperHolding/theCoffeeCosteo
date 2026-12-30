@@ -15,6 +15,13 @@ import {
 } from '../../../lib/sucursales/datos';
 import { claveCosto, type DatosCosteo } from '../../../lib/sucursales/costeo';
 import { claveConsumo, type DatosConsumo, type InsumoReceta } from '../../../lib/sucursales/consumo';
+import { normalizar } from '../../../lib/sucursales/normalizar';
+import { esRapido } from '../../../lib/sucursales/periodo-rapido';
+import {
+  construirPeriodoRapido,
+  filasDelDia,
+  type FuentePeriodo,
+} from '../../../lib/sucursales/periodo-rapido-servidor';
 import { periodoDeUrl } from '../../../lib/sucursales/periodo';
 import { construirRappiPortal, type RpcRappiPortal } from '../../../lib/sucursales/rappi-portal';
 import { pedidoRappiAPos } from '../../../lib/sucursales/rappi-pos';
@@ -399,12 +406,56 @@ __reiniciarParaPruebas({
   token: () => 'sintetico',
 });
 
+/**
+ * Días cerrados como los devuelve la base (migración 147), con historial desde octubre de 2025. &sincierre=1: falta un día
+ * de hace una semana.
+ */
+const HISTORIAL_DESDE = '2025-10-01';
+const cerrados = new Map<string, ReturnType<typeof filasDelDia>>();
+const leerPeriodo: FuentePeriodo = async (desde, hasta, detalle) => {
+  if (estado === 'error') return null;
+  const falta = parametros.get('sincierre') ? sumarDias(hoy, -7) : null;
+  const dias: ReturnType<typeof filasDelDia>[] = [];
+  const abiertos: string[] = [];
+  for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
+    if (f < HISTORIAL_DESDE || f === falta || estado === 'vacio') {
+      abiertos.push(f);
+      continue;
+    }
+    const x =
+      cerrados.get(f) ??
+      filasDelDia(
+        cfg,
+        f,
+        normalizar(
+          (datos[f] ?? dia(f, 86_399, Number(f.replaceAll('-', '')) % 9973)) as unknown as Record<
+            string,
+            unknown
+          >[],
+          cfg,
+          { desde: f, hasta: f },
+        ).pedidos,
+      );
+    cerrados.set(f, x);
+    dias.push(x);
+  }
+  return {
+    primera: estado === 'vacio' ? null : HISTORIAL_DESDE,
+    abiertos,
+    rappi_zoho: null,
+    dias: dias.flatMap((d) => d.dias),
+    horas: dias.flatMap((d) => d.horas),
+    productos: detalle ? dias.flatMap((d) => d.productos) : [],
+    pagos: detalle ? dias.flatMap((d) => d.pagos) : [],
+  };
+};
+
 // Los route handlers del portal se sustituyen por el mismo pipeline en el navegador.
 const fetchNavegador = window.fetch.bind(window);
 window.fetch = async (entrada, init) => {
   const url = new URL(String(entrada), window.location.origin);
   const m =
-    /^(?:\/thecoffee)?\/api\/sucursales\/(\d+)\/(vivo|rango|tendencias|productos|pedidos|costeo|consumo|rappi-portal|servicio|menu)$/.exec(
+    /^(?:\/thecoffee)?\/api\/sucursales\/(\d+)\/(vivo|rango|periodo|tendencias|productos|pedidos|costeo|consumo|rappi-portal|servicio|menu)$/.exec(
       url.pathname,
     );
   if (!m) return fetchNavegador(entrada, init);
@@ -448,6 +499,13 @@ window.fetch = async (entrada, init) => {
           .filter((p) => p !== null)
     : undefined;
   if (m[2] === 'rango') return Response.json(await construirRango(cfg, origen, desde, hasta, { rappi }));
+  if (m[2] === 'periodo') {
+    const p = q.get('p');
+    const r = esRapido(p) ? await construirPeriodoRapido(cfg, origen, p, { leer: leerPeriodo, rappi }) : null;
+    return r
+      ? Response.json(r)
+      : Response.json({ error: 'No se pudieron leer las ventas guardadas.' }, { status: 503 });
+  }
   if (m[2] === 'costeo')
     return Response.json(await construirCosteo(cfg, desde, hasta, origen, costeo!, null, rappi));
   if (m[2] === 'consumo')
