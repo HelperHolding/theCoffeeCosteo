@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import { crearDbLocal } from '../../scripts/db/pglite';
+import { camposCompra, camposSucursal } from '../../lib/crm/validacion';
 import { comoUsuario, crearUsuario } from './utilidades';
 
 // Migración 148: datos de la compra por sucursal, compra adicional, cascada y contrato de franquicia.
@@ -196,6 +197,45 @@ describe('datos de la compra: quién los ve y quién los captura', () => {
     ]);
   });
 
+  it('la fila no se pasa a otra sucursal ni a otro franquiciatario', async () => {
+    const c = await cliente();
+    const [t1, t2] = [await sucursal(c), await sucursal(c)];
+    await guardar(finanzas, t1);
+    await expect(
+      uno(finanzas, 'update crm_tienda_compra set tienda_id = $2 where tienda_id = $1', [t1, t2]),
+    ).rejects.toThrow('no se pueden pasar a otra card');
+    await db.query(`insert into crm_franquiciatario_fiscal (franquiciatario_id, rfc) values ($1, 'X')`, [c]);
+    await expect(
+      uno(
+        finanzas,
+        'update crm_franquiciatario_fiscal set franquiciatario_id = $2 where franquiciatario_id = $1',
+        [c, await cliente()],
+      ),
+    ).rejects.toThrow('no se pueden pasar a otra card');
+  });
+
+  it('la tabla tiene los mismos largos que el formulario: la carga falla antes que la edición', async () => {
+    const t = await sucursal(await cliente());
+    for (const [campo, c] of Object.entries(camposCompra)) {
+      if (c.tipo !== 'texto') continue;
+      const poner = (n: number) =>
+        db.query(
+          `insert into crm_tienda_compra (tienda_id, ${campo}) values ($1, $2)
+           on conflict (tienda_id) do update set ${campo} = excluded.${campo}`,
+          [t, 'x'.repeat(n)],
+        );
+      await poner(c.max);
+      await expect(poner(c.max + 1), campo).rejects.toThrow('check');
+    }
+    for (const campo of ['estado', 'zona'] as const)
+      await expect(
+        db.query(`update crm_tiendas set ${campo} = $2 where id = $1`, [
+          t,
+          'x'.repeat(camposSucursal[campo].max + 1),
+        ]),
+      ).rejects.toThrow('check');
+  });
+
   it('rechaza montos negativos, meses y años imposibles y ligas que no son web', async () => {
     const t = await sucursal(await cliente());
     for (const [campo, valor] of [
@@ -367,6 +407,17 @@ describe('compra adicional', () => {
       rfc: 'XEXX010101000',
       razon_social: 'Otra Inventada SA',
     });
+    // La compra cuenta qué sucursal creó y el cliente, qué compra se abrió (además del alta de la sucursal).
+    const eventos = async (franq: string) =>
+      (
+        await db.query<{ resumen: string; actor_id: string }>(
+          `select resumen, actor_id from crm_historial where franquiciatario_id = $1 and origen = 'crm' order by id`,
+          [franq],
+        )
+      ).rows;
+    expect((await eventos(f)).at(-1)).toMatchObject({ actor_id: ventas });
+    expect((await eventos(f)).map((x) => x.resumen)).toContain('Sucursal creada: Cliente Dueño · Pachuca');
+    expect((await eventos(c)).map((x) => x.resumen)).toContain('Compra adicional creada: Compra Prueba');
     // Segunda unidad de la misma compra, y una sucursal de la compra inicial del cliente.
     const s2 = await uno<{ id: string }>(ventas, `select crm_crear_sucursal($1, 'Segunda') id`, [f]);
     const s3 = await uno<{ id: string }>(ventas, `select crm_crear_sucursal($1, 'Inicial') id`, [c]);
@@ -443,6 +494,13 @@ describe('cancelar en cascada', () => {
     await expect(cascada(headVentas, c)).rejects.toThrow('sucursales operando');
     expect(await etapa('crm_franquiciatarios', c)).toBe('formalizado');
     expect(await etapa('crm_tiendas', s)).toBe('locales');
+  });
+
+  it('una sucursal operando archivada también la detiene: se podría restaurar después', async () => {
+    const c = await cliente();
+    const s = await sucursal(c, 'operando');
+    await db.query('update crm_tiendas set archivado_en = now() where id = $1', [s]);
+    await expect(cascada(headVentas, c)).rejects.toThrow('sucursales operando');
   });
 
   it('una fila del tablero viejo no la bloquea; solo un head con edición la hace', async () => {

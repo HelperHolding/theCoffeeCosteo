@@ -186,6 +186,23 @@ function valor(nombre: string, c: Campo, v: unknown): unknown {
   }
 }
 
+/** Los mismos límites como atributos del <input>, para que el navegador avise antes de guardar. */
+export const limitesDe = (
+  campos: Record<string, Campo>,
+): Record<string, { maxLength?: number; min?: number; max?: number; step?: string }> =>
+  Object.fromEntries(
+    Object.entries(campos).map(([k, c]) => [
+      k,
+      c.tipo === 'texto'
+        ? { maxLength: c.max }
+        : c.tipo === 'entero'
+          ? { min: c.min, max: c.max }
+          : c.tipo === 'monto'
+            ? { min: 0, step: '0.01' }
+            : {},
+    ]),
+  );
+
 /** Valida solo las claves presentes que pertenecen al contrato; ignora todo lo demás. */
 export function validar<K extends string>(campos: Record<K, Campo>, datos: Record<string, unknown>) {
   const salida: Partial<Record<K, unknown>> = {};

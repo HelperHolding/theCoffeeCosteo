@@ -196,6 +196,42 @@ it('otras áreas y un cliente descartado ven las compras sin formulario', () => 
   expect(screen.queryByRole('button', { name: 'Nueva compra' })).toBeNull();
 });
 
+it('en una compra, la cascada aclara que el cliente sigue igual y no habla de otras compras', async () => {
+  const u = userEvent.setup();
+  const d = datos('franquiciatario', { sucursales: [{ id: 's1', nombre: 'En Obra', etapa: E.obra }] });
+  pintar(
+    { ...d, card: { ...d.card, cliente: { id: 'cl', nombre: 'Dueño Prueba' } } },
+    usuario('ventas', { esHead: true }),
+  );
+  await u.click(screen.getByRole('button', { name: 'Descartar con su sucursal' }));
+  const texto = screen.getByRole('dialog').textContent;
+  expect(texto).toContain('Esta compra pasa a Descartada; las sucursales de la lista pasan a Cancelada.');
+  expect(texto).toContain('Dueño Prueba y sus otras sucursales siguen igual.');
+  expect(texto).not.toContain('compras adicionales');
+});
+
+it('si la pestaña abierta desaparece al refrescar, se muestra la primera y no una ficha vacía', () => {
+  const v = pintar(datos('franquiciatario'), usuario('ventas'), 'compras');
+  v.rerender(
+    <ExpedienteCard
+      datos={datos('franquiciatario', { etapa: E.descartada })}
+      usuario={usuario('ventas')}
+      pestana="compras"
+    />,
+  );
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Resumen');
+  expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+});
+
+it('los campos avisan sus límites antes de guardar', async () => {
+  const u = userEvent.setup();
+  pintar(datos('sucursal', { compra }), usuario('ventas'));
+  await u.click(screen.getByRole('button', { name: 'Editar datos' }));
+  expect(screen.getByLabelText<HTMLInputElement>('RFC').maxLength).toBe(13);
+  expect(screen.getByLabelText<HTMLInputElement>('Año de la venta').min).toBe('2000');
+  expect(screen.getByLabelText<HTMLInputElement>(/Fee de esta sucursal/).step).toBe('0.01');
+});
+
 it('la cascada lista compras y sucursales, y se esconde si hay una operando', async () => {
   const u = userEvent.setup();
   const head = usuario('ventas', { esHead: true });
@@ -206,6 +242,7 @@ it('la cascada lista compras y sucursales, y se esconde si hay una operando', as
   const dialogo = within(screen.getByRole('dialog'));
   expect(dialogo.getByText('En Obra')).toBeTruthy();
   expect(dialogo.getByText('Compra Abierta')).toBeTruthy();
+  expect(dialogo.getByText(/igual que sus compras adicionales; las sucursales de la lista/)).toBeTruthy();
   cleanup();
   const operando = { id: 's2', nombre: 'Abierta', etapa: E.operando };
   pintar(datos('franquiciatario', { sucursales: [obra, operando], compras }), head);

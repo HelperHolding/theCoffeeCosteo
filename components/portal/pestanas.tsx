@@ -15,10 +15,12 @@ export function Pestanas({
   alCambiar?: (id: string) => void;
 }) {
   const base = useId();
-  const [actual, setActual] = useState(pestanas.some((p) => p.id === inicial) ? inicial! : pestanas[0]?.id);
+  const [elegida, setElegida] = useState(inicial);
+  // Una pestaña puede desaparecer al refrescar los datos: se muestra la primera, no una ficha vacía.
+  const actual = pestanas.some((p) => p.id === elegida) ? elegida : pestanas[0]?.id;
   const { ref, medido, animar, estilo } = usePastilla<HTMLDivElement>('[aria-selected="true"]', actual);
   const elegir = (id: string) => {
-    setActual(id);
+    setElegida(id);
     alCambiar?.(id);
     const params = new URLSearchParams(window.location.search);
     params.set(parametro, id);

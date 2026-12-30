@@ -62,7 +62,14 @@ import {
   type CardPipeline,
   type EtapaGeneral,
 } from '@/lib/crm/unificado/modelo';
-import { TIPOS_DOCUMENTO } from '@/lib/crm/validacion';
+import {
+  camposCompra,
+  camposFiscales,
+  camposFranquiciatario,
+  camposSucursal,
+  limitesDe,
+  TIPOS_DOCUMENTO,
+} from '@/lib/crm/validacion';
 import {
   CAMPOS_COMPRA,
   CAMPOS_FISCALES,
@@ -889,11 +896,11 @@ function CancelarCascada({ datos }: { datos: DatosExpediente }) {
               {datos.card.nombre} con {que}
             </DialogTitle>
             <DialogDescription>
-              {datos.card.cliente
-                ? `Solo se descarta esta compra; ${datos.card.cliente.nombre} y sus otras sucursales siguen igual. `
-                : 'El franquiciatario pasa a Descartada. '}
-              Las compras de la lista pasan a Descartada y las sucursales en proceso a Cancelada. Queda en la
-              bitácora con tu nombre, la fecha y el motivo.
+              {datos.card.cliente ? 'Esta compra' : 'El franquiciatario'} pasa a Descartada
+              {compras.length > 0 && ', igual que sus compras adicionales'}
+              {n > 0 && '; las sucursales de la lista pasan a Cancelada'}.{' '}
+              {datos.card.cliente && `${datos.card.cliente.nombre} y sus otras sucursales siguen igual. `}
+              Queda en la bitácora con tu nombre, la fecha y el motivo.
             </DialogDescription>
           </DialogHeader>
           <ul role="list" className="space-y-1 rounded-xl bg-surface-2 p-3 text-sm">
@@ -1163,6 +1170,11 @@ const CAMPOS_SUCURSAL: CampoEditable[] = [
   { campo: 'nota_pago', etiqueta: 'Nota de pago' },
 ];
 
+const LIMITES = {
+  franquiciatario: { ...limitesDe(camposFranquiciatario), ...limitesDe(camposFiscales) },
+  sucursal: { ...limitesDe(camposSucursal), ...limitesDe(camposCompra) },
+};
+
 function Resumen({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioCrm }) {
   const fila = {
     ...(datos.tipo === 'franquiciatario' ? datos.franquiciatario : datos.sucursal),
@@ -1322,7 +1334,7 @@ function Resumen({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioC
                           <input
                             name={ajeno(c.campo) ? undefined : c.campo}
                             type={c.tipo === 'moneda' ? 'number' : (c.tipo ?? 'text')}
-                            {...(c.tipo === 'moneda' ? { min: 0, step: '0.01' } : {})}
+                            {...LIMITES[datos.tipo][c.campo]}
                             defaultValue={String(fila[c.campo] ?? '')}
                             disabled={ajeno(c.campo)}
                             aria-describedby={ajeno(c.campo) ? `${c.campo}-ajeno` : undefined}

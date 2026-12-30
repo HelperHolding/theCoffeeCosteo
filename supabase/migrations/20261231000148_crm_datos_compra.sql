@@ -13,8 +13,8 @@ select set_config('app.origen', 'sistema', false);
 -- ── 1. Sucursal ─────────────────────────────────────────────────────────────────────────────────────────────
 alter table public.crm_tiendas
   add column id_expansion text unique check (btrim(id_expansion) <> ''),
-  add column estado text,
-  add column zona text,
+  add column estado text check (char_length(estado) <= 120),
+  add column zona text check (char_length(zona) <= 120),
   add column url_maps text check (url_maps ~* '^https?://'),
   add column compra_adicional_id uuid references public.crm_franquiciatarios(id);
 create index crm_tiendas_compra_adicional on public.crm_tiendas (compra_adicional_id) where compra_adicional_id is not null;
@@ -22,16 +22,17 @@ comment on column public.crm_tiendas.id_expansion is 'ID del archivo maestro de 
 comment on column public.crm_tiendas.compra_adicional_id is 'Compra adicional que originó la sucursal. Nulo en las sucursales de la compra inicial y en las históricas.';
 
 -- ── 2. Datos de la compra, por sucursal ─────────────────────────────────────────────────────────────────────
+-- Los largos son los del formulario (lib/crm/validacion.ts): si la carga los rebasa falla ahí, no al editar la ficha.
 create table public.crm_tienda_compra (
   tienda_id uuid primary key references public.crm_tiendas(id) on delete cascade,
-  razon_social text,
-  rfc text,
+  razon_social text check (char_length(razon_social) <= 200),
+  rfc text check (char_length(rfc) <= 13),
   fee_sin_iva numeric(12, 2) check (fee_sin_iva >= 0),
-  paquete text,
+  paquete text check (char_length(paquete) <= 120),
   anio_venta smallint check (anio_venta between 2000 and 2100),
   mes_venta smallint check (mes_venta between 1 and 12),
-  vendedor_original text,
-  nota_pago text,
+  vendedor_original text check (char_length(vendedor_original) <= 120),
+  nota_pago text check (char_length(nota_pago) <= 1000),
   actualizado_en timestamptz not null default now(),
   actualizado_por uuid,
   version integer not null default 1
@@ -41,6 +42,19 @@ comment on column public.crm_tienda_compra.vendedor_original is 'Quien cerró la
 
 create trigger crm_tienda_compra_sellar before insert or update on public.crm_tienda_compra
   for each row execute function public.crm_sellar_fiscal();
+
+-- La fila no se pasa a otra card: sería borrarla de una y dejarla en otra sin que la bitácora lo diga.
+-- También cubre los datos fiscales, que tenían el mismo hueco desde la migración 50.
+create function public.crm_llave_fija() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  raise exception 'Estos datos no se pueden pasar a otra card' using errcode = '42501';
+end $$;
+revoke all on function public.crm_llave_fija() from public, anon, authenticated;
+create trigger crm_tienda_compra_llave before update on public.crm_tienda_compra
+  for each row when (new.tienda_id is distinct from old.tienda_id) execute function public.crm_llave_fija();
+create trigger crm_franquiciatario_fiscal_llave before update on public.crm_franquiciatario_fiscal
+  for each row when (new.franquiciatario_id is distinct from old.franquiciatario_id) execute function public.crm_llave_fija();
 
 -- Bitácora sin valores: queda quién cambió qué campo, nunca el RFC ni los montos. Sin DELETE: los usuarios no lo
 -- tienen y el borrado de la sucursal ya deja su evento.
@@ -221,6 +235,18 @@ begin
   return new;
 end $$;
 
+-- El alta de una compra y de su sucursal se registra en una sola card; esto la anota también en la otra
+-- (la compra en el cliente, la sucursal en la compra) para que las dos trazabilidades cuenten la historia completa.
+create function public.crm_anotar_compra(p_franquiciatario uuid, p_accion text, p_resumen text) returns void
+language sql security definer set search_path = public, pg_temp as $$
+  insert into public.crm_historial (entidad, entidad_id, franquiciatario_id, accion, resumen, actor_id, actor_nombre,
+    actor_area, origen)
+  values ('crm_franquiciatarios', p_franquiciatario, p_franquiciatario, p_accion, p_resumen, auth.uid(),
+    coalesce((select nombre from public.perfiles where user_id = auth.uid()), 'Sistema'),
+    (select string_agg(m.area, ',' order by m.area) from public.crm_membresias m where m.user_id = auth.uid()), 'crm');
+$$;
+revoke all on function public.crm_anotar_compra(uuid, text, text) from public, anon, authenticated;
+
 -- Alta de una compra adicional: parte de los datos del cliente y recorre las etapas 1–5 con su propio expediente.
 -- Territorio queda vacío: la ciudad nueva necesita su propio resultado.
 create function public.crm_crear_compra(p_cliente uuid, p_nombre text, p_ciudad text default null) returns uuid
@@ -250,6 +276,8 @@ begin
     regimen_fiscal, codigo_postal_fiscal)
   select nueva, x.firmante, x.obligado_solidario, x.razon_social, x.rfc, x.regimen_fiscal, x.codigo_postal_fiscal
   from public.crm_franquiciatario_fiscal x where x.franquiciatario_id = c.id;
+  perform public.crm_anotar_compra(c.id, 'creado',
+    'Compra adicional creada: ' || (select nombre from public.crm_franquiciatarios where id = nueva));
   return nueva;
 end $$;
 revoke all on function public.crm_crear_compra(uuid, text, text) from public, anon;
@@ -290,6 +318,10 @@ begin
   insert into public.crm_tienda_compra (tienda_id, razon_social, rfc)
   select nueva, x.razon_social, x.rfc from public.crm_franquiciatario_fiscal x
   where x.franquiciatario_id = f.id and num_nonnulls(x.razon_social, x.rfc) > 0;
+  if f.cliente_id is not null then
+    perform public.crm_anotar_compra(f.id, 'sucursal_creada',
+      'Sucursal creada: ' || (select nombre from public.crm_tiendas where id = nueva));
+  end if;
   perform set_config('crm.avance', '', true);
   return nueva;
 end $$;
@@ -298,6 +330,7 @@ end $$;
 -- De un cliente: sus sucursales en proceso y sus compras adicionales. De una compra: solo ella y sus sucursales.
 -- Con sucursales operando no procede: dejaba al cliente Descartado, sin regreso, con tiendas abiertas.
 -- Candados en el mismo orden que crm_avanzar (compra, cliente, sucursales) para no interbloquearse.
+-- «No key update» excluye a esas funciones sin chocar con las llaves foráneas de los avisos que se generan a la par.
 -- Devuelve el número de sucursales canceladas.
 create or replace function public.crm_cancelar_cascada(p_franquiciatario uuid, p_motivo text) returns integer
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -310,12 +343,13 @@ begin
   if length(btrim(coalesce(p_motivo, ''))) < 15 then
     raise exception 'Escribe el motivo (al menos 15 caracteres)' using errcode = '22023';
   end if;
-  perform 1 from public.crm_franquiciatarios where cliente_id = p_franquiciatario order by id for update;
-  perform 1 from public.crm_franquiciatarios where id = p_franquiciatario and archivado_en is null for update;
+  perform 1 from public.crm_franquiciatarios where cliente_id = p_franquiciatario order by id for no key update;
+  perform 1 from public.crm_franquiciatarios where id = p_franquiciatario and archivado_en is null for no key update;
   if not found then raise exception 'El franquiciatario no existe' using errcode = 'P0002'; end if;
-  perform 1 from public.crm_tiendas t where t.embudo = 'general' and t.archivado_en is null
-    and p_franquiciatario in (t.franquiciatario_id, t.compra_adicional_id) order by t.id for update;
-  if exists (select 1 from public.crm_tiendas t where t.embudo = 'general' and t.archivado_en is null
+  perform 1 from public.crm_tiendas t where t.embudo = 'general'
+    and p_franquiciatario in (t.franquiciatario_id, t.compra_adicional_id) order by t.id for no key update;
+  -- Cuenta también las archivadas: se pueden restaurar y quedarían operando con el cliente descartado.
+  if exists (select 1 from public.crm_tiendas t where t.embudo = 'general'
       and p_franquiciatario in (t.franquiciatario_id, t.compra_adicional_id) and t.etapa_id = public.crm_etapa('operando')) then
     raise exception 'Tiene sucursales operando; cancela solo la compra o la sucursal que no sigue' using errcode = '22023';
   end if;

@@ -63,7 +63,11 @@ export default async function Franquiciatarios({
           .select('cliente_id')
           .in('cliente_id', ids)
           .is('archivado_en', null)
-          .is('formalizado_en', null)
+          // Una descartada no se archiva ni se formaliza: se distingue por su etapa.
+          .in(
+            'etapa_id',
+            etapas.filter((e) => e.tipo === 'abierta' || e.tipo === 'lateral').map((e) => e.id),
+          )
       : Promise.resolve({ data: [] as { cliente_id: string | null }[] }),
     nombres(
       db,
