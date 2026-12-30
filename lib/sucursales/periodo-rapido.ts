@@ -28,6 +28,23 @@ export interface VentanasRapido {
   parDeHoy: string | null;
 }
 
+/** Por qué un periodo no tiene comparación: lo dicen igual la tarjeta, su ficha y el Excel. */
+export interface SinBase {
+  motivo: 'primer-dia' | 'apertura' | 'historial';
+  fecha: string;
+}
+export function textoSinBase({ motivo, fecha }: SinBase): string {
+  if (motivo === 'primer-dia') return 'Mañana habrá días cerrados para comparar';
+  const f = new Intl.DateTimeFormat('es-MX', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${fecha}T12:00:00Z`));
+  return motivo === 'apertura'
+    ? `Sin comparación: la sucursal abrió el ${f} ${fecha.slice(0, 4)}`
+    : `Sin comparación: hay ventas guardadas desde el ${f} ${fecha.slice(0, 4)}`;
+}
+
 const primeroDeMes = (fecha: string) => `${fecha.slice(0, 7)}-01`;
 
 /** El mismo día un año antes; el 29 de febrero, el 28. */

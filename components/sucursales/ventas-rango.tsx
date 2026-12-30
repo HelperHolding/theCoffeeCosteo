@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Banknote, CalendarDays, ReceiptText, RefreshCw, ShoppingBag } from 'lucide-react';
 import type { RespuestaRango } from '@/lib/sucursales/contratos';
 import { etiquetaOrigen, type FiltroOrigen } from '@/lib/sucursales/metricas';
-import type { IdRapido } from '@/lib/sucursales/periodo-rapido';
+import { textoSinBase, type IdRapido } from '@/lib/sucursales/periodo-rapido';
 import { Kpi, Tarjeta, Vacio } from '@/components/portal/piezas';
 import { Button } from '@/components/ui/button';
 import { ConInfo, type InfoTablero } from '@/components/portal/con-info';
@@ -24,15 +24,6 @@ export function textoPeriodo(desde: string, hasta: string, conAnio = false) {
   return desde.slice(0, 7) === hasta.slice(0, 7)
     ? `${Number(desde.slice(8))}–${diaMes(hasta)}${anio}`
     : `${diaMes(desde)} – ${diaMes(hasta)}${anio}`;
-}
-
-/** Por qué un periodo de calendario no tiene comparación. */
-function textoSinBase(s: NonNullable<NonNullable<RespuestaRango['rapido']>['sinBase']>) {
-  if (s.motivo === 'primer-dia') return 'Mañana habrá días cerrados para comparar';
-  const f = `${diaMes(s.fecha)} ${s.fecha.slice(0, 4)}`;
-  return s.motivo === 'apertura'
-    ? `Sin comparación: la sucursal abrió el ${f}`
-    : `Sin comparación: hay ventas guardadas desde el ${f}`;
 }
 
 const nombreMes = (mes: string, largo = false) =>
@@ -115,6 +106,7 @@ export function VentasRango({
       'Comparativo no disponible: lectura incompleta'
     );
   const diasConVenta = d.porDia.filter((x) => x.pedidos > 0).length;
+  const sinLeer = d.porDia.filter((x) => x.incompleto === 'sin-lectura').length;
   const porMes = rapido?.porMes ?? null;
   const mesConBase = porMes?.some((x) => x.base) ?? false;
   const promedioDia = diasConVenta ? Math.round(d.kpis.ventaCent / diasConVenta) : null;
@@ -166,7 +158,7 @@ export function VentasRango({
                 etiqueta="Venta promedio por día"
                 valor={promedioDia === null ? '—' : dinero(promedioDia, m, false)}
                 icono={CalendarDays}
-                nota={`${numero(diasConVenta)} de ${numero(d.periodo.dias)} días con venta`}
+                nota={`${numero(diasConVenta)} de ${numero(d.periodo.dias - sinLeer)} días${sinLeer ? ' leídos' : ''} con venta`}
               />
             </ConInfo>
           </div>
@@ -193,6 +185,7 @@ export function VentasRango({
                             titulo: `${nombreMes(x.mes, true)}${x.sinLeer ? ` (${x.sinLeer} ${x.sinLeer === 1 ? 'día' : 'días'} sin lectura)` : ''}`,
                             pedidos: x.pedidos,
                             ventaCent: x.ventaCent,
+                            sinLectura: x.sinLectura,
                             base: x.base && {
                               titulo: textoPeriodo(x.base.desde, x.base.hasta, true),
                               pedidos: x.base.pedidos,

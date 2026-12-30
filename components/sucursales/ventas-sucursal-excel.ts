@@ -15,7 +15,7 @@ import {
   type Resumen,
 } from '@/lib/sucursales/metricas';
 import { abiertaDesde, configDe } from '@/lib/sucursales/config';
-import { PERIODOS_RAPIDOS } from '@/lib/sucursales/periodo-rapido';
+import { PERIODOS_RAPIDOS, textoSinBase } from '@/lib/sucursales/periodo-rapido';
 import type { CanalRappi, RappiPortalVista, TotalesRappi } from '@/lib/sucursales/rappi-portal';
 import { pct, pesos, type Filtro, type Fila, type Hoja } from '@/lib/reportes/excel';
 
@@ -56,12 +56,14 @@ function filasTotales(
           { Dato: `${p}Descuento otorgado`, Valor: pesos(k.descuentoCent), Unidad: moneda },
           { Dato: `${p}Descuento sobre precio de lista`, Valor: pct(k.tasaDescuento), Unidad: '%' },
         ]),
+    ...(sinDetalle
+      ? []
+      : [{ Dato: `${p}Pedidos con descuento`, Valor: k.pedidosConDescuento, Unidad: 'pedidos' }]),
     { Dato: `${p}Líneas de producto`, Valor: k.lineas, Unidad: 'líneas' },
   ];
   if (sinDetalle) return filas;
   return [
     ...filas,
-    { Dato: `${p}Pedidos con descuento`, Valor: k.pedidosConDescuento, Unidad: 'pedidos' },
     { Dato: `${p}Venta completa (antes de descuentos)`, Valor: pesos(k.brutoCent), Unidad: moneda },
     { Dato: `${p}Promociones que paga Rappi`, Valor: pesos(k.descuentoRappiCent), Unidad: moneda },
     { Dato: `${p}Pagado con saldo de la app (no es venta)`, Valor: pesos(k.saldoAppCent), Unidad: moneda },
@@ -309,6 +311,7 @@ export function hojasRango(d: RespuestaRango): Hoja[] {
   const cfg = configDe(d.sucursal.companyId);
   const contra = `${d.base.desde} al ${d.base.hasta}`;
   const diasConVenta = d.porDia.filter((x) => x.pedidos > 0).length;
+  const sinLeer = d.porDia.filter((x) => x.incompleto === 'sin-lectura').length;
   const resumen: Fila[] = [
     { Dato: 'Rango', Valor: `${d.periodo.desde} al ${d.periodo.hasta}`, Unidad: `${d.periodo.dias} días` },
     ...filasTotales(d.kpis, m, '', !!r, !!r?.rappiZohoHasta),
@@ -317,7 +320,11 @@ export function hojasRango(d: RespuestaRango): Hoja[] {
       Valor: diasConVenta ? pesos(d.kpis.ventaCent / diasConVenta) : null,
       Unidad: m,
     },
-    { Dato: 'Días con venta', Valor: diasConVenta, Unidad: `de ${d.periodo.dias}` },
+    {
+      Dato: 'Días con venta',
+      Valor: diasConVenta,
+      Unidad: sinLeer ? `de ${d.periodo.dias - sinLeer} leídos` : `de ${d.periodo.dias}`,
+    },
     ...(d.kpisBase
       ? filasTotales(d.kpisBase, m, `Periodo anterior (${contra})`, !!r, r?.baseSinDescuentos)
       : []),
@@ -331,7 +338,7 @@ export function hojasRango(d: RespuestaRango): Hoja[] {
         ]
       : []),
     ...(r?.sinBase
-      ? [{ Dato: 'Comparativo', Valor: 'Sin periodo anterior con qué comparar', Unidad: null }]
+      ? [{ Dato: 'Comparativo', Valor: textoSinBase(r.sinBase), Unidad: null }]
       : filasComparativo(d.comparativo, contra)),
     ...filaConciliacion(d.conciliacion, m).slice(0, r ? 2 : undefined),
     ...(r?.rappiZohoHasta
@@ -355,8 +362,8 @@ export function hojasRango(d: RespuestaRango): Hoja[] {
             filas: r.porMes.map((x) => ({
               Mes: x.mes,
               'Días sin lectura': x.sinLeer,
-              Pedidos: x.pedidos,
-              [$('Venta', m)]: pesos(x.ventaCent),
+              Pedidos: x.sinLectura ? null : x.pedidos,
+              [$('Venta', m)]: x.sinLectura ? 'Sin lectura' : pesos(x.ventaCent),
               'Ticket promedio': x.pedidos ? pesos(x.ventaCent / x.pedidos) : null,
               'Días comparados': x.base ? `${x.base.desde} al ${x.base.hasta}` : null,
               'Pedidos año anterior': x.base?.pedidos ?? null,

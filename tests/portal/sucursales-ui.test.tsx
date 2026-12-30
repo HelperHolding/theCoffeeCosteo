@@ -212,8 +212,8 @@ describe('En vivo', () => {
         rappiZohoHasta: '2026-09-30',
         baseSinDescuentos: false,
         porMes: [
-          { mes: '2026-09', pedidos: 10, ventaCent: 100000, sinLeer: 2, base: null },
-          { mes: '2026-10', pedidos: 2, ventaCent: 33000, sinLeer: 0, base: null },
+          { mes: '2026-09', pedidos: 10, ventaCent: 100000, sinLeer: 2, sinLectura: false, base: null },
+          { mes: '2026-10', pedidos: 2, ventaCent: 33000, sinLeer: 0, sinLectura: false, base: null },
         ],
       },
     });

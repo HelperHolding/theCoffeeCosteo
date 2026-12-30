@@ -3,7 +3,7 @@ import type { ResultadoConsumo } from './consumo';
 import type { FiltroOrigen, Insight, ProductoResumen, Resumen } from './metricas';
 import type { CoberturaMes, SinRecetaMes } from './consumo-mes';
 import type { Origen } from './normalizar';
-import type { IdRapido } from './periodo-rapido';
+import type { IdRapido, SinBase } from './periodo-rapido';
 import type { TableroHoy, TableroPeriodo } from './resumen';
 
 /** Contratos JSON entre los route handlers de Sucursales y el navegador. Sin datos crudos del proveedor. */
@@ -144,7 +144,7 @@ export interface RespuestaRango {
   rapido?: {
     id: IdRapido;
     /** Por qué no hay con qué comparar; null si sí hay. */
-    sinBase: { motivo: 'primer-dia' | 'apertura' | 'historial'; fecha: string } | null;
+    sinBase: SinBase | null;
     /** Días del periodo que entran en el cambio (%). */
     comparable: { desde: string; hasta: string } | null;
     /**
@@ -162,6 +162,8 @@ export interface RespuestaRango {
           ventaCent: number;
           /** Días del mes que no se pudieron leer: no suman y dejan al mes sin base. */
           sinLeer: number;
+          /** No se leyó ningún día del mes: sus ceros no son venta cero. */
+          sinLectura: boolean;
           base: { desde: string; hasta: string; pedidos: number; ventaCent: number } | null;
         }[]
       | null;

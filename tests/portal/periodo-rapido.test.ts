@@ -304,6 +304,52 @@ describe('días sin leer y bordes del calendario', () => {
     ]);
   });
 
+  it('sin un solo día leído es error, no venta cero (mes sin cierres, sucursal sin nada guardado)', async () => {
+    alDia('2026-12-30')();
+    const nov = Array.from({ length: 30 }, (_, i) => sumarDias('2026-11-01', i));
+    for (const primera of ['2025-10-01', null]) {
+      const d = (await construirPeriodoRapido(cfg, 'todos', 'mes-anterior', {
+        leer: base({}, nov, { primera }),
+      }))!;
+      expect(d.lecturas.periodo.estado).toBe('error');
+    }
+  });
+
+  it('día 1 con la API caída: ese mes dice «Sin lectura» en la gráfica y en el Excel', async () => {
+    alDia('2026-12-01')(true);
+    const d = (await construirPeriodoRapido(cfg, 'todos', 'anio', {
+      leer: base(todos('2025-10-01', '2026-11-30')),
+    }))!;
+    expect(d.rapido!.porMes!.at(-1)).toMatchObject({ mes: '2026-12', sinLectura: true });
+    const hojas = hojasRango(d);
+    expect(hojas.find((h) => h.nombre === 'Por mes')!.filas.at(-1)).toMatchObject({
+      Pedidos: null,
+      'Venta (MXN)': 'Sin lectura',
+    });
+    expect(hojas[0].filas.find((f) => f.Dato === 'Días con venta')!.Unidad).toBe('de 334 leídos');
+    expect(hojas[0].filas.find((f) => f.Dato === 'Comparativo')!.Valor).toMatch(/ventas guardadas desde/);
+  });
+
+  it('filtro Rappi: si solo falla el portal de Rappi, hoy queda sin lectura y no en cero', async () => {
+    alDia('2026-12-30')();
+    const leer = base(todos('2026-12-01', '2026-12-29'));
+    const hoy = async (o: 'rappi' | 'todos') =>
+      (await construirPeriodoRapido(cfg, o, 'semana', { leer, rappi: async () => null }))!.porDia.at(-1)!
+        .incompleto;
+    expect(await hoy('rappi')).toBe('sin-lectura');
+    expect(await hoy('todos')).toBe('parcial');
+  });
+
+  it('abierta pero sin guardar los primeros días: esos días se avisan', async () => {
+    alDia('2026-12-30')();
+    const abiertos = Array.from({ length: 14 }, (_, i) => sumarDias('2026-12-01', i));
+    const d = (await construirPeriodoRapido({ ...cfg, apertura: '2026-12-05' }, 'todos', 'mes', {
+      leer: base(todos('2026-12-15', '2026-12-29'), abiertos, { primera: '2026-12-15' }),
+    }))!;
+    expect(d.lecturas.periodo.estado).toBe('parcial');
+    expect(d.porDia.filter((x) => x.incompleto).map((x) => x.fecha)).toEqual(abiertos.slice(4));
+  });
+
   it('31 de diciembre: si solo falla hoy, el cambio de los 30 días comparables se conserva', async () => {
     alDia('2026-12-31')(true);
     const leer = base({ ...todos('2026-11-01', '2026-11-30'), ...todos('2026-12-01', '2026-12-30', 150) });
@@ -329,6 +375,11 @@ describe('días sin leer y bordes del calendario', () => {
   it('1 de enero: hoy a medias no se compara con el día entero del año pasado', async () => {
     alDia('2027-01-01')();
     const leer = base(todos('2025-10-01', '2026-12-31'));
+    const nueva = { ...cfg, apertura: '2026-12-17' };
+    expect((await construirPeriodoRapido(nueva, 'todos', 'anio', { leer }))!.rapido!.sinBase).toEqual({
+      motivo: 'apertura',
+      fecha: '2026-12-17',
+    });
     const d = (await construirPeriodoRapido(cfg, 'todos', 'anio', { leer }))!;
     expect(d.rapido!.sinBase?.motivo).toBe('primer-dia');
     expect(d.porDia).toHaveLength(1);

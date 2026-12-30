@@ -220,7 +220,20 @@ export async function construirPeriodoRapido(
   const incluyeHoy = periodo.hasta >= hoy.fecha;
   const cerradoHasta = incluyeHoy ? sumarDias(hoy.fecha, -1) : periodo.hasta;
   const baseHasta = v.parDeHoy ? sumarDias(v.parDeHoy, -1) : v.base.hasta;
-  const leerDia = (f: string) => leerVentana(cfg, f, f).then((l) => conRappi(l, fuentes.rappi));
+  const { rappi } = fuentes;
+  const sinRappi = new Set<string>();
+  const leerDia = (f: string) =>
+    leerVentana(cfg, f, f).then((l) =>
+      conRappi(
+        l,
+        rappi &&
+          (async (d, h) => {
+            const x = await rappi(d, h);
+            if (!x) sinRappi.add(f);
+            return x;
+          }),
+      ),
+    );
   const [guardado, guardadoBase, lecturaHoy, lecturaPar] = await Promise.all([
     periodo.desde <= cerradoHasta ? fuentes.leer(periodo.desde, cerradoHasta, true) : VACIO,
     v.base.desde <= baseHasta ? fuentes.leer(v.base.desde, baseHasta, false) : VACIO,
@@ -232,7 +245,8 @@ export async function construirPeriodoRapido(
   // ——— Periodo ———
   const primera = guardado.primera ?? guardadoBase.primera;
   const conHistorial = (f: string) => (primera === null || f >= primera) && abiertaDesde(cfg, f);
-  const sinCierre = guardado.abiertos.filter(conHistorial);
+  // Con fecha de apertura, un día sin guardar desde que abrió falta de verdad; sin ella, antes de `primera` no hay historial.
+  const sinCierre = guardado.abiertos.filter((f) => (cfg.apertura ? abiertaDesde(cfg, f) : conHistorial(f)));
   const porLeer = sinCierre.filter((f) => diasEntre(f, hoy.fecha) <= DIAS_SIN_CIERRE);
   const leidos = await Promise.all(porLeer.map(leerDia));
   const vivos = [
@@ -244,7 +258,12 @@ export async function construirPeriodoRapido(
     sinCierre.filter((f) => !porLeer.includes(f)).map((f) => [f, 'sin-lectura']),
   );
   for (const { l, fecha } of vivos)
-    if (l.estado !== 'completa') incompletos.set(fecha, l.estado === 'error' ? 'sin-lectura' : 'parcial');
+    if (l.estado !== 'completa')
+      incompletos.set(
+        fecha,
+        // Con el filtro de Rappi, un día al que solo le faltó Rappi no tiene nada que mostrar.
+        l.estado === 'error' || (origen === 'rappi' && sinRappi.has(fecha)) ? 'sin-lectura' : 'parcial',
+      );
   const faltan = [...incompletos].filter(([f, x]) => x === 'sin-lectura' && f !== hoy.fecha).length;
   const avisos: string[] = [];
   if (faltan) avisos.push(`${faltan} ${faltan === 1 ? 'día' : 'días'} sin lectura completa: no se suman.`);
@@ -267,7 +286,10 @@ export async function construirPeriodoRapido(
   const completa = !incompletos.size;
   // Hoy no siempre entra en el cambio: si solo falla hoy, el cambio de los días cerrados sigue valiendo.
   const comparableCompleto = !!v.comparable && ![...incompletos.keys()].some((f) => dentro(f, v.comparable!));
-  const nadaLeido = !datos.dias.length && vivos.some(({ l }) => l.estado === 'error');
+  // Sin una sola venta y con días sin leer no se sabe si vendió: es un error, no venta cero.
+  const nDias = diasEntre(periodo.desde, periodo.hasta) + 1;
+  const sinLeer = [...incompletos.values()].filter((x) => x === 'sin-lectura').length;
+  const nadaLeido = sinLeer > 0 && (!datos.dias.length || sinLeer === nDias);
 
   // ——— Periodo con el que se compara ———
   const base = sumar(
@@ -284,12 +306,12 @@ export async function construirPeriodoRapido(
   );
   const faltanBase = new Set(guardadoBase.abiertos.filter(conHistorial));
   const baseCompleta = !faltanBase.size && (!lecturaPar || lecturaPar.estado === 'completa');
-  const sinBase: NonNullable<RespuestaRango['rapido']>['sinBase'] = !v.comparable
-    ? { motivo: 'primer-dia', fecha: hoy.fecha }
-    : !abiertaDesde(cfg, v.base.desde)
-      ? { motivo: 'apertura', fecha: cfg.apertura! }
-      : primera !== null && v.base.desde < primera
-        ? { motivo: 'historial', fecha: primera }
+  const sinBase: NonNullable<RespuestaRango['rapido']>['sinBase'] = !abiertaDesde(cfg, v.base.desde)
+    ? { motivo: 'apertura', fecha: cfg.apertura! }
+    : primera !== null && v.base.desde < primera
+      ? { motivo: 'historial', fecha: primera }
+      : !v.comparable
+        ? { motivo: 'primer-dia', fecha: hoy.fecha }
         : null;
 
   // ——— Con el filtro de origen ———
@@ -322,7 +344,6 @@ export async function construirPeriodoRapido(
     const fb = id === 'anio' ? anioAntes(f) : sumarDias(v.base.desde, i);
     return baseLeida(fb) ? { fecha: fb, ...(sumaBase.get(fb) ?? cero) } : null;
   };
-  const nDias = diasEntre(periodo.desde, periodo.hasta) + 1;
   const porDia = Array.from({ length: nDias }, (_, i) => {
     const fecha = sumarDias(periodo.desde, i);
     const incompleto = incompletos.get(fecha);
@@ -360,6 +381,7 @@ export async function construirPeriodoRapido(
         mes,
         ...sumarDe(ds),
         sinLeer: ds.filter((d) => d.incompleto === 'sin-lectura').length,
+        sinLectura: ds.every((d) => d.incompleto === 'sin-lectura'),
         base: conBase
           ? { desde, hasta: hasta!, ...sumarDe(diasPar.map((f) => sumaBase.get(f) ?? cero)) }
           : null,
