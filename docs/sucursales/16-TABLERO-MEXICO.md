@@ -202,6 +202,27 @@ Vercel Cron (cada 10 min; 5:35 cierre de 8 días)
     - hoy: 79 de 79 con corte de las 16:00. Reforma, Puerta Polanco y Mayab estaban en $0, igual que el domingo
       anterior.
 
+## Por mes
+
+Pedido de Carlos del 2026-12-29: la venta por mes «como en Zoho Analytics», con botones que lleven directo a cada vista.
+Es el cuarto botón junto a Hoy, Un día y Rango, también en el Tablero Guadalajara.
+
+- **Año:** de 2025 (desde octubre, el inicio del historial del POS) al año en curso.
+- **Vistas:** Venta, Tickets y ticket promedio, Categorías, Día de la semana, Contra la meta y Sucursales. Debajo, la tabla
+  «Mes a mes» con el cambio contra el mes anterior y contra el año pasado (hoy solo hay base para octubre a diciembre).
+- **Cambios:** no cuentan las sucursales que aún no abrían al empezar el mes base. El mes en curso compara sus días cerrados
+  con los mismos días de antes; el primer día del mes va sin cambio.
+- **Meta:** la de `bi_metas`, contra la venta de las sucursales con meta. Solo la recibe quien tiene acceso al BI; a los demás
+  no les sale el botón. Con un filtro de origen no se compara, porque la meta es de toda la venta.
+- **De dónde sale** (migración 144):
+  - POS y Rappi del portal: `sucursales_resumen_dia`.
+  - Rappi de octubre de 2025 a septiembre de 2026: el de Zoho Analytics que guarda el BI (`bi_lineas`, `zoho_rappi`), solo en
+    los días sin Rappi del portal ni del POS.
+  - Los meses cerrados se leen de `sucursales_mes`, que se rehace completa a las 6:10 (pg_cron `sucursales-mes`). El mes en
+    curso, y el anterior durante sus primeros 8 días, se suman al momento. Tras un recálculo del historial, se ve al día
+    siguiente o al correr `select public.sucursales_mes_refrescar();`.
+- **Rappi Turbo de julio a septiembre de 2026:** faltaba en el BI. Se cargó el 2026-12-29 (docs/bi/06-RAPPI-ZOHO.md).
+
 ## Órdenes: rango de fechas
 
 - **Un día por petición.** La API no entrega una semana de todas las sucursales en una sola lectura (50 de 92 se quedaban

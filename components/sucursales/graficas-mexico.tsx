@@ -124,6 +124,13 @@ export function useAncho<T extends HTMLElement>() {
   return [ref, ancho] as const;
 }
 
+/**
+ * Margen derecho para que quepa la etiqueta centrada bajo la última columna (unos 28 px a cada lado); con columnas anchas
+ * bastan 6 px.
+ */
+export const margenDerecho = (ancho: number, columnas: number) =>
+  Math.max(6, Math.round(28 - Math.max(0, ancho) / Math.max(1, columnas) / 2));
+
 /** Escala «redonda»: tope y marcas (0, paso, 2·paso…) con ~n divisiones. */
 export function escala(max: number, n = 4) {
   const bruto = Math.max(1, max) / n;
@@ -839,7 +846,7 @@ export function SemanasApiladas({
   const [ref, W] = useAncho<HTMLDivElement>();
   const [activa, setActiva] = useState<number | null>(null);
   const H = 272;
-  const M = { izq: 50, der: 6, arr: 26, aba: 44 };
+  const M = { izq: 50, der: margenDerecho(W - 50, semanas.length), arr: 26, aba: 44 };
   const total = (s: SemanaColumna) => ORIGENES.reduce((a, o) => a + (s.por[o] ?? 0), 0);
   const mayor = Math.max(...semanas.map(total));
   const { tope, marcas } = escala(mayor);

@@ -59,6 +59,8 @@ import { useHojasReporte } from '@/components/portal/reporte-excel';
 import { filtrosTablero, hojasTablero } from './tablero-mexico-excel';
 import { CampoFecha } from './campo-fecha';
 import { VentaProducto, type ProductoElegido } from './venta-producto';
+import { VentaPorMes } from './venta-por-mes';
+import { aniosDisponibles } from '@/lib/sucursales/tablero-meses';
 
 const MXN = 'MXN';
 const SEMANAS = [4, 8, 12] as const;
@@ -136,9 +138,12 @@ const sumar = (cs: Cifras[], f: FiltroOrigen) =>
     { pedidos: 0, venta: 0 },
   );
 
-/** Qué se ve: hoy en vivo, un día cerrado o un rango de días que puede llegar a hoy (docs/sucursales/16). */
+/** Qué se ve: hoy en vivo, un día cerrado, un rango que puede llegar a hoy o un año por mes (docs/sucursales/16). */
 export type Vista =
-  { modo: 'vivo' } | { modo: 'dia'; dia: string } | { modo: 'rango'; desde: string; hasta: string };
+  | { modo: 'vivo' }
+  | { modo: 'dia'; dia: string }
+  | { modo: 'rango'; desde: string; hasta: string }
+  | { modo: 'mes'; anio: number };
 
 /** El periodo de abajo con fechas propias (botón «Rango» junto a 4, 8 y 12 semanas). */
 export type PeriodoRango = { desde: string; hasta: string };
@@ -170,7 +175,10 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
         ? `&desde=${vista.desde}&hasta=${vista.hasta}`
         : '';
   const { datos, error, cargando, recargar } = useLectura<TableroMexico>(
-    `/api/sucursales/tablero?semanas=${semanas}${fechas}${periodoRango ? `&pdesde=${periodoRango.desde}&phasta=${periodoRango.hasta}` : ''}${ciudad ? `&ciudad=${ciudad.clave}` : ''}`,
+    // «Por mes» tiene su propia lectura (VentaPorMes).
+    vista.modo === 'mes'
+      ? null
+      : `/api/sucursales/tablero?semanas=${semanas}${fechas}${periodoRango ? `&pdesde=${periodoRango.desde}&phasta=${periodoRango.hasta}` : ''}${ciudad ? `&ciudad=${ciudad.clave}` : ''}`,
     // Un día o un rango cerrados no cambian: solo se vuelve a leer hoy, o un rango que llega a hoy.
     {
       intervaloMs:
@@ -256,7 +264,9 @@ export function TableroMexicoVista({ ciudad }: { ciudad?: CiudadTablero } = {}) 
           )}
         </div>
       </div>
-      {!datos || !v ? (
+      {vista.modo === 'mes' ? (
+        <VentaPorMes anio={vista.anio} origen={origen} ciudad={ciudad} />
+      ) : !datos || !v ? (
         error ? (
           <ErrorCarga error={error} alReintentar={recargar} />
         ) : (
@@ -294,7 +304,7 @@ export function periodoDeVista(v: Vista, ayer: string): PeriodoRango | null {
 }
 
 /**
- * Hoy en vivo, un día o un rango: botones y campos de fecha. Un día va del historial a ayer (hoy es «Hoy»); un rango
+ * Hoy en vivo, un día, un rango o el año por mes: botones y campos de fecha. Un día va del historial a ayer (hoy es «Hoy»); un rango
  * puede llegar a hoy, con hasta 120 días.
  */
 function SelectorFechas({ vista, alCambiar }: { vista: Vista; alCambiar: (v: Vista) => void }) {
@@ -335,12 +345,25 @@ function SelectorFechas({ vista, alCambiar }: { vista: Vista; alCambiar: (v: Vis
           { id: 'vivo', texto: 'Hoy' },
           { id: 'dia', texto: 'Un día' },
           { id: 'rango', texto: 'Rango' },
+          { id: 'mes', texto: 'Por mes' },
         ]}
         activa={vista.modo}
         alCambiar={(m) =>
-          m === 'dia' ? alDia(dia) : m === 'rango' ? alRango(desde, hasta) : alCambiar({ modo: 'vivo' })
+          m === 'dia'
+            ? alDia(dia)
+            : m === 'rango'
+              ? alRango(desde, hasta)
+              : alCambiar(m === 'mes' ? { modo: 'mes', anio: Number(hoy.slice(0, 4)) } : { modo: 'vivo' })
         }
       />
+      {vista.modo === 'mes' && (
+        <Segmentos
+          etiqueta="Año"
+          opciones={aniosDisponibles(hoy).map((a) => ({ id: String(a), texto: String(a) }))}
+          activa={String(vista.anio)}
+          alCambiar={(a) => alCambiar({ modo: 'mes', anio: Number(a) })}
+        />
+      )}
       {vista.modo === 'dia' && (
         <CampoFecha etiqueta="Día" valor={dia} min={HISTORIAL_DESDE} max={ayer} alCambiar={alDia} />
       )}
