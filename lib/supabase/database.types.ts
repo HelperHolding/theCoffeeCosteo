@@ -451,6 +451,11 @@ export interface Database {
         Args: { p_companias: number[]; p_desde: string; p_hasta: string };
         Returns: Json;
       };
+      /** Migración 144: venta por mes de un año, de las sucursales del usuario. */
+      sucursales_tablero_meses: {
+        Args: { p_companias: number[]; p_anio: number; p_hoy: string; p_corte: string };
+        Returns: Json;
+      };
       /** Migración 143: cierres en Rappi con su apertura, de las sucursales del usuario. */
       sucursales_rappi_cierres: {
         Args: { p_companias: number[]; p_desde: string };

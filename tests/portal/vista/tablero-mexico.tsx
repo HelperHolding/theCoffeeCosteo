@@ -47,6 +47,8 @@ import {
   type RpcPeriodo,
 } from '../../../lib/sucursales/resumen';
 import { diasEntre, enZona, sumarDias } from '../../../lib/sucursales/tiempo';
+import { armarMeses, leerAnio } from '../../../lib/sucursales/tablero-meses';
+import { mesesSinteticos } from './meses-sintetico';
 
 /**
  * Tablero de México con DATOS SINTÉTICOS (?tablero-mexico[&semanas=4|8|12][&vacio=1]): resúmenes armados con
@@ -569,6 +571,24 @@ window.fetch = async (entrada, init) => {
     const pedido = url.searchParams.get('mes');
     const mes = pedido ? `${pedido}-01` : MESES_CONSUMO[0];
     return Response.json(armarConsumoNacional(rpcConsumo(mes), mes, sucursalesConfiguradas, generadoEn));
+  }
+  // «Por mes» (migración 144): un año inventado, con las aperturas de la config.
+  if (url.pathname === '/api/sucursales/tablero-meses') {
+    await new Promise((r) => setTimeout(r, 250));
+    const anio = leerAnio(url.searchParams, hoy);
+    if (typeof anio !== 'number') return Response.json({ error: anio.error }, { status: 400 });
+    const corte = sumarDias(hoy, -1);
+    const lista =
+      url.searchParams.get('ciudad') === 'guadalajara'
+        ? sucursalesConfiguradas.filter((c) => c.ciudad === 'Guadalajara')
+        : sucursalesConfiguradas;
+    return Response.json(
+      armarMeses(
+        mesesSinteticos(lista, anio, hoy, corte),
+        { anio, hoy, corte, generadoEn: new Date().toISOString() },
+        lista,
+      ),
+    );
   }
   if (url.pathname !== '/api/sucursales/tablero') return fetchNavegador(entrada, init);
   await new Promise((r) => setTimeout(r, 250));

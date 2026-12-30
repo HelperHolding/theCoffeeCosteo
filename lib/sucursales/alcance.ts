@@ -61,6 +61,7 @@ export function alcanceDe(
 const EN_CIUDAD = {
   sucursales_tablero_hoy: 'sucursales_ciudad_tablero_hoy',
   sucursales_tablero_periodo: 'sucursales_ciudad_tablero_periodo',
+  sucursales_tablero_meses: 'sucursales_ciudad_tablero_meses',
   sucursales_servicio_nacional: 'sucursales_ciudad_servicio',
   sucursales_rappi_cierres: 'sucursales_ciudad_rappi_cierres',
   sucursales_consumo_nacional: 'sucursales_ciudad_consumo',
