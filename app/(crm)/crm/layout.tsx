@@ -9,12 +9,13 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
   const { db, perfil, accesos } = await sesionCrm();
   // Búsqueda Ctrl K: tiendas y contactos (pocos). Los prospectos se buscan en su lista paginada.
   const [tiendas, contactos, franquiciatarios] = await Promise.all([
-    leerTodo<{ id: string; nombre: string; ciudad: string | null; embudo: string }>(
-      db,
-      'crm_tiendas',
-      'id,nombre,ciudad,embudo',
-      (q) => q.is('archivado_en', null),
-    ),
+    leerTodo<{
+      id: string;
+      nombre: string;
+      ciudad: string | null;
+      embudo: string;
+      id_expansion: string | null;
+    }>(db, 'crm_tiendas', 'id,nombre,ciudad,embudo,id_expansion', (q) => q.is('archivado_en', null)),
     leerTodo<{ id: string; nombre: string | null; apellidos: string; franquiciatario: string | null }>(
       db,
       'crm_contactos',
@@ -26,7 +27,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       db,
       'crm_franquiciatarios',
       'id,nombre,ciudad_interes',
-      (q) => q.is('archivado_en', null).not('formalizado_en', 'is', null),
+      (q) => q.is('archivado_en', null).is('cliente_id', null).not('formalizado_en', 'is', null),
     ),
   ]);
   const busqueda: ItemBusqueda[] = [
@@ -41,7 +42,8 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
       id: t.id,
       nombre: t.nombre,
       href: t.embudo === 'general' ? `/crm/sucursales/${t.id}` : `/crm/tiendas/${t.id}`,
-      detalle: t.ciudad ?? 'Tienda',
+      detalle: [t.id_expansion, t.ciudad].filter(Boolean).join(' · ') || 'Tienda',
+      claves: t.id_expansion ? [t.id_expansion] : undefined,
       icono: 'tienda' as const,
     })),
     ...contactos.map((c) => ({

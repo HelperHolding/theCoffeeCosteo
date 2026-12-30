@@ -20,6 +20,8 @@ export default async function Franquiciatarios({
     .from('crm_franquiciatarios')
     .select('*', { count: 'exact' })
     .is('archivado_en', null)
+    // Las compras adicionales se ven en la ficha del cliente y en el Pipeline, no como otra persona.
+    .is('cliente_id', null)
     .order('formalizado_en', { ascending: false, nullsFirst: false })
     .order('actualizado_en', { ascending: false })
     // Desempate único: los importados comparten fechas y, sin él, las páginas repiten o saltan filas.
@@ -31,7 +33,8 @@ export default async function Franquiciatarios({
     let c = db
       .from('crm_franquiciatarios')
       .select('id', { count: 'exact', head: true })
-      .is('archivado_en', null);
+      .is('archivado_en', null)
+      .is('cliente_id', null);
     if (f === 'formalizados') c = c.not('formalizado_en', 'is', null);
     if (f === 'en_proceso') c = c.is('formalizado_en', null);
     if (p.q?.trim()) c = c.ilike('nombre', `%${p.q.trim().replace(/[%_,()"]/g, ' ')}%`);
@@ -45,17 +48,23 @@ export default async function Franquiciatarios({
   ]);
   const filas = (r.data ?? []) as Franquiciatario[];
   const total = r.count ?? 0;
-  const [sucursales, vendedores] = await Promise.all([
+  const ids = filas.map((f) => f.id);
+  const [sucursales, compras, vendedores] = await Promise.all([
     filas.length
       ? db
           .from('crm_tiendas')
           .select('franquiciatario_id')
-          .in(
-            'franquiciatario_id',
-            filas.map((f) => f.id),
-          )
+          .in('franquiciatario_id', ids)
           .is('archivado_en', null)
       : Promise.resolve({ data: [] as { franquiciatario_id: string | null }[] }),
+    filas.length
+      ? db
+          .from('crm_franquiciatarios')
+          .select('cliente_id')
+          .in('cliente_id', ids)
+          .is('archivado_en', null)
+          .is('formalizado_en', null)
+      : Promise.resolve({ data: [] as { cliente_id: string | null }[] }),
     nombres(
       db,
       filas.map((f) => f.responsable_id),
@@ -65,6 +74,9 @@ export default async function Franquiciatarios({
   for (const s of (sucursales.data ?? []) as { franquiciatario_id: string | null }[])
     if (s.franquiciatario_id)
       porFranq.set(s.franquiciatario_id, (porFranq.get(s.franquiciatario_id) ?? 0) + 1);
+  const comprasDe = new Map<string, number>();
+  for (const c of (compras.data ?? []) as { cliente_id: string | null }[])
+    if (c.cliente_id) comprasDe.set(c.cliente_id, (comprasDe.get(c.cliente_id) ?? 0) + 1);
   const etapaDe = new Map(etapas.map((e) => [e.id, e]));
   const estado = p.estado === 'formalizados' || p.estado === 'en_proceso' ? p.estado : '';
   return (
@@ -81,6 +93,7 @@ export default async function Franquiciatarios({
           ciudad: f.ciudad_interes,
           etapa: etapaDe.get(f.etapa_id) ?? null,
           sucursales: porFranq.get(f.id) ?? 0,
+          compras: comprasDe.get(f.id) ?? 0,
           vendedor: (f.responsable_id && vendedores.get(f.responsable_id)) || null,
           muestra: f.muestra,
           formalizado: !!f.formalizado_en,

@@ -53,6 +53,7 @@ export function FilaCard({ card, etapa }: { card: CardPipeline; etapa?: EtapaGen
       <span className="min-w-0 flex-1 space-y-1">
         <span className="flex items-baseline gap-2">
           <span className="truncate text-sm font-semibold">{card.nombre}</span>
+          {card.cliente && <span className="shrink-0 text-xs text-muted-foreground">Compra adicional</span>}
           {card.ciudad && <span className="truncate text-xs text-muted-foreground">{card.ciudad}</span>}
         </span>
         {etapa && <ChipEtapa etapa={etapa} />}

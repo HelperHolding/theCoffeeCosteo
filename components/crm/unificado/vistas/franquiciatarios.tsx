@@ -10,6 +10,8 @@ export interface FilaFranquiciatario {
   ciudad: string | null;
   etapa: EtapaGeneral | null;
   sucursales: number;
+  /** Compras adicionales en proceso (etapas 1–5). */
+  compras?: number;
   vendedor: string | null;
   muestra: boolean;
   formalizado: boolean;
@@ -113,6 +115,11 @@ export function VistaFranquiciatarios(d: DatosFranquiciatarios) {
                     <span className="font-semibold tabular text-ink-2">{f.sucursales}</span>
                     {f.sucursales === 1 ? 'sucursal' : 'sucursales'}
                   </span>
+                  {!!f.compras && (
+                    <span className="shrink-0 font-semibold text-ink-2">
+                      {f.compras === 1 ? '1 compra en proceso' : `${f.compras} compras en proceso`}
+                    </span>
+                  )}
                   <span className="ml-auto inline-flex min-w-0 items-center gap-1.5">
                     {f.vendedor && <Avatar nombre={f.vendedor} tam={18} />}
                     <span className="truncate">{f.vendedor ?? 'Sin vendedor'}</span>

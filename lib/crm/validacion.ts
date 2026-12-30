@@ -11,7 +11,8 @@ import {
 type Campo =
   | { tipo: 'texto'; requerido?: boolean; max?: number }
   | { tipo: 'fecha' }
-  | { tipo: 'entero' }
+  | { tipo: 'entero'; min?: number; max?: number }
+  | { tipo: 'monto' }
   | { tipo: 'booleano' }
   | { tipo: 'url' }
   | { tipo: 'correo' }
@@ -72,13 +73,32 @@ export const camposFiscales = {
 export const camposSucursal = {
   nombre: { tipo: 'texto', requerido: true, max: 200 },
   ciudad: { tipo: 'texto', max: 120 },
+  estado: { tipo: 'texto', max: 120 },
+  zona: { tipo: 'texto', max: 120 },
   direccion: { tipo: 'texto', max: 400 },
+  url_maps: { tipo: 'url' },
   numero_tienda_jestor: { tipo: 'entero' },
   fecha_estimada_apertura: { tipo: 'fecha' },
   fecha_confirmada_apertura: { tipo: 'fecha' },
   fecha_limite_apertura: { tipo: 'fecha' },
   fecha_apertura: { tipo: 'fecha' },
   arquitecto_asignado: { tipo: 'texto', max: 200 },
+  // Los captura Legal (la base lo exige, migración 148).
+  fecha_firma_franquicia: { tipo: 'fecha' },
+  fecha_vencimiento_franquicia: { tipo: 'fecha' },
+  estatus_contrato_franquicia: opcion(ESTATUS_CONTRATO),
+} satisfies Record<string, Campo>;
+
+/** Datos de la compra de la sucursal (tabla aparte, migración 148): solo Ventas, Legal, Finanzas y Dirección. */
+export const camposCompra = {
+  fee_sin_iva: { tipo: 'monto' },
+  paquete: { tipo: 'texto', max: 120 },
+  anio_venta: { tipo: 'entero', min: 2000, max: 2100 },
+  mes_venta: { tipo: 'entero', min: 1, max: 12 },
+  razon_social: { tipo: 'texto', max: 200 },
+  rfc: { tipo: 'texto', max: 13 },
+  vendedor_original: { tipo: 'texto', max: 120 },
+  nota_pago: { tipo: 'texto', max: 1000 },
 } satisfies Record<string, Campo>;
 
 /** Tipos de documento del expediente (doc 40 §3). */
@@ -138,6 +158,13 @@ function valor(nombre: string, c: Campo, v: unknown): unknown {
     case 'entero':
       if (vacio) return null;
       if (!/^-?\d+$/.test(String(s))) throw new Error(`${nombre}: usa un número entero.`);
+      if (Number(s) < (c.min ?? -Infinity) || Number(s) > (c.max ?? Infinity))
+        throw new Error(`${nombre}: usa un número entre ${c.min} y ${c.max}.`);
+      return Number(s);
+    case 'monto':
+      if (vacio) return null;
+      if (!/^\d{1,10}(\.\d{1,2})?$/.test(String(s)))
+        throw new Error(`${nombre}: usa un monto en pesos, sin comas y con hasta dos decimales.`);
       return Number(s);
     case 'url':
       if (vacio) return null;

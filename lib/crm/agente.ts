@@ -695,7 +695,7 @@ export function crearConsultasCrm(db: Db): Consulta[] {
     const s = ids.filter((x) => x.tipo === 'sucursal').map((x) => x.id);
     const [fs, ss] = await Promise.all([
       f.length
-        ? db.from('crm_franquiciatarios').select('id,nombre,ciudad_interes').in('id', f)
+        ? db.from('crm_franquiciatarios').select('id,nombre,ciudad_interes,cliente_id').in('id', f)
         : { data: [], error: null },
       s.length
         ? db.from('crm_tiendas').select('id,nombre,ciudad,franquiciatario').in('id', s)
@@ -704,7 +704,11 @@ export function crearConsultasCrm(db: Db): Consulta[] {
     return new Map<string, CardAgente>([
       ...exigir(fs).map((x): [string, CardAgente] => [
         x.id,
-        { nombre: x.nombre, detalle: x.ciudad_interes, enlace: `/crm/franquiciatarios/${x.id}` },
+        {
+          nombre: x.nombre,
+          detalle: [x.cliente_id && 'Compra adicional', x.ciudad_interes].filter(Boolean).join(' · ') || null,
+          enlace: `/crm/franquiciatarios/${x.id}`,
+        },
       ]),
       ...exigir(ss).map((x): [string, CardAgente] => [
         x.id,

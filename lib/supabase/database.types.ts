@@ -295,6 +295,7 @@ export interface Database {
       crm_membresias: Tabla<Crm.Membresia>;
       crm_franquiciatarios: Tabla<Crm.Franquiciatario>;
       crm_franquiciatario_fiscal: Tabla<Crm.FranquiciatarioFiscal>;
+      crm_tienda_compra: Tabla<Crm.TiendaCompra>;
       crm_requisitos: Tabla<Crm.Requisito>;
       crm_cumplimientos: Tabla<Crm.Cumplimiento>;
       crm_liberaciones: Tabla<Crm.Liberacion>;
@@ -424,6 +425,10 @@ export interface Database {
       };
       crm_crear_sucursal: {
         Args: { p_franquiciatario: string; p_nombre: string; p_ciudad?: string | null };
+        Returns: string;
+      };
+      crm_crear_compra: {
+        Args: { p_cliente: string; p_nombre: string; p_ciudad?: string | null };
         Returns: string;
       };
       crm_cancelar_cascada: { Args: { p_franquiciatario: string; p_motivo: string }; Returns: number };

@@ -92,6 +92,13 @@ export interface Tienda extends Auditoria, Zoho {
   muestra: boolean;
   etapa_origen_id: string | null;
   archivado_por: string | null;
+  // Archivo maestro de Expansión y compra adicional (migración 148).
+  /** TC-001…: lo pone la carga; no se edita. */
+  id_expansion: string | null;
+  estado: string | null;
+  zona: string | null;
+  url_maps: string | null;
+  compra_adicional_id: string | null;
 }
 
 export interface Prospecto extends Auditoria, Zoho {
@@ -359,6 +366,8 @@ export interface Franquiciatario {
   ciudad_interes: string | null;
   estado_interes: string | null;
   origen: string | null;
+  /** Con valor, la card es una compra adicional de ese cliente (migración 148). */
+  cliente_id: string | null;
   territorio: keyof typeof TERRITORIOS | null;
   responsable_id: string | null;
   embudo: 'general';
@@ -390,6 +399,31 @@ export interface FranquiciatarioFiscal {
   actualizado_por: string | null;
   version: number;
 }
+/** Datos de la compra de cada sucursal (migración 148): solo Ventas, Legal, Finanzas y Dirección. */
+export interface TiendaCompra {
+  tienda_id: string;
+  razon_social: string | null;
+  rfc: string | null;
+  fee_sin_iva: number | null;
+  paquete: string | null;
+  anio_venta: number | null;
+  mes_venta: number | null;
+  vendedor_original: string | null;
+  nota_pago: string | null;
+  actualizado_en: string;
+  actualizado_por: string | null;
+  version: number;
+}
+export const CAMPOS_COMPRA = [
+  'fee_sin_iva',
+  'paquete',
+  'anio_venta',
+  'mes_venta',
+  'razon_social',
+  'rfc',
+  'vendedor_original',
+  'nota_pago',
+] as const;
 /** Igual que crm_documento_sensible (migración 50): solo Ventas, Legal, Finanzas y Dirección los ven y suben. */
 export const DOCUMENTOS_SENSIBLES = [
   'survey',

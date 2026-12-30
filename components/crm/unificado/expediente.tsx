@@ -12,6 +12,7 @@ import {
   Download,
   FileText,
   Info,
+  ExternalLink,
   Lock,
   LockOpen,
   Plus,
@@ -42,6 +43,7 @@ import { enlaceArchivo } from '@/app/(crm)/crm/acciones';
 import {
   avanzarCard,
   cancelarEnCascada,
+  crearCompra,
   crearSucursal,
   cumplirRequisito,
   guardarCard,
@@ -62,8 +64,10 @@ import {
 } from '@/lib/crm/unificado/modelo';
 import { TIPOS_DOCUMENTO } from '@/lib/crm/validacion';
 import {
+  CAMPOS_COMPRA,
   CAMPOS_FISCALES,
   DOCUMENTOS_SENSIBLES,
+  ESTATUS_CONTRATO,
   TERRITORIOS,
   type Actividad,
   type Archivo,
@@ -75,6 +79,7 @@ import {
   type Nota,
   type RequisitoCard,
   type Tienda,
+  type TiendaCompra,
   type TipoCard,
 } from '@/lib/crm/tipos';
 
@@ -95,6 +100,12 @@ export interface DatosExpediente {
   nombres: Record<string, string>;
   /** Datos fiscales y del obligado solidario; nulos si no hay o si el usuario no los puede ver. */
   fiscal?: FranquiciatarioFiscal | null;
+  /** Datos de la compra de la sucursal; nulos si no hay o si el usuario no los puede ver (migración 148). */
+  compra?: TiendaCompra | null;
+  /** Compras adicionales de este cliente. */
+  compras?: { id: string; nombre: string; etapa: EtapaGeneral }[];
+  /** Compra adicional que originó la sucursal. */
+  compraOrigen?: { id: string; nombre: string } | null;
   /** Ventas, Legal, Finanzas y Dirección (migración 50). */
   veSensibles?: boolean;
   /** Personas de Ventas a quienes un head puede reasignar el lead. */
@@ -845,30 +856,48 @@ function ReasignarVendedor({ datos, actual }: { datos: DatosExpediente; actual: 
   );
 }
 
+const enCurso = (x: { etapa: EtapaGeneral }) => x.etapa.tipo === 'abierta' || x.etapa.tipo === 'lateral';
+/** La cascada procede si hay algo en proceso y ninguna sucursal operando (igual que crm_cancelar_cascada). */
+const cascadaPosible = (d: DatosExpediente) =>
+  d.sucursales.every((x) => x.etapa.clave !== 'operando') &&
+  (d.sucursales.some(enCurso) || (d.compras ?? []).some(enCurso));
+
 function CancelarCascada({ datos }: { datos: DatosExpediente }) {
   const [abierto, setAbierto] = useState(false);
   const [motivo, setMotivo] = useState('');
   const { pendiente, error, correr } = useAccion();
-  const enProceso = datos.sucursales.filter(
-    (x) => x.etapa?.tipo === 'abierta' || x.etapa?.tipo === 'lateral',
-  );
+  const enProceso = datos.sucursales.filter(enCurso);
+  const compras = (datos.compras ?? []).filter((x) => x.etapa.tipo !== 'perdida');
+  const n = enProceso.length;
+  const que = [
+    n ? (n === 1 ? 'su sucursal' : 'sus sucursales') : null,
+    compras.length ? (compras.length === 1 ? 'su compra adicional' : 'sus compras adicionales') : null,
+  ]
+    .filter(Boolean)
+    .join(' y ');
   const corto = motivo.trim().length < 15;
   return (
     <>
       <Button variant="outline" onClick={() => setAbierto(true)}>
-        <XCircle aria-hidden="true" /> Descartar con sus sucursales
+        <XCircle aria-hidden="true" /> Descartar con {que}
       </Button>
       <Dialog open={abierto} onOpenChange={setAbierto}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Descartar a {datos.card.nombre} y cancelar sus sucursales</DialogTitle>
+            <DialogTitle>
+              Descartar {datos.card.cliente ? '' : 'a '}
+              {datos.card.nombre} con {que}
+            </DialogTitle>
             <DialogDescription>
-              El franquiciatario pasa a Descartada y estas sucursales en proceso a Cancelada. Queda en la
+              {datos.card.cliente
+                ? `Solo se descarta esta compra; ${datos.card.cliente.nombre} y sus otras sucursales siguen igual. `
+                : 'El franquiciatario pasa a Descartada. '}
+              Las compras de la lista pasan a Descartada y las sucursales en proceso a Cancelada. Queda en la
               bitácora con tu nombre, la fecha y el motivo.
             </DialogDescription>
           </DialogHeader>
           <ul role="list" className="space-y-1 rounded-xl bg-surface-2 p-3 text-sm">
-            {enProceso.map((x) => (
+            {[...compras, ...enProceso].map((x) => (
               <li key={x.id} className="flex items-center gap-2">
                 <XCircle size={13} aria-hidden="true" className="text-bad" /> {x.nombre}
                 <span className="text-xs text-muted-foreground">({x.etapa.nombre})</span>
@@ -905,7 +934,7 @@ function CancelarCascada({ datos }: { datos: DatosExpediente }) {
                 )
               }
             >
-              <XCircle aria-hidden="true" /> Descartar y cancelar {enProceso.length}
+              <XCircle aria-hidden="true" /> Descartar todo
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -999,15 +1028,20 @@ function LiberarCandado({
 type CampoEditable = {
   campo: string;
   etiqueta: string;
-  tipo?: 'date' | 'email' | 'number' | 'select';
+  tipo?: 'date' | 'email' | 'number' | 'select' | 'url' | 'moneda';
   opciones?: Record<string, string>;
+  /** Lo pone la carga o la base: se ve, pero no se edita. */
+  soloLectura?: boolean;
 };
+type Grupo = { titulo: string; campos: readonly string[]; aviso?: string; ancho?: 2 | 3 };
 /** Recuadros del Resumen: cada grupo responde una pregunta (quién, dónde, con qué datos fiscales…). */
-const GRUPOS_FRANQUICIATARIO = [
+const GRUPOS_FRANQUICIATARIO: Grupo[] = [
   { titulo: 'Contacto', campos: ['nombre', 'correo', 'telefono', 'origen'] },
   { titulo: 'Interés y territorio', campos: ['ciudad_interes', 'estado_interes', 'territorio'] },
   {
     titulo: 'Datos fiscales y contrato',
+    ancho: 2,
+    aviso: 'Firmante, obligado solidario y datos fiscales solo los ven Ventas, Legal, Finanzas y Dirección.',
     campos: [
       'tipo_persona',
       'firmante',
@@ -1019,11 +1053,9 @@ const GRUPOS_FRANQUICIATARIO = [
     ],
   },
 ];
-const GRUPOS_SUCURSAL = [
-  {
-    titulo: 'Local',
-    campos: ['nombre', 'ciudad', 'direccion', 'numero_tienda_jestor', 'arquitecto_asignado'],
-  },
+const GRUPOS_SUCURSAL: Grupo[] = [
+  { titulo: 'Local', campos: ['nombre', 'id_expansion', 'numero_tienda_jestor', 'arquitecto_asignado'] },
+  { titulo: 'Ubicación', campos: ['ciudad', 'estado', 'zona', 'url_maps', 'direccion'] },
   {
     titulo: 'Fechas de apertura',
     campos: [
@@ -1032,6 +1064,17 @@ const GRUPOS_SUCURSAL = [
       'fecha_confirmada_apertura',
       'fecha_apertura',
     ],
+  },
+  {
+    titulo: 'Contrato de franquicia',
+    campos: ['estatus_contrato_franquicia', 'fecha_firma_franquicia', 'fecha_vencimiento_franquicia'],
+    ancho: 2,
+  },
+  {
+    titulo: 'Datos de la compra',
+    campos: CAMPOS_COMPRA,
+    ancho: 3,
+    aviso: 'Fee, paquete y datos fiscales de la compra solo los ven Ventas, Legal, Finanzas y Dirección.',
   },
 ];
 const CAMPOS_FRANQUICIATARIO: CampoEditable[] = [
@@ -1065,10 +1108,31 @@ const AREA_DE_CAMPO: Record<string, ClaveArea> = {
   fecha_confirmada_apertura: 'proyectos',
   numero_tienda_jestor: 'ventas',
   fecha_apertura: 'proyectos',
+  estatus_contrato_franquicia: 'legal',
+  fecha_firma_franquicia: 'legal',
+  fecha_vencimiento_franquicia: 'legal',
 };
+const MESES = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
 const CAMPOS_SUCURSAL: CampoEditable[] = [
   { campo: 'nombre', etiqueta: 'Nombre de la sucursal' },
+  { campo: 'id_expansion', etiqueta: 'ID de Expansión', soloLectura: true },
   { campo: 'ciudad', etiqueta: 'Ciudad' },
+  { campo: 'estado', etiqueta: 'Estado' },
+  { campo: 'zona', etiqueta: 'Zona o plaza' },
+  { campo: 'url_maps', etiqueta: 'Google Maps', tipo: 'url' },
   { campo: 'direccion', etiqueta: 'Dirección' },
   { campo: 'fecha_limite_apertura', etiqueta: 'Fecha límite de apertura', tipo: 'date' },
   { campo: 'fecha_estimada_apertura', etiqueta: 'Fecha estimada de apertura', tipo: 'date' },
@@ -1076,15 +1140,43 @@ const CAMPOS_SUCURSAL: CampoEditable[] = [
   { campo: 'fecha_apertura', etiqueta: 'Fecha real de apertura', tipo: 'date' },
   { campo: 'numero_tienda_jestor', etiqueta: 'ID Jestor', tipo: 'number' },
   { campo: 'arquitecto_asignado', etiqueta: 'Arquitecta asignada' },
+  {
+    campo: 'estatus_contrato_franquicia',
+    etiqueta: 'Estatus del contrato',
+    tipo: 'select',
+    opciones: Object.fromEntries(ESTATUS_CONTRATO.map((x) => [x, x])),
+  },
+  { campo: 'fecha_firma_franquicia', etiqueta: 'Fecha de firma', tipo: 'date' },
+  { campo: 'fecha_vencimiento_franquicia', etiqueta: 'Fecha de vencimiento', tipo: 'date' },
+  { campo: 'fee_sin_iva', etiqueta: 'Fee de esta sucursal, sin IVA', tipo: 'moneda' },
+  { campo: 'paquete', etiqueta: 'Paquete' },
+  { campo: 'anio_venta', etiqueta: 'Año de la venta', tipo: 'number' },
+  {
+    campo: 'mes_venta',
+    etiqueta: 'Mes de la venta',
+    tipo: 'select',
+    opciones: Object.fromEntries(MESES.map((m, i) => [String(i + 1), m])),
+  },
+  { campo: 'razon_social', etiqueta: 'Razón social' },
+  { campo: 'rfc', etiqueta: 'RFC' },
+  { campo: 'vendedor_original', etiqueta: 'Vendedor que cerró la venta' },
+  { campo: 'nota_pago', etiqueta: 'Nota de pago' },
 ];
 
 function Resumen({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioCrm }) {
   const fila = {
     ...(datos.tipo === 'franquiciatario' ? datos.franquiciatario : datos.sucursal),
-    ...(datos.tipo === 'franquiciatario' ? datos.fiscal : null),
+    ...(datos.tipo === 'franquiciatario' ? datos.fiscal : datos.compra),
   } as unknown as Record<string, unknown>;
   const oculto = (campo: string) =>
-    !datos.veSensibles && (CAMPOS_FISCALES as readonly string[]).includes(campo);
+    !datos.veSensibles &&
+    ((datos.tipo === 'franquiciatario' ? CAMPOS_FISCALES : CAMPOS_COMPRA) as readonly string[]).includes(
+      campo,
+    );
+  // El requisito «Contrato firmado» ya trae la fecha: se muestra mientras Legal no capture otra.
+  const firma = datos.requisitos.find(
+    (r) => r.clave === 'contrato_firmado' && r.estado === 'validado',
+  )?.fecha;
   const campos = datos.tipo === 'franquiciatario' ? CAMPOS_FRANQUICIATARIO : CAMPOS_SUCURSAL;
   const ajeno = (campo: string) => {
     const a = AREA_DE_CAMPO[campo];
@@ -1093,10 +1185,25 @@ function Resumen({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioC
   const [editando, setEditando] = useState(false);
   const { pendiente, error, correr } = useAccion();
   const texto = (c: CampoEditable) => {
-    const v = fila[c.campo];
+    const v = fila[c.campo] ?? (c.campo === 'fecha_firma_franquicia' ? firma : null);
     if (v === null || v === undefined || v === '') return '—';
     if (c.tipo === 'date') return fechaCorta(String(v));
     if (c.opciones) return c.opciones[String(v)] ?? String(v);
+    if (c.tipo === 'moneda') return Number(v).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+    if (c.tipo === 'url')
+      return /^https?:/i.test(String(v)) ? (
+        <a
+          href={String(v)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 underline underline-offset-2"
+        >
+          Abrir el mapa <ExternalLink size={13} aria-hidden="true" />
+          <span className="sr-only">(se abre en otra pestaña)</span>
+        </a>
+      ) : (
+        '—'
+      );
     return String(v);
   };
   const responsable = fila.responsable_id ? datos.nombres[String(fila.responsable_id)] : null;
@@ -1132,6 +1239,25 @@ function Resumen({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioC
                 </div>
               </div>
             )}
+            {[
+              datos.card.cliente && { ...datos.card.cliente, que: 'Compra adicional de' },
+              datos.compraOrigen && { ...datos.compraOrigen, que: 'Compra que la originó' },
+            ].map(
+              (x) =>
+                x && (
+                  <div key={x.id} className="flex items-center gap-3">
+                    <Avatar nombre={x.nombre} tam={36} />
+                    <div className="min-w-0">
+                      <dt className="text-xs text-muted-foreground">{x.que}</dt>
+                      <dd className="truncate text-sm font-medium">
+                        <Link href={`/crm/franquiciatarios/${x.id}`} className="hover:underline">
+                          {x.nombre}
+                        </Link>
+                      </dd>
+                    </div>
+                  </div>
+                ),
+            )}
             <div className="flex items-center gap-3">
               <Avatar nombre={responsable ?? '?'} area={datos.etapa.area} tam={36} />
               <div className="min-w-0">
@@ -1153,32 +1279,38 @@ function Resumen({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioC
             key={g.titulo}
             className={cn(
               'rounded-2xl border border-line bg-surface p-5 shadow-card',
-              g.campos.length > 5 && 'lg:col-span-2',
+              g.ancho === 2 && 'lg:col-span-2',
+              g.ancho === 3 && 'lg:col-span-3',
             )}
           >
             <h3 className="text-sm font-semibold">{g.titulo}</h3>
             <dl
               className={cn(
                 'mt-3 grid gap-x-6 gap-y-3',
-                g.campos.length > 3 && 'sm:grid-cols-2',
-                g.campos.length > 5 && 'lg:grid-cols-3',
+                (g.ancho || g.campos.length > 3) && 'sm:grid-cols-2',
+                g.ancho === 2 && 'lg:grid-cols-3',
+                g.ancho === 3 && 'lg:grid-cols-4',
               )}
             >
               {g.campos.some(oculto) && (
-                <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">
-                  Firmante, obligado solidario y datos fiscales solo los ven Ventas, Legal, Finanzas y
-                  Dirección.
+                <p className="col-span-full rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted-foreground">
+                  {g.aviso}
                 </p>
               )}
               {campos
                 .filter((c) => g.campos.includes(c.campo) && !oculto(c.campo))
                 .map((c) => (
                   <div key={c.campo} className="min-w-0">
-                    {editando ? (
+                    {editando && !c.soloLectura ? (
                       <label>
                         {c.etiqueta}
                         {c.tipo === 'select' ? (
-                          <select name={c.campo} defaultValue={String(fila[c.campo] ?? '')}>
+                          <select
+                            name={ajeno(c.campo) ? undefined : c.campo}
+                            defaultValue={String(fila[c.campo] ?? '')}
+                            disabled={ajeno(c.campo)}
+                            aria-describedby={ajeno(c.campo) ? `${c.campo}-ajeno` : undefined}
+                          >
                             <option value="">—</option>
                             {Object.entries(c.opciones ?? {}).map(([k, v]) => (
                               <option key={k} value={k}>
@@ -1189,7 +1321,8 @@ function Resumen({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioC
                         ) : (
                           <input
                             name={ajeno(c.campo) ? undefined : c.campo}
-                            type={c.tipo ?? 'text'}
+                            type={c.tipo === 'moneda' ? 'number' : (c.tipo ?? 'text')}
+                            {...(c.tipo === 'moneda' ? { min: 0, step: '0.01' } : {})}
                             defaultValue={String(fila[c.campo] ?? '')}
                             disabled={ajeno(c.campo)}
                             aria-describedby={ajeno(c.campo) ? `${c.campo}-ajeno` : undefined}
@@ -1245,11 +1378,80 @@ function Resumen({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioC
   );
 }
 
+const estaFormalizado = (d: DatosExpediente) =>
+  !!d.franquiciatario?.formalizado_en && d.etapa.clave === 'formalizado';
+
+/** Otras compras del cliente: cada una recorre las etapas 1–5 con su propia card. */
+function Compras({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioCrm }) {
+  const router = useRouter();
+  const [ciudad, setCiudad] = useState('');
+  const [nombre, setNombre] = useState('');
+  const [error, setError] = useState('');
+  const [pendiente, iniciar] = useTransition();
+  const compras = datos.compras ?? [];
+  return (
+    <div className="space-y-3">
+      <ul role="list" className="divide-y divide-line rounded-2xl border border-line bg-surface shadow-card">
+        {compras.map((c) => (
+          <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <Link href={`/crm/franquiciatarios/${c.id}`} className="text-sm font-semibold hover:underline">
+              {c.nombre}
+            </Link>
+            <ChipEtapa etapa={c.etapa} />
+          </li>
+        ))}
+        {!compras.length && (
+          <li className="px-4 py-5 text-sm text-muted-foreground">Sin compras adicionales.</li>
+        )}
+      </ul>
+      {estaFormalizado(datos) && puedeArea(usuario, 'ventas') && (
+        <form
+          className="placa flex flex-wrap items-end gap-3 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            iniciar(async () => {
+              setError('');
+              const r = await crearCompra(datos.card.id, nombre, ciudad);
+              if (r.error !== undefined) return setError(r.error);
+              router.push(`/crm/franquiciatarios/${r.id}?tab=requisitos`);
+            });
+          }}
+        >
+          <p className="basis-full text-xs text-muted-foreground">
+            Abre una card en la etapa 1 con los datos de {datos.card.nombre}. Al formalizarla, la sucursal
+            queda a su nombre.
+          </p>
+          <label className="w-56">
+            Ciudad de la nueva sucursal
+            <input value={ciudad} onChange={(e) => setCiudad(e.target.value)} required />
+          </label>
+          <label className="min-w-48 flex-1">
+            Nombre de la compra (opcional)
+            <input
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              placeholder={`${datos.card.nombre} · ${ciudad.trim() || 'ciudad'}`}
+            />
+          </label>
+          <Button pendiente={pendiente}>
+            <Plus aria-hidden="true" /> Nueva compra
+          </Button>
+          {error && (
+            <p role="alert" className="basis-full text-sm text-bad">
+              {error}
+            </p>
+          )}
+        </form>
+      )}
+    </div>
+  );
+}
+
 function Sucursales({ datos, usuario }: { datos: DatosExpediente; usuario: UsuarioCrm }) {
   const [nombre, setNombre] = useState('');
   const [ciudad, setCiudad] = useState(datos.franquiciatario?.ciudad_interes ?? '');
   const { pendiente, error, correr } = useAccion();
-  const formalizado = !!datos.franquiciatario?.formalizado_en;
+  const formalizado = estaFormalizado(datos);
   return (
     <div className="space-y-3">
       <ul role="list" className="divide-y divide-line rounded-2xl border border-line bg-surface shadow-card">
@@ -1265,7 +1467,7 @@ function Sucursales({ datos, usuario }: { datos: DatosExpediente; usuario: Usuar
           <li className="px-4 py-5 text-sm text-muted-foreground">
             {formalizado
               ? 'Sin sucursales.'
-              : 'La primera sucursal se crea al cerrar la etapa 5 (carta de intención firmada).'}
+              : `${datos.card.cliente ? 'La' : 'La primera'} sucursal se crea al cerrar la etapa 5 (carta de intención firmada).`}
           </li>
         )}
       </ul>
@@ -1280,8 +1482,13 @@ function Sucursales({ datos, usuario }: { datos: DatosExpediente; usuario: Usuar
             );
           }}
         >
+          <p className="basis-full text-xs text-muted-foreground">
+            {datos.card.cliente
+              ? `Otra sucursal de esta misma compra. Queda a nombre de ${datos.card.cliente.nombre}.`
+              : 'Solo para una sucursal que ya estaba incluida en la compra. Si compra otra, usa «Nueva compra» en Compras adicionales.'}
+          </p>
           <label className="min-w-48 flex-1">
-            Nombre de la nueva sucursal
+            Nombre de la sucursal
             <input value={nombre} onChange={(e) => setNombre(e.target.value)} required />
           </label>
           <label className="w-48">
@@ -1490,6 +1697,18 @@ export function ExpedienteCard({
           },
         ]
       : []),
+    ...(datos.tipo === 'franquiciatario' &&
+    !card.cliente &&
+    (estaFormalizado(datos) || !!datos.compras?.length)
+      ? [
+          {
+            id: 'compras',
+            nombre: 'Compras adicionales',
+            contador: datos.compras?.length ?? 0,
+            contenido: <Compras datos={datos} usuario={usuario} />,
+          },
+        ]
+      : []),
     {
       id: 'trazabilidad',
       nombre: 'Trazabilidad',
@@ -1589,9 +1808,7 @@ export function ExpedienteCard({
             {datos.tipo === 'franquiciatario' &&
               (usuario.esHead || usuario.desarrollador) &&
               usuario.editable &&
-              datos.sucursales.some((x) => x.etapa?.tipo === 'abierta' || x.etapa?.tipo === 'lateral') && (
-                <CancelarCascada datos={datos} />
-              )}
+              cascadaPosible(datos) && <CancelarCascada datos={datos} />}
             <MenuMover
               nombre={card.nombre}
               destinos={posibles.filter((d) => d.tipo !== 'siguiente')}
@@ -1632,6 +1849,7 @@ export function ExpedienteCard({
         destino={destino}
         nombre={card.nombre}
         ciudad={card.ciudad}
+        cliente={card.cliente?.nombre}
         pendiente={moviendo}
         error={errorMover}
         alCerrar={() => {

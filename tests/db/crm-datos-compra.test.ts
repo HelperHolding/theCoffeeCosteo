@@ -6,7 +6,12 @@ import { comoUsuario, crearUsuario } from './utilidades';
 // Migración 148: datos de la compra por sucursal, compra adicional, cascada y contrato de franquicia.
 // Todos los nombres, RFC y montos son inventados.
 let db: PGlite;
-let ventas: string, headVentas: string, legal: string, headLegal: string, proyectos: string, headProyectos: string;
+let ventas: string,
+  headVentas: string,
+  legal: string,
+  headLegal: string,
+  proyectos: string,
+  headProyectos: string;
 let finanzas: string, lectorVentas: string, lector: string, headLectura: string, sinCrm: string, dev: string;
 
 const uno = async <T>(u: string, sql: string, p: unknown[] = []) =>
@@ -426,7 +431,8 @@ describe('cancelar en cascada', () => {
     const formal = await comprar(c);
     const s2 = await formalizar(formal);
     expect(await cascada(headVentas, c)).toBe(2);
-    for (const id of [c, enProceso, formal]) expect(await etapa('crm_franquiciatarios', id)).toBe('descartada');
+    for (const id of [c, enProceso, formal])
+      expect(await etapa('crm_franquiciatarios', id)).toBe('descartada');
     for (const id of [s, s2]) expect(await etapa('crm_tiendas', id)).toBe('cancelada');
   });
 
@@ -447,7 +453,8 @@ describe('cancelar en cascada', () => {
          (select id from crm_etapas where embudo = 'tiendas' order by orden limit 1), $1)`,
       [c],
     );
-    for (const u of [ventas, headLectura, sinCrm]) await expect(cascada(u, c)).rejects.toThrow('Solo un head');
+    for (const u of [ventas, headLectura, sinCrm])
+      await expect(cascada(u, c)).rejects.toThrow('Solo un head');
     await expect(uno(headLectura, `select crm_crear_sucursal($1, 'X')`, [c])).rejects.toThrow('Ventas');
     expect(await cascada(headLegal, c)).toBe(0);
     expect(await etapa('crm_franquiciatarios', c)).toBe('descartada');

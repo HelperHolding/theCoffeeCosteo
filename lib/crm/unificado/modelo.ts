@@ -93,6 +93,8 @@ export interface CardPipeline {
   nombre: string;
   /** En sucursales: su franquiciatario. */
   franquiciatario?: string | null;
+  /** En compras adicionales: el cliente que ya tenía sucursales. */
+  cliente?: { id: string; nombre: string } | null;
   ciudad: string | null;
   etapaId: string;
   /** Versión para concurrencia optimista (crm_avanzar la exige). */
@@ -106,6 +108,14 @@ export interface CardPipeline {
   ultimo: { actor: string; fecha: string } | null;
   muestra: boolean;
 }
+
+/** Qué es la card, en palabras: sucursal, franquiciatario o compra adicional de un cliente. */
+export const textoTipoCard = (c: Pick<CardPipeline, 'tipo' | 'cliente'>) =>
+  c.tipo === 'sucursal'
+    ? 'Sucursal'
+    : c.cliente
+      ? `Compra adicional de ${c.cliente.nombre}`
+      : 'Franquiciatario';
 
 /** Cards por columna antes de mandar al resto a la tabla (decisión Q4). */
 export const POR_COLUMNA = 50;

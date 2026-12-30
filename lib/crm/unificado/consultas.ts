@@ -14,6 +14,7 @@ import type {
   Nota,
   RequisitoCard,
   Tienda,
+  TiendaCompra,
   TipoCard,
   VencimientoCard,
 } from '../tipos';
@@ -218,6 +219,14 @@ export async function armarCards(db: Db, lista: { id: string; tipo: TipoCard }[]
         .then((r) => hist.push(...(exigir(r) as typeof hist))),
     ]),
   ]);
+  // Nombre del cliente de cada compra adicional.
+  const clientes = new Map<string, string>();
+  await Promise.all(
+    trozos([...new Set(fs.map((f) => f.cliente_id).filter((x): x is string => !!x))]).map(async (t) => {
+      const r = exigir(await db.from('crm_franquiciatarios').select('id,nombre').in('id', t));
+      for (const c of r as { id: string; nombre: string }[]) clientes.set(c.id, c.nombre);
+    }),
+  );
   const cuenta = (
     xs: { franquiciatario_id: string | null; tienda_id: string | null }[],
     id: string,
@@ -254,6 +263,7 @@ export async function armarCards(db: Db, lista: { id: string; tipo: TipoCard }[]
     base: {
       nombre: string;
       franquiciatario: string | null;
+      cliente?: CardPipeline['cliente'];
       ciudad: string | null;
       etapa_id: string;
       muestra: boolean;
@@ -268,6 +278,7 @@ export async function armarCards(db: Db, lista: { id: string; tipo: TipoCard }[]
       tipo,
       nombre: base.nombre,
       franquiciatario: base.franquiciatario,
+      cliente: base.cliente ?? null,
       ciudad: base.ciudad,
       etapaId: base.etapa_id,
       version: base.version,
@@ -299,6 +310,7 @@ export async function armarCards(db: Db, lista: { id: string; tipo: TipoCard }[]
       armar(f.id, 'franquiciatario', {
         nombre: f.nombre,
         franquiciatario: null,
+        cliente: f.cliente_id ? { id: f.cliente_id, nombre: clientes.get(f.cliente_id) ?? 'Cliente' } : null,
         ciudad: f.ciudad_interes,
         etapa_id: f.etapa_id,
         muestra: f.muestra,
@@ -338,6 +350,12 @@ export interface ExpedienteUnificado {
   nombres: Record<string, string>;
   fiscal: FranquiciatarioFiscal | null;
   veSensibles: boolean;
+  /** Datos de la compra de la sucursal; nulos si no hay o si el usuario no los puede ver. */
+  compra: TiendaCompra | null;
+  /** Compras adicionales de este cliente. */
+  compras: { id: string; nombre: string; etapa: EtapaGeneral }[];
+  /** Compra adicional que originó la sucursal. */
+  compraOrigen: { id: string; nombre: string } | null;
   /** Personas de Ventas (head o miembro): a quién puede reasignar un head el lead. */
   vendedores: { id: string; nombre: string }[];
 }
@@ -385,6 +403,9 @@ export async function expedienteCard(
         ) as Tienda | null);
   if (!fila) return null;
   const relacion = tipo === 'franquiciatario' ? 'franquiciatario_id' : 'tienda_id';
+  const vacio = Promise.resolve({ data: null, error: null });
+  const esCompra = tipo === 'franquiciatario' && !!(fila as Franquiciatario).cliente_id;
+  const origenId = tipo === 'sucursal' ? (fila as Tienda).compra_adicional_id : null;
   const [
     etapas,
     [card],
@@ -398,6 +419,9 @@ export async function expedienteCard(
     fiscal,
     ve,
     equipo,
+    compra,
+    compras,
+    compraOrigen,
   ] = await Promise.all([
     etapasGenerales(db),
     armarCards(db, [{ id, tipo }]),
@@ -415,13 +439,16 @@ export async function expedienteCard(
       ? db
           .from('crm_tiendas')
           .select('id,nombre,etapa_id')
-          .eq('franquiciatario_id', id)
+          // Las sucursales cuelgan del cliente; una compra muestra solo las que originó.
+          .eq(esCompra ? 'compra_adicional_id' : 'franquiciatario_id', id)
+          .eq('embudo', 'general')
           .is('archivado_en', null)
+          .order('nombre')
       : Promise.resolve({ data: [], error: null }),
     tipo === 'sucursal' && (fila as Tienda).franquiciatario_id
       ? db
           .from('crm_franquiciatarios')
-          .select('*')
+          .select('id,nombre')
           .eq('id', (fila as Tienda).franquiciatario_id!)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -434,6 +461,16 @@ export async function expedienteCard(
     tipo === 'franquiciatario'
       ? db.from('crm_membresias').select('user_id').eq('area', 'ventas').in('rol', ['head', 'miembro'])
       : Promise.resolve({ data: [], error: null }),
+    tipo === 'sucursal' ? db.from('crm_tienda_compra').select('*').eq('tienda_id', id).maybeSingle() : vacio,
+    tipo === 'franquiciatario' && !esCompra
+      ? db
+          .from('crm_franquiciatarios')
+          .select('id,nombre,etapa_id')
+          .eq('cliente_id', id)
+          .is('archivado_en', null)
+          .order('creado_en', { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+    origenId ? db.from('crm_franquiciatarios').select('id,nombre').eq('id', origenId).maybeSingle() : vacio,
   ]);
   const hist = exigir(historial) as Historial[];
   const requisitos = autorDeCampos(exigir(req) as RequisitoCard[], hist);
@@ -448,6 +485,12 @@ export async function expedienteCard(
     ...ventas.map((v) => v.user_id),
   ]);
   const etapa = etapas.find((e) => e.id === fila.etapa_id)!;
+  const conEtapa = (r: { data: unknown; error: unknown }) =>
+    (exigir(r) as { id: string; nombre: string; etapa_id: string }[]).map((x) => ({
+      id: x.id,
+      nombre: x.nombre,
+      etapa: etapas.find((e) => e.id === x.etapa_id)!,
+    }));
   return {
     tipo,
     card,
@@ -461,14 +504,13 @@ export async function expedienteCard(
     notas: exigir(notas) as Nota[],
     historial: hist,
     liberaciones: libs,
-    sucursales: (exigir(sucursales) as { id: string; nombre: string; etapa_id: string }[]).map((s) => ({
-      id: s.id,
-      nombre: s.nombre,
-      etapa: etapas.find((e) => e.id === s.etapa_id)!,
-    })),
+    sucursales: conEtapa(sucursales),
     nombres: Object.fromEntries(quienes),
     fiscal: exigir(fiscal) as FranquiciatarioFiscal | null,
     veSensibles: exigir(ve) === true,
+    compra: exigir(compra) as TiendaCompra | null,
+    compras: conEtapa(compras),
+    compraOrigen: exigir(compraOrigen) as { id: string; nombre: string } | null,
     vendedores: ventas
       .map((v) => ({ id: v.user_id, nombre: quienes.get(v.user_id) ?? '' }))
       .filter((v) => v.nombre)
