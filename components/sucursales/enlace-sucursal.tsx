@@ -1,6 +1,7 @@
 'use client';
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import Link from 'next/link';
+import { configDe } from '@/lib/sucursales/config';
 
 /**
  * Qué sucursales se pueden abrir desde un tablero. En el de México todas las listadas son del usuario; en un tablero de
@@ -18,7 +19,21 @@ export function SucursalesEnlazables({ ids, children }: { ids: number[] | null; 
   return <Enlazable.Provider value={valor}>{children}</Enlazable.Provider>;
 }
 
-/** Nombre de la sucursal: enlace a su página si el usuario la tiene; si no, texto con el mismo estilo. */
+/**
+ * Número de tienda de la red (Jestor = lookerStoreId de la API), antes del nombre: así no lo corta el truncado. Sin
+ * sucursal configurada no se pinta nada.
+ */
+export function NumeroTienda({ companyId }: { companyId: number }) {
+  const n = configDe(companyId)?.lookerStoreId;
+  if (n == null) return null;
+  return (
+    <span className="font-normal text-muted-foreground tabular" title={`Tienda N.º ${n} (número Jestor)`}>
+      #{n}{' '}
+    </span>
+  );
+}
+
+/** Nombre de la sucursal, con su número de tienda: enlace a su página si el usuario la tiene; si no, texto. */
 export function EnlaceSucursal({
   companyId,
   href,
@@ -31,11 +46,17 @@ export function EnlaceSucursal({
   children: ReactNode;
 }) {
   const puede = useContext(Enlazable)(companyId);
+  const contenido = (
+    <>
+      <NumeroTienda companyId={companyId} />
+      {children}
+    </>
+  );
   if (puede)
     return (
       <Link href={href ?? `/sucursales/${companyId}`} className={className}>
-        {children}
+        {contenido}
       </Link>
     );
-  return <span className={className?.replace(/\bhover:underline\b/g, '').trim()}>{children}</span>;
+  return <span className={className?.replace(/\bhover:underline\b/g, '').trim()}>{contenido}</span>;
 }

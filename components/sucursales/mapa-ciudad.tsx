@@ -14,7 +14,7 @@ import type { FiltroOrigen } from '@/lib/sucursales/metricas';
 import { Tarjeta } from '@/components/portal/piezas';
 import { BuscadorInsumo } from './buscador-insumo';
 import { useDesgloseConsumo } from './desglose-consumo';
-import { EnlaceSucursal } from './enlace-sucursal';
+import { EnlaceSucursal, NumeroTienda } from './enlace-sucursal';
 import { ErrorCarga, Esqueleto } from './estados';
 import { estiloMapa, pinturaLimites, type TemaMapa } from './estilo-mapa';
 import { dinero } from './formato';
@@ -388,7 +388,10 @@ export function MapaCiudad({
                 p.numero
               ) : (
                 <>
-                  <span className="text-xs font-semibold text-ink">{p.nombre}</span>
+                  <span className="text-xs font-semibold text-ink">
+                    <NumeroTienda companyId={p.companyId} />
+                    {p.nombre}
+                  </span>
                   <span className="font-display text-sm font-black tabular text-ink">{p.valor}</span>
                   {p.cambio !== undefined && <Cambio valor={p.cambio} umbral={UMBRAL} />}
                 </>
