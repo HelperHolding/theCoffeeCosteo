@@ -4,7 +4,7 @@ import { crearDbLocal } from '../../scripts/db/pglite';
 import { comoUsuario, crearUsuario } from './utilidades';
 import { leerFilasRappiZoho, lineasRappiZoho } from '../../lib/bi/rappi-zoho';
 
-// Migración 123 y F3 (docs/bi/06-RAPPI-ZOHO.md): el Rappi de Zoho cuenta en el tablero y apaga el aviso de su día.
+// Migración 151 y F3 (docs/bi/06-RAPPI-ZOHO.md): el Rappi de Zoho cuenta en el tablero y apaga el aviso de su día.
 let db: PGlite;
 let usuario: string;
 type T = Record<string, any>;
