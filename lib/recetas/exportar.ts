@@ -24,7 +24,9 @@ export const ENCABEZADO_EXPORT = [
   'Costo de la línea',
 ] as const;
 
-type Num = number | string | null;
+export type Num = number | string | null;
+/** Celda del archivo: texto, número o vacía. */
+export type CeldaExport = string | number | null;
 
 export interface DatosExportRecetas {
   recetas: {
@@ -55,14 +57,25 @@ export interface DatosExportRecetas {
   proveedores: { id: string; nombre: string }[];
 }
 
-const num = (v: Num) => (v === null || v === '' ? null : Number(v));
-/** Número sin formato de moneda, redondeado y sin ceros de más (como el archivo de referencia). */
-const cifra = (v: number | null, decimales: number) =>
-  v === null || !Number.isFinite(v) ? '' : String(Number(v.toFixed(decimales)));
-const celda = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-const comparar = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' });
+export const num = (v: Num) => (v === null || v === '' ? null : Number(v));
+/** Número redondeado; null si no hay dato. */
+export const redondo = (v: number | null, decimales: number) =>
+  v === null || !Number.isFinite(v) ? null : Number(v.toFixed(decimales));
+/** Celda de CSV: sin formato de moneda ni ceros de más (como el archivo de referencia). */
+const celda = (v: CeldaExport) => {
+  const s = v === null ? '' : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+export const comparar = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' });
 
-export function armarExportRecetas(d: DatosExportRecetas): string {
+/** El archivo en CSV. */
+export const armarExportRecetas = (d: DatosExportRecetas): string =>
+  filasExportRecetas(d)
+    .map((f) => f.map(celda).join(','))
+    .join('\r\n');
+
+/** Encabezado y renglones, con los números como números (la hoja «Recetas» del Excel usa los mismos). */
+export function filasExportRecetas(d: DatosExportRecetas): CeldaExport[][] {
   const nombreDe = (lista: { id: string; nombre: string }[]) => new Map(lista.map((x) => [x.id, x.nombre]));
   const categorias = nombreDe(d.categorias);
   const categoriasInsumo = nombreDe(d.categoriasInsumo);
@@ -89,10 +102,10 @@ export function armarExportRecetas(d: DatosExportRecetas): string {
         i?.nombre ?? '',
         i ? (categoriasInsumo.get(i.categoria_id) ?? '') : '',
         i ? (proveedores.get(i.proveedor_id) ?? '') : '',
-        cifra(cant, 6),
+        redondo(cant, 6),
         i?.unidad ?? '',
-        cifra(unitario, 6),
-        cifra(unitario === null ? null : unitario * cant, 4),
+        redondo(unitario, 6),
+        redondo(unitario === null ? null : unitario * cant, 4),
       ];
     }
     const s = l.subreceta_id ? recetas.get(l.subreceta_id) : undefined;
@@ -102,14 +115,14 @@ export function armarExportRecetas(d: DatosExportRecetas): string {
       s?.nombre ?? '',
       'Subreceta',
       '',
-      cifra(cant, 6),
+      redondo(cant, 6),
       s?.unidad_rendimiento ?? '',
-      cifra(unitario, 6),
-      cifra(unitario === null ? null : unitario * cant, 4),
+      redondo(unitario, 6),
+      redondo(unitario === null ? null : unitario * cant, 4),
     ];
   };
 
-  const filas: string[][] = [];
+  const filas: CeldaExport[][] = [];
   const productos = d.recetas
     .filter((r) => r.tipo === 'producto')
     .map((r) => ({ r, categoria: r.categoria_id ? (categorias.get(r.categoria_id) ?? '') : '' }))
@@ -121,8 +134,8 @@ export function armarExportRecetas(d: DatosExportRecetas): string {
       r.nombre,
       r.activo ? 'Sí' : 'No',
       tamano,
-      cifra(num(precio), 4),
-      cifra(costo ?? 0, 4),
+      redondo(num(precio), 4),
+      redondo(costo ?? 0, 4),
       estado,
     ];
     const lineas = lineasDe.get(r.id) ?? [];
@@ -145,7 +158,7 @@ export function armarExportRecetas(d: DatosExportRecetas): string {
         continue;
       }
       for (const { l, cant } of usadas)
-        filas.push([...encabezado(tamano, pt.precio_lista, costo, 'Con receta'), String(l.orden), ...componente(l, cant)]);
+        filas.push([...encabezado(tamano, pt.precio_lista, costo, 'Con receta'), l.orden, ...componente(l, cant)]);
     }
   }
 
@@ -153,7 +166,7 @@ export function armarExportRecetas(d: DatosExportRecetas): string {
     .filter((r) => r.tipo === 'subreceta')
     .sort((a, b) => comparar(a.nombre, b.nombre));
   for (const s of subrecetas) {
-    const rinde = `rinde ${cifra(num(s.rendimiento), 4)} ${s.unidad_rendimiento ?? ''}`.trim();
+    const rinde = `rinde ${redondo(num(s.rendimiento), 4) ?? ''} ${s.unidad_rendimiento ?? ''}`.trim();
     const cabeza = [
       'Subreceta',
       s.categoria_id ? (categorias.get(s.categoria_id) ?? '') : '',
@@ -161,15 +174,15 @@ export function armarExportRecetas(d: DatosExportRecetas): string {
       s.activo ? 'Sí' : 'No',
       rinde,
       '',
-      cifra(costoSub.get(s.id) ?? 0, 6),
+      redondo(costoSub.get(s.id) ?? 0, 6),
       'Costo por unidad de rendimiento',
     ];
     const lineas = (lineasDe.get(s.id) ?? [])
       .map((l) => ({ l, cant: cantidad.get(`${l.id}|`) }))
       .filter((x): x is { l: DatosExportRecetas['lineas'][number]; cant: number } => x.cant !== undefined && x.cant !== null);
     if (!lineas.length) filas.push([...cabeza, '', '', '', '', '', '', '', '', '']);
-    for (const { l, cant } of lineas) filas.push([...cabeza, String(l.orden), ...componente(l, cant)]);
+    for (const { l, cant } of lineas) filas.push([...cabeza, l.orden, ...componente(l, cant)]);
   }
 
-  return [[...ENCABEZADO_EXPORT], ...filas].map((f) => f.map(celda).join(',')).join('\r\n');
+  return [[...ENCABEZADO_EXPORT], ...filas];
 }

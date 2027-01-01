@@ -28,6 +28,7 @@ export default defineConfig({
       { find: 'next/navigation', replacement: mocks },
       { find: 'server-only', replacement: mocks },
       { find: '@/app/(portal)/productos/actions', replacement: mocks },
+      { find: '@/app/(portal)/costeo/historico/actions', replacement: mocks },
       { find: '@/app/(portal)/configuracion/actions', replacement: mocks },
       { find: '@/app/(auth)/login/actions', replacement: mocks },
       { find: '@/app/(crm)/crm/acciones-pipeline', replacement: mocks },

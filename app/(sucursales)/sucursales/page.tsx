@@ -3,6 +3,11 @@ import { sucursalesAccesibles } from '@/lib/sucursales/acceso';
 import { Encabezado, Vacio } from '@/components/portal/piezas';
 import { TarjetaHoy } from '@/components/sucursales/tarjeta-hoy';
 import { AvisoCalidadRappi } from '@/components/sucursales/estados';
+import { DescargarVentaProducto } from '@/components/sucursales/descargar-venta-producto';
+import { leerAperturas } from '@/lib/sucursales/aperturas-servidor';
+import { hoyLocal } from '@/lib/sucursales/datos';
+import { sumarDias } from '@/lib/sucursales/tiempo';
+import { aperturaDe, textoApertura } from '@/lib/sucursales/venta-producto';
 
 /**
  * Directorio: solo sucursales asignadas Y configuradas, agrupadas por ciudad. Cada tarjeta lee "hoy" de su propia
@@ -10,12 +15,25 @@ import { AvisoCalidadRappi } from '@/components/sucursales/estados';
  */
 export default async function Directorio() {
   // El layout no se vuelve a ejecutar al navegar: cada página valida su propia sesión.
-  const { companias } = await sesionSucursales();
+  const { db, companias } = await sesionSucursales();
   const lista = sucursalesAccesibles(companias).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es-MX'));
   const sinConfigurar = companias.length - lista.length;
   const ciudades = [...new Set(lista.map((s) => s.ciudad))].sort((a, b) => a.localeCompare(b, 'es-MX'));
   const conRappi = lista.filter((s) => s.rappi);
   const conPortal = lista.filter((s) => s.rappiPortal);
+  const aperturas = lista.length
+    ? await leerAperturas(
+        db,
+        lista.map((s) => s.companyId),
+      )
+    : new Map<number, string>();
+  // Último día cerrado en todas las zonas horarias de sus sucursales.
+  const ayer = lista.length
+    ? sumarDias(
+        lista.map((s) => hoyLocal(s).fecha).reduce((m, f) => (f < m ? f : m)),
+        -1,
+      )
+    : '';
   return (
     <>
       <Encabezado
@@ -31,6 +49,7 @@ export default async function Directorio() {
         </div>
       ) : (
         <>
+          <DescargarVentaProducto ayer={ayer} />
           {/* La venta de hoy de las sucursales con Rappi en la API lo incluye. */}
           {conRappi.length > 0 && <AvisoCalidadRappi />}
           {conRappi.length + conPortal.length > 0 && conRappi.length + conPortal.length < lista.length && (
@@ -65,6 +84,7 @@ export default async function Directorio() {
                         nombre={s.nombre}
                         ciudad={s.ubicacion ?? s.ciudad}
                         tienda={s.lookerStoreId}
+                        apertura={textoApertura(aperturaDe(s, aperturas))}
                       />
                     </li>
                   ))}
