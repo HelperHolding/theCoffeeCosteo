@@ -19,7 +19,7 @@ const choque = armarChoque(
 const a: DatosAbasto = {
   semana: '2026-11-09', aviso: null, venta: 1231357.1,
   surtido: { fill: { valor: 0.81, meta: 98, cumple: false }, stock: { valor: 0.172, meta: 1, cumple: false }, casos: { stock: 20 } } as DatosAbasto['surtido'],
-  k: { venta: 0, compras: 620134.37, ratio: 0.504, semaforo: 'ok', llegaron: { n: 0, mismas: 0, antes: 0 }, entregas: { aTiempo: 12, tarde: 5, sinFecha: 0, pct: 0.706 }, lead: null, mayor: null },
+  k: { venta: 0, compras: 620134.37, ratio: 0.504, semaforo: 'ok', llegaron: { n: 0, primeras: 0, mismas: 0, antes: 0 }, entregas: { aTiempo: 12, tarde: 5, sinFecha: 0, pct: 0.706 }, lead: null, mayor: null },
   choque: { ok: true, datos: choque },
 };
 

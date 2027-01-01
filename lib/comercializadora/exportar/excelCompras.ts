@@ -10,6 +10,8 @@ const IND: [string, (k: Indicadores) => number | null, FormatoColumna][] = [
   ['Compras recibidas con IVA', (k) => k.compras, 'pesos'],
   ['Compras / venta', (k) => k.ratio, 'porcentaje'],
   ['OCs que llegaron', (k) => k.llegaron.n, 'entero'],
+  ['… con su primera entrega', (k) => k.llegaron.primeras, 'entero'],
+  ['… con entrega posterior', (k) => k.llegaron.n - k.llegaron.primeras, 'entero'],
   ['… emitidas en el mismo periodo', (k) => k.llegaron.mismas, 'entero'],
   ['… emitidas antes', (k) => k.llegaron.antes, 'entero'],
   ['Entregas a tiempo', (k) => k.entregas.aTiempo, 'entero'],

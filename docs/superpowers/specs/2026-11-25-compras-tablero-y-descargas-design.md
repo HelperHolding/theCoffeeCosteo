@@ -53,7 +53,7 @@
 1. **Venta** con IVA (Todas = total del Reporte semanal; categoría = insumos de esa categoría).
 2. **Compras recibidas:** suma de recepciones con fecha en el periodo, sin OCs de registro.
 3. **Compras / venta** con meta 45–55%: verde dentro, ámbar ±5 pp fuera, rojo más allá.
-4. **OCs que llegaron en el periodo** (primera recepción en el periodo): cuántas se elaboraron en el mismo periodo y cuántas antes.
+4. **OCs que llegaron en el periodo** (cualquier recepción en el periodo, desde el 28 dic 2026; antes solo la primera): cuántas con su primera entrega y cuántas con una entrega posterior.
 5. **Entregas a tiempo:** primera recepción ≤ arribo esperado; sin arribo esperado → «sin fecha» (no cuenta a favor ni en contra, se informa).
 6. **Lead time promedio:** días naturales de emisión a primera recepción.
 7. **Mayor compra del periodo:** proveedor con más compras recibidas y su monto.

@@ -16,7 +16,8 @@ export type Periodo = { clave: string; tipo: "semana" | "mes"; etiqueta: string;
 export type Semaforo = "ok" | "cerca" | "fuera";
 export type Indicadores = {
   venta: number; compras: number; ratio: number | null; semaforo: Semaforo | null;
-  llegaron: { n: number; mismas: number; antes: number };
+  /** OCs con alguna entrega en el periodo; `primeras` = esa fue su primera entrega. mismas/antes: emitidas en el periodo o antes. */
+  llegaron: { n: number; primeras: number; mismas: number; antes: number };
   entregas: { aTiempo: number; tarde: number; sinFecha: number; pct: number | null };
   lead: number | null;
   mayor: { proveedor: string; monto: number } | null;
@@ -114,8 +115,11 @@ export function indicadores(d: DatosCompras, f: FiltrosCompras, p: Periodo): Ind
   const v = venta(d, f, p.lunes);
   const ratio = v > 0 ? compras / v : null;
   const prim = primeras(d);
+  // Con cualquier entrega en el periodo (igual que «Compras recibidas»); a tiempo y lead time solo miran la primera.
+  const idsEntrega = new Set(d.recepciones.filter((r) => enRango(r.fecha, p.ini, p.fin)).map((r) => r.zoho_po_id));
+  const conEntrega = d.ocs.filter((o) => pasa(o, f) && !o.es_registro && idsEntrega.has(o.zoho_po_id));
   const llegadas = d.ocs.filter((o) => pasa(o, f) && !o.es_registro && enRango(prim.get(o.zoho_po_id) ?? "", p.ini, p.fin));
-  const mismas = llegadas.filter((o) => o.emision >= p.ini).length;
+  const mismas = conEntrega.filter((o) => o.emision >= p.ini).length;
   let aTiempo = 0, tarde = 0, sinFecha = 0, lead = 0;
   for (const o of llegadas) {
     const pr = prim.get(o.zoho_po_id)!;
@@ -126,7 +130,7 @@ export function indicadores(d: DatosCompras, f: FiltrosCompras, p: Periodo): Ind
   for (const [proveedor, monto] of porProv) if (monto > 0 && (!mayor || monto > mayor.monto)) mayor = { proveedor, monto };
   return {
     venta: v, compras, ratio, semaforo: semaforo(ratio),
-    llegaron: { n: llegadas.length, mismas, antes: llegadas.length - mismas },
+    llegaron: { n: conEntrega.length, primeras: llegadas.length, mismas, antes: conEntrega.length - mismas },
     entregas: { aTiempo, tarde, sinFecha, pct: aTiempo + tarde ? aTiempo / (aTiempo + tarde) : null },
     lead: llegadas.length ? r1(lead / llegadas.length) : null,
     mayor,

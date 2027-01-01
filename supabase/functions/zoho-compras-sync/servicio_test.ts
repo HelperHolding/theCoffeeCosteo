@@ -97,16 +97,27 @@ function baseFalsa(tablas: Record<string, Fila[]>) {
   return { from } as unknown as Parameters<typeof sincronizar>[0];
 }
 
-/** Zoho con facturas (sin líneas) y sin OCs; la lista viene del más reciente al más viejo, como la ordena Zoho. */
-function zohoFalso(facturas: { id: string; fecha: string; cliente?: string; total: number; mod: string }[]) {
+/** Zoho con facturas (sin líneas) y, si se dan, OCs sin líneas; la lista viene del más reciente al más viejo, como la ordena Zoho. */
+function zohoFalso(facturas: { id: string; fecha: string; cliente?: string; total: number; mod: string }[], ocs: { id: string; mod: string; recibida?: string }[] = [], leidas: string[] = []) {
+  const listaOcs = ocs.map((x) => ({ purchaseorder_id: x.id, date: "2026-11-02", last_modified_time: x.mod }))
+    .sort((a, b) => Date.parse(b.last_modified_time) - Date.parse(a.last_modified_time));
   const lista = facturas.map((x) => ({ invoice_id: x.id, date: x.fecha, last_modified_time: x.mod }))
     .sort((a, b) => b.last_modified_time.localeCompare(a.last_modified_time));
   const pagina = (key: string, filas: unknown[]) => ({ [key]: filas, page_context: { has_more_page: false } });
   return {
-    listAll: (path: string) => Promise.resolve(path === "/invoices" ? lista : []),
+    listAll: (path: string) => Promise.resolve(path === "/invoices" ? lista : listaOcs),
     get: (path: string) => {
       if (path === "/invoices") return Promise.resolve(pagina("invoices", lista));
-      if (path === "/purchaseorders") return Promise.resolve(pagina("purchaseorders", []));
+      if (path === "/purchaseorders") return Promise.resolve(pagina("purchaseorders", listaOcs));
+      const po = ocs.find((y) => path === `/purchaseorders/${y.id}`);
+      if (po) {
+        leidas.push(po.id);
+        return Promise.resolve({ purchaseorder: {
+          purchaseorder_id: po.id, purchaseorder_number: `COM-OC-${po.id}`, date: "2026-11-02", status: "open", line_items: [],
+          received_status: po.recibida ? "received" : "to_be_received", last_modified_time: po.mod,
+          purchasereceives: po.recibida ? [{ receive_id: `R-${po.id}`, date: po.recibida }] : [],
+        } });
+      }
       const x = facturas.find((y) => path === `/invoices/${y.id}`)!;
       return Promise.resolve({
         invoice: { invoice_id: x.id, date: x.fecha, customer_name: x.cliente ?? "CLIENTE", status: "paid", total: x.total, line_items: [], last_modified_time: x.mod },
@@ -192,4 +203,51 @@ Deno.test("sincronizar: una factura que Zoho listó tarde (modificada antes de l
   assertEquals(venta(t, "2026-11-30"), 23696 + 57987);
   // La marca no retrocede por lo releído.
   assertEquals(t.com_compras_sync_estado[0].factura_modificado_hasta, marca);
+});
+
+const ocGuardada = (id: string, mod: string, o: Fila = {}) =>
+  ({ zoho_po_id: id, folio: `COM-OC-${id}`, emision: "2026-11-02", received_status: "to_be_received", zoho_modificado: mod, lineas: [], ...o });
+const VIEJA = "2026-11-10T00:00:00+00:00";
+
+Deno.test("sincronizar: una OC recibida que Zoho listó tarde (antes de la marca) se trae; las guardadas iguales no se releen", async () => {
+  const t = tablasBase([], []);
+  t.com_compras_oc = [ocGuardada("P1", VIEJA), ocGuardada("P2", "2026-11-19T23:30:00+00:00")];
+  const leidas: string[] = [];
+  const z = zohoFalso([], [{ id: "P1", mod: "2026-11-19T17:40:00-0600", recibida: "2026-11-19" }, { id: "P2", mod: "2026-11-19T17:30:00-0600" }], leidas);
+  const r = await sincronizar(baseFalsa(t), z, MEDIODIA, false, sinPausa);
+  assertEquals(leidas, ["P1"]);
+  assertEquals([r.ocs, r.recepciones], [1, 1]);
+  assertEquals(t.com_compras_oc.find((o) => o.zoho_po_id === "P1")?.received_status, "received");
+  // La marca no retrocede por lo releído.
+  assertEquals(t.com_compras_sync_estado[0].oc_modificado_hasta, "2026-11-20T00:00:00Z");
+});
+
+Deno.test("sincronizar: la conciliación relee las OCs atrasadas de cualquier fecha y quita las borradas en Zoho", async () => {
+  const t = tablasBase([], []);
+  t.com_compras_oc = ["P1", "P2", "P3", "P4", "P5", "P6"].map((id) => ocGuardada(id, VIEJA));
+  const leidas: string[] = [];
+  const z = zohoFalso([], [
+    { id: "P1", mod: "2026-11-12T00:00:00Z", recibida: "2026-11-12" }, ...["P2", "P3", "P4", "P5"].map((id) => ({ id, mod: "2026-11-10T00:00:00Z" })),
+  ], leidas);
+  const r = await sincronizar(baseFalsa(t), z, MEDIODIA, true, sinPausa);
+  assertEquals(leidas, ["P1"]);
+  assertEquals(r.ocsBorradas, 1);
+  assertEquals(t.com_compras_oc.map((o) => o.zoho_po_id), ["P1", "P2", "P3", "P4", "P5"]);
+  assertEquals(t.com_compras_oc[0].received_status, "received");
+});
+
+Deno.test("sincronizar: si Zoho regresa muy pocas OCs no se borra ninguna y queda el aviso", async () => {
+  const t = tablasBase([], []);
+  t.com_compras_oc = ["P1", "P2", "P3"].map((id) => ocGuardada(id, VIEJA));
+  const r = await sincronizar(baseFalsa(t), zohoFalso([]), MEDIODIA, true, sinPausa);
+  assertEquals([r.ocsBorradas, t.com_compras_oc.length], [0, 3]);
+  assertEquals(r.avisos.some((a) => a.includes("Conciliación de OCs")), true);
+});
+
+Deno.test("sincronizar: una OC guardada sin líneas (historial pendiente) se relee aunque no haya cambiado", async () => {
+  const t = tablasBase([], []);
+  t.com_compras_oc = [ocGuardada("P1", VIEJA, { lineas: null })];
+  const leidas: string[] = [];
+  await sincronizar(baseFalsa(t), zohoFalso([], [{ id: "P1", mod: "2026-11-10T00:00:00Z" }], leidas), MEDIODIA, true, sinPausa);
+  assertEquals(leidas, ["P1"]);
 });
