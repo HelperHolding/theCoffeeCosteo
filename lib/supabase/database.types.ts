@@ -109,6 +109,18 @@ export interface PrecioLista {
   creado_en: string;
   creado_por: string | null;
 }
+/** Migración 149: histórico de Costeo. `datos` = DatosExcelCosteo (lib/recetas/excel.ts). */
+export interface CosteoCorte {
+  id: number;
+  fecha: string;
+  creado_en: string;
+  origen: 'automatico' | 'manual';
+  nombre: string | null;
+  creado_por: string | null;
+  huella: string;
+  formato: number;
+  datos: unknown;
+}
 export interface ProductoCodigoPos {
   id: string;
   codigo: string;
@@ -276,6 +288,7 @@ export interface Database {
       producto_codigo_pos: Tabla<ProductoCodigoPos>;
       listas_precio_sucursal: Tabla<ListaPrecioSucursal>;
       precios_lista: Tabla<PrecioLista>;
+      costeo_cortes: Tabla<CosteoCorte>;
       precio_canal_manual: Tabla<Manual>;
       bitacora: Tabla<Bitacora>;
       crm_etapas: Tabla<Crm.Etapa>;
@@ -320,6 +333,7 @@ export interface Database {
       crm_v_vencimientos: { Row: Registro<Crm.VencimientoCard>; Relationships: [] };
     };
     Functions: {
+      costeo_guardar_corte: { Args: { p_nombre: string }; Returns: number };
       crear_ticket: Soporte.FuncionesSoporte['crear_ticket'];
       tickets_visibles: Soporte.FuncionesSoporte['tickets_visibles'];
       hilo_ticket: Soporte.FuncionesSoporte['hilo_ticket'];

@@ -177,3 +177,6 @@ export const quitarMembresia = sinBase;
 export const agregarFestivo = sinBase;
 export const quitarFestivo = sinBase;
 export const editarRequisito = sinBase;
+export async function guardarCorte(): Promise<{ error?: string }> {
+  return {};
+}

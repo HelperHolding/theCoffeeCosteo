@@ -77,5 +77,5 @@ export function libroXlsx(hojas: HojaExcel[]): Uint8Array {
     usados.add(n.toLowerCase());
     XLSX.utils.book_append_sheet(wb, hoja(h), n);
   }
-  return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
+  return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true }) as ArrayBuffer);
 }

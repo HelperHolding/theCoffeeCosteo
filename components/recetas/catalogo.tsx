@@ -196,6 +196,13 @@ export function CatalogoRecetas({
             : 'Organiza las preparaciones que comparten tus productos.'
         }
       >
+        {/* Menú, costeo, recetas e insumos en un solo libro (app/api/recetas/exportar/excel): lo arma el servidor. */}
+        <Button asChild variant="outline" size="lg">
+          <a href={`${BASE}/api/recetas/exportar/excel`} download>
+            <Download aria-hidden="true" />
+            Descargar Excel
+          </a>
+        </Button>
         {conPrecios && (
           <Button variant="outline" size="lg" onClick={() => descargarCruce(filas, canales)}>
             <Download aria-hidden="true" />

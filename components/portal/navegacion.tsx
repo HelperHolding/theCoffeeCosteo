@@ -57,6 +57,7 @@ import {
   MessageSquarePlus,
   PlayCircle,
   GitCompareArrows,
+  History,
 } from 'lucide-react';
 import { modulos, type IdModulo } from '@/lib/portal/modulos';
 import { ESTILO_MODULO, ESTILO_SOPORTE } from './modulos-ui';
@@ -156,7 +157,10 @@ export function gruposFranquicia(f: Franquicia): Grupo[] {
 export const grupos: Grupo[] = [
   {
     titulo: 'Costeo',
-    enlaces: [{ href: '/costeo', nombre: 'Tablero', icono: LayoutDashboard, exacto: true }],
+    enlaces: [
+      { href: '/costeo', nombre: 'Tablero', icono: LayoutDashboard, exacto: true },
+      { href: '/costeo/historico', nombre: 'Histórico', icono: History },
+    ],
   },
   {
     titulo: 'Análisis',

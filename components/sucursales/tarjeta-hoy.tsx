@@ -20,11 +20,14 @@ export function TarjetaHoy({
   nombre,
   ciudad,
   tienda,
+  apertura,
 }: {
   companyId: number;
   nombre: string;
   ciudad: string;
   tienda: number;
+  /** «Abrió el 2 oct 2026» (textoApertura). */
+  apertura?: string;
 }) {
   const ref = useRef<HTMLAnchorElement>(null);
   // Sin IntersectionObserver (navegadores viejos, pruebas) se lee de inmediato.
@@ -65,6 +68,7 @@ export function TarjetaHoy({
         <span className="mt-1 block text-sm text-muted-foreground">
           {ciudad} · Tienda {tienda} · ID API {companyId}
         </span>
+        {apertura && <span className="mt-1 block text-sm text-ink-2">{apertura}</span>}
       </span>
       <span className="mt-auto block rounded-xl bg-paper px-3 py-2.5" aria-live="polite">
         {!datos && !error ? (

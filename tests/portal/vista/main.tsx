@@ -5,6 +5,7 @@ import { TablaResumen } from '../../../components/portal/tabla-resumen';
 import type { Resumen } from '../../../lib/supabase/database.types';
 import '../../../app/globals.css';
 import { VistaCatalogo } from './catalogo';
+import { VistaHistoricoCosteo } from './historico-costeo';
 import { VistaChat } from './chat';
 import { VistaModulos } from './modulos';
 import { VistaExpediente, VistaTiendas } from './crm';
@@ -60,6 +61,8 @@ createRoot(document.getElementById('root')!).render(
     <VistaEncabezadoReportes />
   ) : new URLSearchParams(window.location.search).has('vista-rh') ? (
     <VistaRh />
+  ) : new URLSearchParams(window.location.search).has('historico-costeo') ? (
+    <VistaHistoricoCosteo />
   ) : new URLSearchParams(window.location.search).has('listas-costeo') ? (
     <VistaListasSucursal />
   ) : new URLSearchParams(window.location.search).has('inventario-com') ? (

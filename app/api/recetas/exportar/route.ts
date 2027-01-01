@@ -1,6 +1,6 @@
 import { sesion } from '@/lib/supabase/sesion';
-import { todas } from '@/lib/portal/consultas';
 import { armarExportRecetas } from '@/lib/recetas/exportar';
+import { leerDatosRecetas } from '@/lib/recetas/exportar-servidor';
 
 export const runtime = 'nodejs';
 
@@ -17,44 +17,7 @@ export async function GET() {
     return Response.json({ error: mensaje }, { status: /sesión venció/.test(mensaje) ? 401 : 403 });
   }
   try {
-    const [
-      recetas,
-      categorias,
-      tamanos,
-      productoTamanos,
-      costosProducto,
-      costosSubreceta,
-      lineas,
-      cantidades,
-      insumos,
-      categoriasInsumo,
-      proveedores,
-    ] = await Promise.all([
-      todas(db, 'recetas', 'nombre,id'),
-      todas(db, 'categorias_producto', 'id'),
-      todas(db, 'tamanos', 'orden,id'),
-      todas(db, 'producto_tamanos', 'producto_id,tamano_id'),
-      todas(db, 'v_costo_producto', 'producto_id,tamano_id'),
-      todas(db, 'v_costo_subreceta', 'subreceta_id'),
-      todas(db, 'receta_lineas', 'id'),
-      todas(db, 'linea_cantidades', 'linea_id,tamano_id'),
-      todas(db, 'insumos', 'id'),
-      todas(db, 'categorias_insumo', 'id'),
-      todas(db, 'proveedores', 'id'),
-    ]);
-    const csv = armarExportRecetas({
-      recetas,
-      categorias,
-      tamanos,
-      productoTamanos,
-      costosProducto,
-      costosSubreceta,
-      lineas,
-      cantidades,
-      insumos,
-      categoriasInsumo,
-      proveedores,
-    });
+    const csv = armarExportRecetas(await leerDatosRecetas(db));
     const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
     // BOM para que Excel abra bien los acentos.
     return new Response(String.fromCharCode(0xfeff) + csv, {
