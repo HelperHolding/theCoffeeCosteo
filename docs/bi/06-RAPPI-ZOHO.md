@@ -84,9 +84,9 @@ npx.cmd tsx --conditions=react-server scripts/bi/rappi-zoho.ts --company 384 --a
 - **Volver a correr es seguro:** `bi_guardar_dia` reemplaza el día completo, así que correrlo dos veces con el mismo
   archivo deja lo mismo (solo cambia la hora de lectura de la carga).
 
-**Migración 123 (`bi_opciones`):** el aviso «El Rappi de Zoho todavía no se carga» ya no cuenta un día que tenga su
+**Migración 151 (`bi_opciones`; antes 123, número que ya usa Sucursales):** el aviso «El Rappi de Zoho todavía no se carga» ya no cuenta un día que tenga su
 carga `zoho_rappi`.
-- Se aplica a mano en el SQL Editor, como las demás (docs/bi/02-CARGA.md).
+- La aplica la integración de Supabase al fusionar (docs/portal/MIGRACIONES-Y-DESPLIEGUE.md); no hay que pegarla a mano.
 - **Mientras no se aplique**, el aviso sigue saliendo aunque el Rappi ya esté cargado. Las cifras ya se ven bien.
 
 ### Por lotes: `scripts/bi/rappi-zoho-lote.ts`
@@ -159,7 +159,7 @@ El detalle por tienda está en el anexo.
 
 ### Pasos
 
-1. **Aplicar la migración 123** en el SQL Editor.
+1. **Migración 151:** la aplica la integración de Supabase al fusionar; comprobar que quedó registrada.
    - **Ojo al comprobarla:** el aviso cuenta todas las tiendas que el usuario puede ver, no solo las del filtro
      (`bi_opciones` no recibe la tienda). Con un usuario que ve todas, sigue saliendo mientras falte cualquier tienda.
    - Para comprobar Ventura sola: que `bi_cargas` no tenga días `pos` de 384 sin `rappi_en_pos` y sin su
